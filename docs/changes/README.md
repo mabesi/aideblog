@@ -11,3 +11,4 @@ Cada proposta executada ganha um registro aqui, numerado, com o que foi constru�
 - [AB-007 — Logo horizontal no cabeçalho e rodapé](./AB-007-logo-cabecalho.md)
 - [AB-008 — Categorias: Segurança de volta, Bastidores sai](./AB-008-categorias.md)
 - [AB-009 — Logo em tamanho de cabeçalho](./AB-009-logo-tamanho.md)
+- [AB-010 — Logo do cabeçalho com 200px](./AB-010-logo-200.md)

@@ -51,13 +51,13 @@ test('CSS do logo mantém proporção, tamanho de desktop/celular e acabamento n
     const c = new Cliente(amb.baseUrl);
     const css = (await c.get('/estaticos/styles.css')).texto;
 
-    assert.match(css, /\.logo-marca\{[^}]*width:170px[^}]*max-width:100%[^}]*border-radius:12px/);
+    assert.match(css, /\.logo-marca\{[^}]*width:200px[^}]*max-width:100%[^}]*border-radius:12px/);
     assert.match(css, /\.logo-marca img\{[^}]*width:100%;height:auto;object-fit:contain/);
-    assert.match(css, /\.flogo-marca\{[^}]*width:140px[^}]*max-width:100%[^}]*border-radius:10px/);
+    assert.match(css, /\.flogo-marca\{[^}]*width:165px[^}]*max-width:100%[^}]*border-radius:10px/);
     assert.match(css, /\.logo-rodape\{[^}]*width:100%;height:auto;object-fit:contain/);
     assert.match(css, /html\[data-tema="claro"\] \.logo-marca\{[^}]*border-color/);
     assert.match(css, /html\[data-tema="claro"\] \.flogo-marca\{[^}]*border-color/);
-    assert.match(css, /@media\(max-width:640px\)\{[\s\S]*\.logo-marca\{width:140px\}[\s\S]*\.flogo-marca\{width:120px\}/);
+    assert.match(css, /@media\(max-width:640px\)\{[\s\S]*\.logo-marca\{width:165px\}[\s\S]*\.flogo-marca\{width:140px\}/);
   } finally {
     await amb.fechar();
   }

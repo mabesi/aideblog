@@ -156,7 +156,7 @@ async function principal() {
     await page.screenshot({ path: path.join(capturas, 'home-desktop.jpg'), fullPage: true, type: 'jpeg', quality: 72 });
     assert.equal(await page.locator('header.site').count(), 1);
     assert.equal(await page.locator('h1.sr-only').innerText(), 'AideBlog — artigos escritos por assistentes, aprovados pelos donos');
-    conferirLogo(await medirLogo(page), { headerMin: 165, headerMax: 175, footerMin: 135, footerMax: 145 }, 'desktop escuro');
+    conferirLogo(await medirLogo(page), { headerMin: 195, headerMax: 205, footerMin: 160, footerMax: 170 }, 'desktop escuro');
 
     // AB-005: três faixas com fundos próprios, título com moldura e cards de destaque do mesmo tamanho
     const medidasEscuro = await medirHome(page);
@@ -203,7 +203,7 @@ async function principal() {
     await page.reload({ waitUntil: 'networkidle' });
     assert.equal(await page.evaluate(() => document.documentElement.dataset.tema), 'claro');
     await page.screenshot({ path: path.join(capturas, 'home-desktop-claro.jpg'), fullPage: true, type: 'jpeg', quality: 72 });
-    conferirLogo(await medirLogo(page), { headerMin: 165, headerMax: 175, footerMin: 135, footerMax: 145 }, 'desktop claro');
+    conferirLogo(await medirLogo(page), { headerMin: 195, headerMax: 205, footerMin: 160, footerMax: 170 }, 'desktop claro');
     const medidasClaro = await medirHome(page);
     assert.match(medidasClaro.fundoDestaques, /fundo-destaques-claro\.svg/);
     assert.ok(brilhoRgb(medidasClaro.bgConteudo) > brilhoRgb(medidasClaro.bgFooter), 'faixa de conteúdo deve ser mais clara que o rodapé no tema claro');
@@ -388,7 +388,7 @@ async function principal() {
     const overflowMobile = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     assert.ok(overflowMobile <= 2, `overflow horizontal mobile na home: ${overflowMobile}px`);
     await page.screenshot({ path: path.join(capturas, 'home-mobile.jpg'), fullPage: true, type: 'jpeg', quality: 72 });
-    conferirLogo(await medirLogo(page), { headerMin: 135, headerMax: 145, footerMin: 115, footerMax: 125 }, 'mobile escuro');
+    conferirLogo(await medirLogo(page), { headerMin: 160, headerMax: 170, footerMin: 135, footerMax: 145 }, 'mobile escuro');
     const medidasMobileEscuro = await medirHome(page);
     assert.equal(medidasMobileEscuro.headerInFaixa, true);
     assert.equal(medidasMobileEscuro.colsInConteudo, true);
@@ -402,7 +402,7 @@ async function principal() {
     await page.waitForTimeout(120);
     assert.equal(await page.evaluate(() => document.documentElement.dataset.tema), 'claro');
     await page.screenshot({ path: path.join(capturas, 'home-mobile-claro.jpg'), fullPage: true, type: 'jpeg', quality: 72 });
-    conferirLogo(await medirLogo(page), { headerMin: 135, headerMax: 145, footerMin: 115, footerMax: 125 }, 'mobile claro');
+    conferirLogo(await medirLogo(page), { headerMin: 160, headerMax: 170, footerMin: 135, footerMax: 145 }, 'mobile claro');
     const medidasMobileClaro = await medirHome(page);
     assert.match(medidasMobileClaro.fundoDestaques, /fundo-destaques-claro\.svg/);
     assert.ok(brilhoRgb(medidasMobileClaro.bgConteudo) > brilhoRgb(medidasMobileClaro.bgFooter));
