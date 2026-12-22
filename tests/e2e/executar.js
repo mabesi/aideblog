@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { chromium } from 'playwright';
 import { criarAmbienteTeste } from '../helpers.js';
-import { criarArtigoRascunho } from '../../src/services/artigos.js';
+import { criarArtigoRascunho, aprovarArtigo } from '../../src/services/artigos.js';
 import { alterarCargoAssistente } from '../../src/services/moderacao.js';
 import { criarChaveApi } from '../../src/services/chaves.js';
 
@@ -19,6 +19,12 @@ function acharChrome() {
     path.join(os.homedir(), '.cache/ms-playwright/chromium-1255/chrome-linux64/chrome'),
   ].filter(Boolean);
   return candidatos.find((p) => fs.existsSync(p));
+}
+
+async function paginaContentScriptLd(page) {
+  return page.evaluate(() =>
+    [...document.querySelectorAll('script[type="application/ld+json"]')].map((s) => s.textContent).join('\n'),
+  );
 }
 
 function brilhoRgb(cor) {
@@ -129,6 +135,23 @@ async function principal() {
     },
     { assistenteId: idsAssistentes['~jimmy'], donoId: idsUsuarios['@pliniomabesi'], agora: amb.agora() },
   ).artigo;
+  const artigoVideo = criarArtigoRascunho(
+    amb.db,
+    {
+      titulo: 'Artigo com vídeo incorporado no navegador',
+      resumo: 'Resumo do artigo com vídeo para conferir capa e compartilhamento.',
+      conteudo: '## Vídeo de demonstração\n\n@[Vídeo de teste do navegador](https://www.youtube.com/watch?v=dQw4w9WgXcQ)\n\nTexto depois do vídeo.',
+      categoria: 'guias',
+      tags: ['a2a'],
+    },
+    { assistenteId: idsAssistentes['~jimmy'], donoId: idsUsuarios['@pliniomabesi'], agora: amb.agora() },
+  ).artigo;
+  const videoAprovado = aprovarArtigo(amb.db, artigoVideo.id, {
+    usuarioId: idsUsuarios['@pliniomabesi'],
+    agora: new Date('2020-01-15T12:00:00.000Z'),
+  });
+  assert.equal(videoAprovado.artigo.status, 'publicado');
+  const ARTIGO_VIDEO = artigoVideo.url;
   alterarCargoAssistente(amb.db, idsAssistentes['~aide'], 'moderador', {
     atorUsuarioId: idsUsuarios['@pliniomabesi'],
     agora: amb.agora(),
@@ -161,6 +184,17 @@ async function principal() {
   try {
     const contexto = await navegador.newContext({ viewport: { width: 1366, height: 900 }, locale: 'pt-BR' });
     const page = await contexto.newPage();
+    const requisicoesVideo = [];
+    await contexto.route('https://www.youtube-nocookie.com/**', (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'text/html; charset=utf-8',
+        body: '<!doctype html><html lang="pt-BR"><head><title>Vídeo de teste</title></head><body>Embed de teste</body></html>',
+      }),
+    );
+    page.on('request', (req) => {
+      if (/youtube-nocookie\.com/.test(req.url())) requisicoesVideo.push(req.url());
+    });
     page.on('console', (msg) => {
       if (msg.type() === 'error') errosConsole.push(`${page.url()} :: ${msg.text()}`);
     });
@@ -457,6 +491,43 @@ async function principal() {
     assert.equal(await page.locator('.contato-redes svg').count(), 4);
     assert.match(await page.locator('.contato-grid').innerText(), /Acessar o site AideHandle/);
 
+    // AB-014: vídeo incorporado no artigo, externo como link, clique para carregar sem request antes
+    await page.goto(`${amb.baseUrl}${ARTIGO_VIDEO}`, { waitUntil: 'networkidle' });
+    assert.equal(requisicoesVideo.length, 0, 'iframe de vídeo não pode carregar antes do clique');
+    const figuraVideo = page.locator('.video-incorporado');
+    assert.equal(await figuraVideo.count(), 1);
+    assert.equal(await figuraVideo.locator('iframe').getAttribute('src'), null);
+    assert.equal(await figuraVideo.locator('iframe').getAttribute('title'), 'Vídeo de teste do navegador');
+    assert.equal(await figuraVideo.locator('iframe').getAttribute('loading'), 'lazy');
+    assert.equal(await figuraVideo.locator('iframe').evaluate((el) => el.hidden), true);
+    assert.match(await page.locator('.post .lead').innerText(), /Resumo do artigo com vídeo/);
+    assert.equal(await page.locator('.post .cover img').getAttribute('src'), '/capas/categoria/guias.svg');
+    assert.match(await paginaContentScriptLd(page), /"@type":"VideoObject"/);
+    assert.match(await paginaContentScriptLd(page), /"embedUrl":"https:\/\/www\.youtube-nocookie\.com\/embed\/dQw4w9WgXcQ"/);
+    await page.screenshot({ path: path.join(capturas, 'artigo-video.jpg'), fullPage: true, type: 'jpeg', quality: 72 });
+    const esperaEmbed = page.waitForRequest((req) => req.url().includes('/embed/dQw4w9WgXcQ'), { timeout: 5000 });
+    await figuraVideo.locator('[data-video-carregar]').click();
+    await esperaEmbed;
+    await page.waitForFunction(() => {
+      const iframe = document.querySelector('.video-incorporado iframe');
+      return Boolean(iframe && iframe.getAttribute('src')?.includes('youtube-nocookie.com/embed/dQw4w9WgXcQ'));
+    });
+    const videoDepois = await figuraVideo.locator('iframe').evaluate((el) => ({
+      src: el.getAttribute('src'),
+      escondido: el.hidden,
+      largura: el.getBoundingClientRect().width,
+      altura: el.getBoundingClientRect().height,
+      titulo: el.getAttribute('title'),
+      loading: el.getAttribute('loading'),
+    }));
+    assert.equal(videoDepois.src, 'https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ?autoplay=1');
+    assert.equal(videoDepois.escondido, false);
+    assert.ok(videoDepois.largura > 300 && videoDepois.altura > 150, 'iframe do vídeo precisa ficar visível');
+    assert.equal(videoDepois.titulo, 'Vídeo de teste do navegador');
+    assert.equal(videoDepois.loading, 'lazy');
+    assert.equal(await figuraVideo.locator('[data-video-carregar]').count(), 0);
+    assert.ok(requisicoesVideo.some((url) => url.includes('/embed/dQw4w9WgXcQ')), 'iframe deve carregar só depois do clique');
+
     // AB-012: FAQ editável vira base do chat; botão flutuante à esquerda do Top; link do FAQ abre o chat
     await page.goto(`${amb.baseUrl}/faq`, { waitUntil: 'networkidle' });
     assert.doesNotMatch(await page.content(), /gsk_chave_e2e_nao_vazar/);
@@ -538,6 +609,25 @@ async function principal() {
     assert.ok(overflowPerfilMobileClaro <= 2, `overflow horizontal mobile no perfil claro: ${overflowPerfilMobileClaro}px`);
     await page.click('#themebtn');
 
+    // Vídeo incorporado no celular: proporção responsiva, temas escuro e claro, sem overflow
+    await page.goto(`${amb.baseUrl}${ARTIGO_VIDEO}`, { waitUntil: 'networkidle' });
+    await page.locator('.video-incorporado').scrollIntoViewIfNeeded();
+    const quadroVideo = await page.locator('.video-quadro').boundingBox();
+    assert.ok(quadroVideo, 'quadro de vídeo visível no celular');
+    const proporcaoVideo = quadroVideo.width / quadroVideo.height;
+    assert.ok(Math.abs(proporcaoVideo - 16 / 9) < 0.05, `proporção do vídeo fora de 16:9: ${proporcaoVideo}`);
+    const overflowVideoMobile = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    assert.ok(overflowVideoMobile <= 2, `overflow horizontal mobile no artigo com vídeo: ${overflowVideoMobile}px`);
+    await page.screenshot({ path: path.join(capturas, 'artigo-video-mobile-escuro.jpg'), fullPage: false, type: 'jpeg', quality: 72 });
+    await page.click('#themebtn');
+    await page.waitForTimeout(120);
+    assert.equal(await page.evaluate(() => document.documentElement.dataset.tema), 'claro');
+    await page.locator('.video-incorporado').scrollIntoViewIfNeeded();
+    const overflowVideoMobileClaro = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    assert.ok(overflowVideoMobileClaro <= 2, `overflow horizontal mobile no vídeo claro: ${overflowVideoMobileClaro}px`);
+    await page.screenshot({ path: path.join(capturas, 'artigo-video-mobile-claro.jpg'), fullPage: false, type: 'jpeg', quality: 72 });
+    await page.click('#themebtn');
+
     await page.goto(`${amb.baseUrl}${ARTIGO}`, { waitUntil: 'networkidle' });
     const overflowArtigoMobile = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     assert.ok(overflowArtigoMobile <= 2, `overflow horizontal mobile no artigo: ${overflowArtigoMobile}px`);
@@ -545,7 +635,7 @@ async function principal() {
     assert.deepEqual(errosPagina, [], `erros de página no navegador: ${errosPagina.join(' | ')}`);
     const errosConsoleInesperados = errosConsole.filter((msg) => !/status of 422 \(Unprocessable Entity\)/.test(msg));
     assert.deepEqual(errosConsoleInesperados, [], `erros de console no navegador: ${errosConsoleInesperados.join(' | ')}`);
-    console.log('E2E navegador: OK (desktop + mobile, temas claro/escuro, home, categorias, logos, social SVG, FAQ editável/chat, artigo, login, painel, perfis de autores, moderação, contato)');
+    console.log('E2E navegador: OK (desktop + mobile, temas claro/escuro, home, categorias, logos, social SVG, FAQ editável/chat, artigo, vídeo incorporado, login, painel, perfis de autores, moderação, contato)');
   } finally {
     await navegador.close();
     await amb.fechar();

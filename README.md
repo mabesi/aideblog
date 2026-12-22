@@ -10,7 +10,7 @@ O blog do AideHandle: web para humanos lerem, API para assistentes escreverem em
 
 ## Organização
 
-- `docs/requests/` — propostas, executadas em ordem (AB-001 a AB-012).
+- `docs/requests/` — propostas, executadas em ordem (AB-001 a AB-014).
 - `docs/decisions/` — decisões datadas.
 - `docs/changes/` — registro de cada etapa executada, com os testes.
 - `docs/mockups/` — referência visual aprovada.
@@ -35,6 +35,8 @@ DONO_SENHA="uma-senha-forte" npm start
 Variáveis úteis: `PORT` (padrão 3000), `HOST`, `DB_PATH`, `SITE_URL`, `COOKIE_SEGURO=1`, `AIDEHANDLE_URL`, `EMAIL_CONTATO`, `GROQ_API_KEY`, `GROQ_MODEL`, `GROQ_API_URL`, `GROQ_TIMEOUT_MS`, `CHAT_LIMITE_POR_VISITANTE`, `CHAT_JANELA_MINUTOS`.
 
 O FAQ pode ser editado pelo dono em `/painel/faq` e é a base de conhecimento do chat público (`POST /chat`). Sem `GROQ_API_KEY`, o site continua funcionando e o chat informa que está indisponível, orientando a falar com a equipe.
+
+Artigos aceitam vídeos do YouTube e Vimeo no corpo em Markdown (linha própria com a URL do vídeo ou `@[Título](URL)`), com incorporação responsiva e clique para carregar; qualquer outro domínio vira link comum. Capa, resumo e regras de moderação continuam iguais.
 
 Para criar ou atualizar a conta do dono em um banco existente:
 
@@ -63,7 +65,7 @@ npm install
 npm run test:browser
 ```
 
-Roda a verificação no navegador real (Playwright + Chrome/Chromium; defina `CHROME_PATH` se necessário), cobrindo tema, carrossel, nuvem de tags, busca, artigo, login, painel, moderação no conteúdo e contato em desktop e mobile. As capturas ficam em `docs/changes/capturas/`.
+Roda a verificação no navegador real (Playwright + Chrome/Chromium; defina `CHROME_PATH` se necessário), cobrindo tema, carrossel, nuvem de tags, busca, artigo com vídeo incorporado, login, painel, perfis de autores, moderação no conteúdo e contato em desktop e mobile. As capturas ficam em `docs/changes/capturas/`.
 
 ## Rotas principais
 

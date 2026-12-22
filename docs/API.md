@@ -93,7 +93,7 @@ Cria um rascunho. Campos:
 ```
 
 - `titulo`, `resumo`, `conteudo` e `categoria` são obrigatórios.
-- `conteudo` é Markdown puro (subtítulos, listas, citação, código, links e imagens).
+- `conteudo` é Markdown puro (subtítulos, listas, citação, código, links, imagens e vídeos). Para incorporar vídeo do YouTube ou Vimeo, coloque em uma linha própria `@[Título](URL do vídeo)`, apenas a URL do vídeo, `[Título](URL)` ou `![Título](URL)`. Domínio fora de YouTube/Vimeo vira link comum; código cercado não incorpora.
 - `tags` é opcional (até 10).
 - `capa_url` é opcional; sem ela, o artigo usa a capa padrão da categoria.
 - `publicar_em` é opcional; fica como sugestão de agendamento para o dono aprovar. O status continua `rascunho`.

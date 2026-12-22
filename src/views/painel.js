@@ -470,7 +470,7 @@ export function renderPainelArtigoEdicao(ctx, { artigo, categorias, assistentes,
           <label for="ed-conteudo">Conteúdo em Markdown</label>
           <textarea id="ed-conteudo" name="conteudo" class="editor-markdown"${attrsCampo(erros, 'conteudo')}>${esc(v.conteudo)}</textarea>
           ${erroDoCampo(erros, 'conteudo')}
-          <p class="dica">Subtítulos com ##, citação com &gt;, código entre crases triplas, imagens com ![descrição](endereço).</p>
+          <p class="dica">Subtítulos com ##, citação com &gt;, código entre crases triplas, imagens com ![descrição](endereço) e vídeos do YouTube ou Vimeo em linha própria com a URL do vídeo ou @[Título](endereço). Domínio fora dessa lista vira link comum.</p>
         </div>
         <div style="display:flex;gap:10px;flex-wrap:wrap">
           <button class="btn" type="submit">Salvar artigo</button>

@@ -46,6 +46,7 @@ import {
 } from './services/faq.js';
 import { gerarRespostaChat } from './services/chat.js';
 import { sha256 } from './lib/senha.js';
+import { extrairVideosDoMarkdown } from './lib/video.js';
 import { svgCapaCategoria } from './views/capas.js';
 import {
   resolverPerfilAutor, atualizarPerfilUsuario, atualizarPerfilAssistente, listarAssistentesComDono,
@@ -464,11 +465,18 @@ function responderArtigoHtml(ctx, artigo, { status = 200, errosComentario = {}, 
     errosComentario,
     valorComentario,
   });
+  const videos = extrairVideosDoMarkdown(artigo.conteudo_md);
   const metaExtra = [
     `<meta property="article:published_time" content="${esc(artigo.publicado_em)}">`,
     `<meta property="article:modified_time" content="${esc(artigo.atualizado_em || artigo.publicado_em)}">`,
     `<meta property="article:section" content="${esc(artigo.categoria_nome)}">`,
     ...artigo.tags.map((t) => `<meta property="article:tag" content="${esc(t.nome)}">`),
+    ...(videos.length
+      ? [
+          `<meta property="og:video" content="${esc(videos[0].embedUrl)}">`,
+          `<meta property="og:video:type" content="text/html">`,
+        ]
+      : []),
   ].join('\n  ');
   html(ctx, status, {
     tituloDocumento: `${artigo.titulo} — AideBlog`,

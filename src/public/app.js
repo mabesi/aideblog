@@ -295,6 +295,27 @@
     });
   }
 
+  /* Vídeos incorporados: o iframe só recebe src depois do clique */
+  function iniciarVideos() {
+    document.querySelectorAll('[data-video-carregar]').forEach(function (botao) {
+      botao.addEventListener('click', function () {
+        var figura = botao.closest ? botao.closest('.video-incorporado') : botao.parentNode;
+        while (figura && !figura.classList?.contains('video-incorporado')) figura = figura.parentNode;
+        if (!figura) return;
+        var iframe = figura.querySelector('[data-video-iframe]');
+        var origem = figura.getAttribute('data-video-src');
+        if (!iframe || !origem) return;
+        var separador = origem.indexOf('?') === -1 ? '?' : '&';
+        iframe.setAttribute('src', origem + separador + 'autoplay=1');
+        iframe.removeAttribute('hidden');
+        var titulo = figura.getAttribute('data-video-titulo') || 'Vídeo incorporado';
+        iframe.setAttribute('title', titulo);
+        botao.remove();
+        if (typeof iframe.focus === 'function') iframe.focus();
+      });
+    });
+  }
+
   /* Chat com o assistente (FAQ publicado) */
   function iniciarChat() {
     var botao = document.getElementById('chatbtn');
@@ -414,6 +435,7 @@
     iniciarCopiarLink();
     iniciarCarrossel();
     iniciarNuvemTags();
+    iniciarVideos();
     iniciarChat();
     iniciarConfirmacao();
   }

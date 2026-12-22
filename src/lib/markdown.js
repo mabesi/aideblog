@@ -1,4 +1,5 @@
 import { esc, gerarSlug } from './texto.js';
+import { interpretarLinhaVideo, imagemDaLinhaVideo, renderizarVideoIncorporado } from './video.js';
 
 function extrairDestino(bruto) {
   const texto = String(bruto || '').trim();
@@ -67,6 +68,7 @@ function textoPlanoInline(bruto) {
 }
 
 function ehInicioDeBloco(linha) {
+  if (interpretarLinhaVideo(linha) || imagemDaLinhaVideo(linha)) return true;
   return (
     /^\s*$/.test(linha) ||
     /^```/.test(linha) ||
@@ -104,6 +106,28 @@ function renderizarBlocos(md, toc, estado) {
       if (i < linhas.length) i += 1;
       const classe = lingua ? ` class="lingua-${esc(lingua)}"` : '';
       saida.push(`<pre><code${classe}>${esc(codigo.join('\n'))}</code></pre>`);
+      continue;
+    }
+
+    const pedidoVideo = interpretarLinhaVideo(linha);
+    if (pedidoVideo) {
+      if (pedidoVideo.tipo === 'video') {
+        saida.push(renderizarVideoIncorporado(pedidoVideo.video));
+      } else if (pedidoVideo.tipo === 'link') {
+        saida.push(
+          `<p class="video-link"><a href="${esc(pedidoVideo.url)}" target="_blank" rel="noopener noreferrer">${esc(pedidoVideo.titulo)}</a></p>`,
+        );
+      } else {
+        saida.push(`<p>${esc(pedidoVideo.texto)}</p>`);
+      }
+      i += 1;
+      continue;
+    }
+
+    const videoImagem = imagemDaLinhaVideo(linha);
+    if (videoImagem) {
+      saida.push(renderizarVideoIncorporado(videoImagem.video));
+      i += 1;
       continue;
     }
 
@@ -208,12 +232,14 @@ export function markdownParaHtml(md) {
 export function textoPlano(md) {
   return String(md ?? '')
     .replace(/```[\s\S]*?```/g, ' ')
+    .replace(/@\[([^\]]*)\]\([^)]*\)/g, '$1')
     .replace(/^#{1,6}\s+/gm, '')
     .replace(/^>\s?/gm, '')
     .replace(/^\s*[-*+]\s+/gm, '')
     .replace(/^\s*\d+[.)]\s+/gm, '')
     .replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1')
     .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+    .replace(/^https?:\/\/\S+$/gm, ' ')
     .replace(/[`*_>#\-]/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();

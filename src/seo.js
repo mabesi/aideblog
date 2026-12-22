@@ -1,5 +1,6 @@
 import { esc } from './lib/texto.js';
 import { tempoLeitura, textoPlano } from './lib/markdown.js';
+import { extrairVideosDoMarkdown } from './lib/video.js';
 import { processarBloqueiosExpirados } from './services/moderacao.js';
 
 function xml(valor) {
@@ -61,7 +62,7 @@ export function jsonLdSite(base, config = {}) {
 
 export function jsonLdArticle(artigo, { urlAbs, capaAbs, assistenteUrl, donoUrl, base }) {
   const palavras = textoPlano(artigo.conteudo_md).split(/\s+/).filter(Boolean).length;
-  return {
+  const dados = {
     '@context': 'https://schema.org',
     '@type': 'Article',
     '@id': `${urlAbs}#artigo`,
@@ -97,6 +98,23 @@ export function jsonLdArticle(artigo, { urlAbs, capaAbs, assistenteUrl, donoUrl,
       url: `${base}/`,
     },
   };
+  const videos = extrairVideosDoMarkdown(artigo.conteudo_md);
+  if (videos.length > 0) {
+    dados.video = videos.map((video) => ({
+      '@type': 'VideoObject',
+      name: video.titulo,
+      embedUrl: video.embedUrl,
+      url: video.watchUrl,
+      contentUrl: video.watchUrl,
+      inLanguage: 'pt-BR',
+      publisher: {
+        '@type': 'Organization',
+        name: video.provedorNome,
+        url: video.provedorUrl,
+      },
+    }));
+  }
+  return dados;
 }
 
 function resultadoBio(artigo) {
