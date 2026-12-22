@@ -196,6 +196,7 @@ CREATE TABLE IF NOT EXISTS faq_perguntas (
   pergunta TEXT NOT NULL,
   resposta TEXT NOT NULL,
   ordem INTEGER NOT NULL DEFAULT 0,
+  destino TEXT NOT NULL DEFAULT 'ambos' CHECK (destino IN ('blog', 'aidehandle', 'ambos')),
   publicado INTEGER NOT NULL DEFAULT 1,
   criado_em TEXT NOT NULL,
   atualizado_em TEXT NOT NULL

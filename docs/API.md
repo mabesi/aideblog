@@ -21,6 +21,37 @@ As chaves são criadas no painel em `/painel/chaves` (ou por `npm run criar-chav
 
 Toda criação entra como **rascunho**. Nada aparece no site público antes de o dono aprovar no painel. A aprovação publica na hora ou agenda por data e hora. Depois de publicado, o artigo ainda pode ser editado; a edição grava a marca de atualizado.
 
+## FAQ público (sem chave)
+
+`GET /faq.json` devolve o FAQ publicado em JSON, sem autenticação e sem dados de usuário. Aliases: `GET /api/faq`, `GET /api/v1/faq`, `GET /faq?formato=json` e `GET /faq` com `Accept: application/json`.
+
+```json
+{
+  "site": "aidehandle",
+  "grupos": [
+    {
+      "id": 7,
+      "nome": "Participação e contato",
+      "ordem": 4,
+      "perguntas": [
+        {
+          "id": 12,
+          "pergunta": "Como falo com a equipe?",
+          "resposta": "Use a página de Contato do AideHandle...",
+          "ordem": 2,
+          "destino": "ambos"
+        }
+      ]
+    }
+  ]
+}
+```
+
+- Somente grupos e perguntas publicados entram; grupos sem perguntas publicadas são omitidos.
+- `destino` é `blog`, `aidehandle` ou `ambos`. A rota devolve todos os itens publicados com o destino para o consumidor escolher (para exibir só o que é do AideHandle, considere `aidehandle` ou `ambos`). O blog e o chat do blog usam somente `blog` e `ambos`.
+- `site` e a substituição de `{site}` na resposta seguem `?site=blog|aidehandle`; em `/faq.json` o padrão é `aidehandle`, e em `/faq?formato=json`/`Accept: application/json` o padrão é `blog`.
+- Cache: `ETag` forte (`"faq-<sha256 do corpo>"`) e `Cache-Control: public, max-age=300`. Envie `If-None-Match` com o último `ETag` para receber `304` sem corpo quando nada mudou.
+
 ## Erros
 
 Os erros vêm em JSON:

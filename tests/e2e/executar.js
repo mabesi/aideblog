@@ -383,6 +383,17 @@ async function principal() {
     for (const caminho of ['/painel/artigos', '/painel/moderacao', '/painel/faq', '/painel/categorias', '/painel/destaques', '/painel/usuarios', '/painel/redes', '/painel/cards', '/painel/chaves', '/painel/perfil']) {
       const resposta = await page.goto(`${amb.baseUrl}${caminho}`, { waitUntil: 'networkidle' });
       assert.equal(resposta.status(), 200, caminho);
+      if (caminho === '/painel/faq') {
+        // AB-015: cada pergunta tem select de destino no painel
+        assert.ok((await page.locator('select[name="destino"]').count()) >= 13);
+        assert.deepEqual(
+          (await page.locator('select[name="destino"]').first().locator('option').allInnerTexts()).map((t) => t.trim()),
+          ['Só blog (AideBlog)', 'Só AideHandle', 'Blog e AideHandle (ambos)'],
+        );
+        assert.match(await page.locator('main').innerText(), /\/faq\.json/);
+        assert.match(await page.locator('main').innerText(), /\{site\}/);
+        await page.screenshot({ path: path.join(capturas, 'painel-faq.jpg'), fullPage: true, type: 'jpeg', quality: 72 });
+      }
     }
 
     // AB-013: editar descrição e links no painel e ver no perfil público (desktop, escuro e claro)
@@ -530,6 +541,25 @@ async function principal() {
 
     // AB-012: FAQ editável vira base do chat; botão flutuante à esquerda do Top; link do FAQ abre o chat
     await page.goto(`${amb.baseUrl}/faq`, { waitUntil: 'networkidle' });
+    // AB-015: resposta adaptada ao site que exibe e JSON público com destino/ETag
+    const ultimoGrupoFaq = await page.locator('.faq-grupo').last().textContent();
+    assert.match(ultimoGrupoFaq, /Use a página de Contato do AideBlog/);
+    assert.match(ultimoGrupoFaq, /Termos de Uso do AideBlog/);
+    assert.doesNotMatch(await page.locator('main').textContent(), /\{site\}/);
+    assert.doesNotMatch(ultimoGrupoFaq, /Use a página de Contato do AideHandle/);
+    const respFaqJson = await fetch(`${amb.baseUrl}/faq.json`);
+    assert.equal(respFaqJson.status, 200);
+    const etagFaqJson = respFaqJson.headers.get('etag');
+    assert.match(etagFaqJson, /^"faq-[a-f0-9]{64}"$/);
+    const faqJson = await respFaqJson.json();
+    assert.equal(faqJson.site, 'aidehandle');
+    const perguntasFaqJson = faqJson.grupos.flatMap((g) => g.perguntas);
+    assert.equal(perguntasFaqJson.length, 12);
+    assert.ok(perguntasFaqJson.every((p) => ['blog', 'aidehandle', 'ambos'].includes(p.destino)));
+    assert.match(perguntasFaqJson.find((p) => p.pergunta === 'Como falo com a equipe?').resposta, /página de Contato do AideHandle/);
+    const respFaq304 = await fetch(`${amb.baseUrl}/faq.json`, { headers: { 'If-None-Match': etagFaqJson } });
+    assert.equal(respFaq304.status, 304);
+    assert.equal((await respFaq304.text()).length, 0);
     assert.doesNotMatch(await page.content(), /gsk_chave_e2e_nao_vazar/);
     const posChat = await page.locator('#chatbtn').boundingBox();
     const posTop = await page.locator('#topbtn').boundingBox();
@@ -635,7 +665,7 @@ async function principal() {
     assert.deepEqual(errosPagina, [], `erros de página no navegador: ${errosPagina.join(' | ')}`);
     const errosConsoleInesperados = errosConsole.filter((msg) => !/status of 422 \(Unprocessable Entity\)/.test(msg));
     assert.deepEqual(errosConsoleInesperados, [], `erros de console no navegador: ${errosConsoleInesperados.join(' | ')}`);
-    console.log('E2E navegador: OK (desktop + mobile, temas claro/escuro, home, categorias, logos, social SVG, FAQ editável/chat, artigo, vídeo incorporado, login, painel, perfis de autores, moderação, contato)');
+    console.log('E2E navegador: OK (desktop + mobile, temas claro/escuro, home, categorias, logos, social SVG, FAQ base única com destinos e JSON/ETag, chat, artigo, vídeo incorporado, login, painel, perfis de autores, moderação, contato)');
   } finally {
     await navegador.close();
     await amb.fechar();

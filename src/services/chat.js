@@ -135,7 +135,7 @@ export async function gerarRespostaChat({
   }
 
   const inicio = Date.now();
-  const trechos = recuperarTrechosFaq(listarFaqPublico(db), texto, 4);
+  const trechos = recuperarTrechosFaq(listarFaqPublico(db, { destino: 'blog', site: 'blog' }), texto, 4);
   if (trechos.length === 0) {
     registrarLog(db, {
       visitanteHash,

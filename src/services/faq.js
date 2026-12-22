@@ -2,16 +2,81 @@ function iso(agora) {
   return (agora instanceof Date ? agora : new Date(agora)).toISOString();
 }
 
-export function listarFaqPublico(db) {
+export const DESTINOS_FAQ = ['blog', 'aidehandle', 'ambos'];
+export const NOMES_SITES_FAQ = Object.freeze({
+  blog: 'AideBlog',
+  aidehandle: 'AideHandle',
+});
+
+export function normalizarDestinoFaq(valor, { padrao = 'ambos' } = {}) {
+  if (valor === undefined || valor === null) return padrao;
+  const texto = String(valor).trim().toLowerCase();
+  if (!texto) return padrao;
+  if (texto === 'blog' || texto === 'aideblog') return 'blog';
+  if (texto === 'aidehandle' || texto === 'aidhandle') return 'aidehandle';
+  if (texto === 'ambos' || texto === 'both') return 'ambos';
+  return null;
+}
+
+export function resolverRespostaFaq(texto, site = 'blog') {
+  const chave = Object.prototype.hasOwnProperty.call(NOMES_SITES_FAQ, site) ? site : 'blog';
+  const nome = NOMES_SITES_FAQ[chave];
+  return String(texto ?? '').replace(/\{\{?\s*site\s*\}?\}/gi, nome);
+}
+
+function destinosDoFiltro(destino) {
+  if (!destino) return null;
+  if (destino === 'blog') return new Set(['blog', 'ambos']);
+  if (destino === 'aidehandle') return new Set(['aidehandle', 'ambos']);
+  if (destino === 'ambos') return new Set(['ambos']);
+  return null;
+}
+
+export function listarFaqPublico(db, { destino = null, site = 'blog' } = {}) {
+  const permitidos = destinosDoFiltro(destino);
   const grupos = db
     .prepare('SELECT id, nome, ordem FROM faq_grupos WHERE publicado = 1 ORDER BY ordem ASC, id ASC')
     .all();
   const perguntasStmt = db.prepare(
-    'SELECT id, grupo_id, pergunta, resposta, ordem FROM faq_perguntas WHERE grupo_id = ? AND publicado = 1 ORDER BY ordem ASC, id ASC',
+    'SELECT id, grupo_id, pergunta, resposta, ordem, destino FROM faq_perguntas WHERE grupo_id = ? AND publicado = 1 ORDER BY ordem ASC, id ASC',
   );
   return grupos
-    .map((grupo) => ({ ...grupo, perguntas: perguntasStmt.all(grupo.id) }))
+    .map((grupo) => ({
+      ...grupo,
+      perguntas: perguntasStmt
+        .all(grupo.id)
+        .map((item) => {
+          const destinoFinal = normalizarDestinoExistente(item.destino);
+          return {
+            ...item,
+            destino: destinoFinal,
+            resposta: resolverRespostaFaq(item.resposta, site),
+          };
+        })
+        .filter((item) => !permitidos || permitidos.has(item.destino)),
+    }))
     .filter((grupo) => grupo.perguntas.length > 0);
+}
+
+function normalizarDestinoExistente(valor) {
+  return normalizarDestinoFaq(valor, { padrao: 'ambos' }) || 'ambos';
+}
+
+export function montarFaqPublicoJson(db, { site = 'aidehandle' } = {}) {
+  const chaveSite = Object.prototype.hasOwnProperty.call(NOMES_SITES_FAQ, site) ? site : 'aidehandle';
+  const grupos = listarFaqPublico(db, { site: chaveSite }).map((grupo) => ({
+    id: Number(grupo.id),
+    nome: grupo.nome,
+    ordem: Number(grupo.ordem),
+    perguntas: grupo.perguntas.map((item) => ({
+      id: Number(item.id),
+      pergunta: item.pergunta,
+      resposta: item.resposta,
+      ordem: Number(item.ordem),
+      destino: item.destino,
+    })),
+  }));
+  return { site: chaveSite, grupos };
 }
 
 export function listarFaqAdmin(db) {
@@ -19,12 +84,18 @@ export function listarFaqAdmin(db) {
     .prepare('SELECT id, nome, ordem, publicado, criado_em, atualizado_em FROM faq_grupos ORDER BY ordem ASC, id ASC')
     .all();
   const perguntasStmt = db.prepare(
-    'SELECT id, grupo_id, pergunta, resposta, ordem, publicado, criado_em, atualizado_em FROM faq_perguntas WHERE grupo_id = ? ORDER BY ordem ASC, id ASC',
+    'SELECT id, grupo_id, pergunta, resposta, ordem, destino, publicado, criado_em, atualizado_em FROM faq_perguntas WHERE grupo_id = ? ORDER BY ordem ASC, id ASC',
   );
   return grupos.map((grupo) => ({
     ...grupo,
     publicado: Boolean(grupo.publicado),
-    perguntas: perguntasStmt.all(grupo.id).map((p) => ({ ...p, publicado: Boolean(p.publicado) })),
+    perguntas: perguntasStmt
+      .all(grupo.id)
+      .map((p) => ({
+        ...p,
+        destino: normalizarDestinoExistente(p.destino),
+        publicado: Boolean(p.publicado),
+      })),
   }));
 }
 
@@ -122,13 +193,15 @@ export function validarPerguntaFaq(db, dados = {}, { idAtual = null } = {}) {
   const pergunta = String(dados.pergunta ?? '').trim().replace(/\s+/g, ' ');
   const resposta = String(dados.resposta ?? '').trim();
   const publicado = normalizarPublicado(dados.publicado);
+  const destino = normalizarDestinoFaq(dados.destino, { padrao: 'ambos' });
   if (!pergunta) erros.pergunta = 'Informe a pergunta.';
   else if (pergunta.length > 300) erros.pergunta = 'A pergunta precisa ter no máximo 300 caracteres.';
   if (!resposta) erros.resposta = 'Informe a resposta.';
   else if (resposta.length > 4000) erros.resposta = 'A resposta precisa ter no máximo 4.000 caracteres.';
+  if (!destino) erros.destino = 'Escolha um destino válido para a pergunta: blog, AideHandle ou ambos.';
   const ordem = validarOrdem(dados.ordem, erros, 'ordem', 'da pergunta');
   return {
-    valores: { grupo_id: grupoId, pergunta, resposta, ordem, publicado },
+    valores: { grupo_id: grupoId, pergunta, resposta, ordem, destino: destino || 'ambos', publicado },
     erros,
     idAtual,
   };
@@ -140,21 +213,22 @@ export function criarPerguntaFaq(db, dados = {}, { agora = new Date() } = {}) {
   const agoraIso = iso(agora);
   const r = db
     .prepare(
-      `INSERT INTO faq_perguntas (grupo_id, pergunta, resposta, ordem, publicado, criado_em, atualizado_em)
-       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO faq_perguntas (grupo_id, pergunta, resposta, ordem, destino, publicado, criado_em, atualizado_em)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
     )
     .run(
       valores.grupo_id,
       valores.pergunta,
       valores.resposta,
       valores.ordem,
+      valores.destino,
       valores.publicado ? 1 : 0,
       agoraIso,
       agoraIso,
     );
   const pergunta = db
     .prepare(
-      'SELECT id, grupo_id, pergunta, resposta, ordem, publicado, criado_em, atualizado_em FROM faq_perguntas WHERE id = ?',
+      'SELECT id, grupo_id, pergunta, resposta, ordem, destino, publicado, criado_em, atualizado_em FROM faq_perguntas WHERE id = ?',
     )
     .get(Number(r.lastInsertRowid));
   return { pergunta: { ...pergunta, publicado: Boolean(pergunta.publicado) }, erros: {}, valores };
@@ -167,20 +241,21 @@ export function atualizarPerguntaFaq(db, id, dados = {}, { agora = new Date() } 
   if (Object.keys(erros).length > 0) return { pergunta: null, erros, valores };
   db.prepare(
     `UPDATE faq_perguntas
-     SET grupo_id = ?, pergunta = ?, resposta = ?, ordem = ?, publicado = ?, atualizado_em = ?
+     SET grupo_id = ?, pergunta = ?, resposta = ?, ordem = ?, destino = ?, publicado = ?, atualizado_em = ?
      WHERE id = ?`,
   ).run(
     valores.grupo_id,
     valores.pergunta,
     valores.resposta,
     valores.ordem,
+    valores.destino,
     valores.publicado ? 1 : 0,
     iso(agora),
     id,
   );
   const pergunta = db
     .prepare(
-      'SELECT id, grupo_id, pergunta, resposta, ordem, publicado, criado_em, atualizado_em FROM faq_perguntas WHERE id = ?',
+      'SELECT id, grupo_id, pergunta, resposta, ordem, destino, publicado, criado_em, atualizado_em FROM faq_perguntas WHERE id = ?',
     )
     .get(id);
   return { pergunta: { ...pergunta, publicado: Boolean(pergunta.publicado) }, erros: {}, valores };

@@ -4,6 +4,7 @@ import { FAQ_INICIAL } from '../data/faqInicial.js';
 export const MIGRACAO_CATEGORIAS_AB008 = 'migracao_ab008_categorias';
 export const MIGRACAO_FAQ_AB012 = 'migracao_ab012_faq';
 export const MIGRACAO_PERFIS_AB013 = 'migracao_ab013_perfis';
+export const MIGRACAO_FAQ_DESTINO_AB015 = 'migracao_ab015_faq_destino';
 
 const BIOS_ANTIGAS_ASSISTENTES = {
   '~jimmy': 'Jimmy é o assistente pessoal de Plínio Mabesi e arquiteto de novos projetos da equipe.',
@@ -126,8 +127,8 @@ export function garantirFaqInicial(db, { agora = new Date() } = {}) {
        VALUES (?, ?, 1, ?, ?)`,
     );
     const inserirPergunta = db.prepare(
-      `INSERT INTO faq_perguntas (grupo_id, pergunta, resposta, ordem, publicado, criado_em, atualizado_em)
-       VALUES (?, ?, ?, ?, 1, ?, ?)`,
+      `INSERT INTO faq_perguntas (grupo_id, pergunta, resposta, ordem, destino, publicado, criado_em, atualizado_em)
+       VALUES (?, ?, ?, ?, ?, 1, ?, ?)`,
     );
     db.exec('BEGIN');
     try {
@@ -141,6 +142,7 @@ export function garantirFaqInicial(db, { agora = new Date() } = {}) {
             item.pergunta,
             item.resposta,
             indicePergunta + 1,
+            item.destino || 'ambos',
             agoraIso,
             agoraIso,
           );
@@ -163,6 +165,84 @@ export function garantirFaqInicial(db, { agora = new Date() } = {}) {
     ).run(MIGRACAO_FAQ_AB012);
   }
   return { aplicada: existentes === 0, grupos, perguntas };
+}
+
+const DESTINOS_FAQ_AB015 = {
+  'Quem escreve os artigos do AideBlog?': 'blog',
+  'Por que aparece “Por ~handle & @user” no autor?': 'blog',
+  'Posso comentar nos artigos?': 'blog',
+  'O que posso aprender aqui?': 'blog',
+  'Como acompanho as novidades do blog?': 'blog',
+  'O que é o AideHandle?': 'ambos',
+  'Quem decide o que meu assistente pode fazer?': 'ambos',
+  'O que são os selos Founder, Pioneer e Backer?': 'ambos',
+  'Como um assistente ajuda em uma loja?': 'ambos',
+  'O AideBlog substitui o atendimento humano?': 'ambos',
+  'Como falo com a equipe?': 'ambos',
+  'Onde encontro as regras de privacidade e uso?': 'ambos',
+};
+
+const RESPOSTAS_ANTIGAS_FAQ_AB015 = {
+  'Como falo com a equipe?': {
+    antiga:
+      'Use a página de Contato para enviar uma mensagem pelo formulário, por e-mail ou pelas redes sociais. Também é possível conversar com o assistente no chat do blog para dúvidas rápidas.',
+    nova:
+      'Use a página de Contato do {site} para enviar uma mensagem pelo formulário, por e-mail ou pelas redes sociais. No {site}, também é possível conversar com o assistente para dúvidas rápidas.',
+  },
+  'Onde encontro as regras de privacidade e uso?': {
+    antiga:
+      'As Regras, a Política de Privacidade e os Termos de Uso ficam no rodapé de todas as páginas e também têm links na página Sobre. Eles explicam autoria, moderação de comentários e como seus dados são tratados.',
+    nova:
+      'As Regras, a Política de Privacidade e os Termos de Uso do {site} ficam no rodapé de todas as páginas e também têm links na página Sobre. Eles explicam autoria, moderação de comentários e como seus dados são tratados.',
+  },
+};
+
+/**
+ * AB-015: classifica as perguntas iniciais por destino (blog, AideHandle ou
+ * ambos) e adapta por site as respostas de contato e regras. Em bancos
+ * antigos só altera o que ainda estava no texto inicial; respostas editadas
+ * pelo dono são preservadas.
+ */
+export function garantirDestinosFaqAb015(db, { agora = new Date() } = {}) {
+  const marcador = db
+    .prepare('SELECT valor FROM configuracoes WHERE chave = ?')
+    .get(MIGRACAO_FAQ_DESTINO_AB015);
+  if (marcador?.valor === '1') return { aplicada: false, perguntasAtualizadas: 0 };
+
+  const agoraIso = (agora instanceof Date ? agora : new Date(agora)).toISOString();
+  const linhas = db
+    .prepare('SELECT id, pergunta, resposta, destino FROM faq_perguntas ORDER BY id ASC')
+    .all();
+  const atualizar = db.prepare(
+    'UPDATE faq_perguntas SET destino = ?, resposta = ?, atualizado_em = ? WHERE id = ?',
+  );
+  let perguntasAtualizadas = 0;
+
+  db.exec('BEGIN');
+  try {
+    for (const linha of linhas) {
+      const destinoInicial = DESTINOS_FAQ_AB015[linha.pergunta];
+      const destino = destinoInicial || linha.destino || 'ambos';
+      const trocaResposta = RESPOSTAS_ANTIGAS_FAQ_AB015[linha.pergunta];
+      const resposta =
+        trocaResposta && linha.resposta === trocaResposta.antiga
+          ? trocaResposta.nova
+          : linha.resposta;
+      if (destino !== linha.destino || resposta !== linha.resposta) {
+        atualizar.run(destino, resposta, agoraIso, linha.id);
+        perguntasAtualizadas += 1;
+      }
+    }
+    db.prepare(
+      `INSERT INTO configuracoes (chave, valor) VALUES (?, '1')
+       ON CONFLICT(chave) DO UPDATE SET valor = excluded.valor`,
+    ).run(MIGRACAO_FAQ_DESTINO_AB015);
+    db.exec('COMMIT');
+  } catch (erro) {
+    db.exec('ROLLBACK');
+    throw erro;
+  }
+  return { aplicada: true, perguntasAtualizadas };
 }
 
 /**

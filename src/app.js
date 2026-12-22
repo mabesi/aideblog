@@ -3,7 +3,7 @@ import path from 'node:path';
 import {
   ErroHttp, lerFormulario, lerJson, lerCorpo, cookiesDaRequisicao, adicionarCookie, limparCookie,
   garantirCsrf, csrfValido, definirFlash, lerFlash, enviarHtml, enviarJson, enviarXml, enviarTexto,
-  enviarArquivo,
+  enviarArquivo, cabecalhosSeguranca,
   redirecionar, urlAbsoluta, caminhoSeguroLocal, COOKIE_CSRF, COOKIE_FLASH,
 } from './lib/http.js';
 import { esc } from './lib/texto.js';
@@ -41,7 +41,8 @@ import {
   renderPainelRedes, renderPainelFaq, renderPainelPerfil,
 } from './views/painel.js';
 import {
-  listarFaqPublico, listarFaqAdmin, criarGrupoFaq, atualizarGrupoFaq, excluirGrupoFaq,
+  listarFaqPublico, listarFaqAdmin, montarFaqPublicoJson,
+  criarGrupoFaq, atualizarGrupoFaq, excluirGrupoFaq,
   criarPerguntaFaq, atualizarPerguntaFaq, excluirPerguntaFaq,
 } from './services/faq.js';
 import { gerarRespostaChat } from './services/chat.js';
@@ -643,9 +644,52 @@ function rotaConectar(ctx) {
   });
 }
 
+function siteFaqDaConsulta(ctx, padrao) {
+  const bruto = String(ctx.url.searchParams.get('site') || '').trim().toLowerCase();
+  if (bruto === 'blog' || bruto === 'aideblog') return 'blog';
+  if (bruto === 'aidehandle' || bruto === 'aidhandle') return 'aidehandle';
+  return padrao;
+}
+
+function responderFaqJson(ctx, { sitePadrao = 'aidehandle' } = {}) {
+  const site = siteFaqDaConsulta(ctx, sitePadrao);
+  const faq = montarFaqPublicoJson(ctx.db, { site });
+  const texto = JSON.stringify(faq);
+  const etag = `"faq-${sha256(texto)}"`;
+  const cache = 'public, max-age=300';
+  const ifNoneMatch = String(ctx.req.headers['if-none-match'] || '');
+  const tags = ifNoneMatch
+    .split(',')
+    .map((tag) => tag.trim())
+    .filter(Boolean);
+  const naoModificado = tags.some((tag) => tag === '*' || tag.replace(/^W\//, '') === etag);
+  cabecalhosSeguranca(ctx.res);
+  if (naoModificado) {
+    ctx.res.writeHead(304, { ETag: etag, 'Cache-Control': cache });
+    ctx.res.end();
+    return;
+  }
+  ctx.res.writeHead(200, {
+    'Content-Type': 'application/json; charset=utf-8',
+    ETag: etag,
+    'Cache-Control': cache,
+  });
+  ctx.res.end(texto);
+}
+
+function rotaFaqJson(ctx) {
+  responderFaqJson(ctx, { sitePadrao: 'aidehandle' });
+}
+
 function rotaFaq(ctx) {
+  const formato = String(ctx.url.searchParams.get('formato') || '').trim().toLowerCase();
+  const aceita = String(ctx.req.headers.accept || '').toLowerCase();
+  if (formato === 'json' || (aceita.includes('application/json') && !aceita.includes('text/html'))) {
+    responderFaqJson(ctx, { sitePadrao: 'blog' });
+    return;
+  }
   const descricao = 'Respostas diretas sobre o blog, o AideHandle e o uso de assistentes no dia a dia.';
-  const grupos = listarFaqPublico(ctx.db);
+  const grupos = listarFaqPublico(ctx.db, { destino: 'blog', site: 'blog' });
   html(ctx, 200, {
     tituloDocumento: 'Perguntas frequentes — AideBlog',
     descricao,
@@ -765,6 +809,7 @@ async function rotaPainelFaqPerguntaPost(ctx, id = null) {
     pergunta: params.get('pergunta'),
     resposta: params.get('resposta'),
     ordem: params.get('ordem'),
+    destino: params.get('destino'),
     publicado: params.has('publicado'),
   };
   if (id === null) {
@@ -1489,6 +1534,11 @@ async function rotear(ctx) {
     return;
   }
 
+  if (metodo === 'GET' && (caminho === '/faq.json' || caminho === '/api/faq' || caminho === '/api/v1/faq')) {
+    rotaFaqJson(ctx);
+    return;
+  }
+
   if (caminho.startsWith('/api/')) {
     await tratarApi(ctx);
     return;
@@ -1704,7 +1754,7 @@ async function rotear(ctx) {
   const moderarMatch = caminho.match(/^\/comentarios\/(\d+)\/moderar$/);
   if (moderarMatch && metodo === 'POST') return rotaModerarComentarioPost(ctx, moderarMatch[1]);
 
-  if (['/sobre', '/categorias', '/conectar', '/faq', '/contato', '/regras', '/privacidade', '/termos', '/busca', '/entrar', '/sair', '/painel', '/painel/perfil', '/painel/artigos', '/painel/moderacao', '/painel/faq', '/painel/destaques', '/painel/usuarios', '/painel/categorias', '/painel/redes', '/painel/cards', '/painel/chaves', '/'].includes(caminho)) {
+  if (['/sobre', '/categorias', '/conectar', '/faq', '/faq.json', '/contato', '/regras', '/privacidade', '/termos', '/busca', '/entrar', '/sair', '/painel', '/painel/perfil', '/painel/artigos', '/painel/moderacao', '/painel/faq', '/painel/destaques', '/painel/usuarios', '/painel/categorias', '/painel/redes', '/painel/cards', '/painel/chaves', '/'].includes(caminho)) {
     erroPagina(ctx, 405, 'Método não permitido', `A página ${caminho} não aceita ${metodo}. Use o formulário do site ou acesse pelo navegador.`, '');
     return;
   }
@@ -1733,7 +1783,7 @@ export function criarApp({ db, config, agora = () => new Date() }) {
       await rotear(ctx);
     } catch (erro) {
       if (erro instanceof ErroHttp) {
-        if (ctx && (ctx.caminho.startsWith('/api/') || ctx.caminho === '/chat')) {
+        if (ctx && (ctx.caminho.startsWith('/api/') || ctx.caminho === '/chat' || ctx.caminho === '/faq.json')) {
           enviarJson(res, erro.status, { erro: { codigo: erro.codigo, mensagem: erro.message } });
         } else if (ctx) {
           erroPagina(ctx, erro.status, 'Não foi possível concluir', erro.message);
@@ -1743,7 +1793,7 @@ export function criarApp({ db, config, agora = () => new Date() }) {
         return;
       }
       console.error('Erro inesperado:', erro);
-      if (ctx && (ctx.caminho.startsWith('/api/') || ctx.caminho === '/chat')) {
+      if (ctx && (ctx.caminho.startsWith('/api/') || ctx.caminho === '/chat' || ctx.caminho === '/faq.json')) {
         enviarJson(res, 500, { erro: { codigo: 'erro_interno', mensagem: 'Deu erro no servidor ao processar a requisição. Tente de novo em instantes.' } });
       } else if (ctx) {
         erroPagina(ctx, 500, 'Erro no servidor', 'Deu erro no servidor ao montar esta página. Tente de novo em instantes.', '');

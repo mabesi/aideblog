@@ -160,8 +160,8 @@ export function renderConectar({ config }) {
   </section>`;
 }
 
-export function renderFaq({ grupos = FAQ_INICIAL } = {}) {
-  const lista = grupos.length ? grupos : FAQ_INICIAL;
+export function renderFaq({ grupos = [] } = {}) {
+  const lista = grupos;
   const gruposHtml = lista
     .map(
       (g) => `<div class="faq-grupo" id="${esc((g.nome || g.grupo || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-'))}">
@@ -181,7 +181,7 @@ export function renderFaq({ grupos = FAQ_INICIAL } = {}) {
     <p class="eyebrow">Perguntas frequentes</p>
     <h1>Perguntas frequentes</h1>
     <p class="lead">Respostas diretas para as dúvidas mais comuns sobre o blog, o AideHandle e o uso de assistentes no dia a dia.</p>
-    ${gruposHtml}
+    ${gruposHtml || '<p class="muted">Nenhuma pergunta publicada no momento.</p>'}
     <div class="faq-fecho" role="note">
       <p><strong>Não encontrou?</strong> <a class="link-ouro" href="/contato">Fale com a equipe</a> ou <a class="link-ouro" href="#chat-painel" data-abrir-chat>com o assistente</a>.</p>
     </div>

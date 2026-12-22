@@ -959,6 +959,19 @@ export function renderPainelRedes(ctx, { redes = {}, erros = {} }) {
   });
 }
 
+const DESTINOS_FAQ_OPCOES = [
+  ['blog', 'Só blog (AideBlog)'],
+  ['aidehandle', 'Só AideHandle'],
+  ['ambos', 'Blog e AideHandle (ambos)'],
+];
+
+function opcoesDestinoFaq(selecionado) {
+  const atual = selecionado === 'blog' || selecionado === 'aidehandle' ? selecionado : 'ambos';
+  return DESTINOS_FAQ_OPCOES.map(
+    ([valor, rotulo]) => `<option value="${valor}"${atual === valor ? ' selected' : ''}>${rotulo}</option>`,
+  ).join('');
+}
+
 export function renderPainelFaq(ctx, { grupos = [], erroFormulario = null }) {
   const err = erroFormulario || null;
   const csrf = `<input type="hidden" name="_csrf" value="${esc(ctx.csrf)}">`;
@@ -1002,13 +1015,14 @@ export function renderPainelFaq(ctx, { grupos = [], erroFormulario = null }) {
             pergunta: p.pergunta,
             resposta: p.resposta,
             ordem: p.ordem,
+            destino: p.destino,
             publicado: p.publicado,
           };
           return `<div class="faq-admin-pergunta" id="faq-pergunta-${p.id}">
             <form method="post" action="/painel/faq/perguntas/${p.id}" novalidate>
               ${csrf}
               <input type="hidden" name="grupo_id" value="${esc(vp.grupo_id)}">
-              <div class="form-linha">
+              <div class="form-linha-3">
                 <div class="campo">
                   <label for="faq-pergunta-${p.id}">Pergunta</label>
                   <input id="faq-pergunta-${p.id}" type="text" name="pergunta" value="${esc(vp.pergunta)}"${errPerg ? attrsCampo(err.erros, 'pergunta') : ''}>
@@ -1018,6 +1032,11 @@ export function renderPainelFaq(ctx, { grupos = [], erroFormulario = null }) {
                   <label for="faq-pergunta-ordem-${p.id}">Ordem</label>
                   <input id="faq-pergunta-ordem-${p.id}" type="number" name="ordem" min="0" step="1" value="${esc(vp.ordem)}"${errPerg ? attrsCampo(err.erros, 'ordem') : ''}>
                   ${errPerg ? erroDoCampo(err.erros, 'ordem') : ''}
+                </div>
+                <div class="campo">
+                  <label for="faq-pergunta-destino-${p.id}">Destino</label>
+                  <select id="faq-pergunta-destino-${p.id}" name="destino"${errPerg ? attrsCampo(err.erros, 'destino') : ''}>${opcoesDestinoFaq(vp.destino)}</select>
+                  ${errPerg ? erroDoCampo(err.erros, 'destino') : ''}
                 </div>
               </div>
               <div class="campo">
@@ -1051,6 +1070,7 @@ export function renderPainelFaq(ctx, { grupos = [], erroFormulario = null }) {
             ordem: (grupo.perguntas || []).length > 0
               ? Math.max(...grupo.perguntas.map((q) => Number(q.ordem) || 0)) + 1
               : 1,
+            destino: 'ambos',
             publicado: true,
           };
       const prefixoNovo = `nova-pergunta-${grupo.id}`;
@@ -1097,7 +1117,7 @@ export function renderPainelFaq(ctx, { grupos = [], erroFormulario = null }) {
           <form method="post" action="/painel/faq/perguntas" novalidate>
             ${csrf}
             <input type="hidden" name="grupo_id" value="${grupo.id}">
-            <div class="form-linha">
+            <div class="form-linha-3">
               <div class="campo">
                 <label for="${prefixoNovo}-pergunta">Pergunta</label>
                 <input id="${prefixoNovo}-pergunta" type="text" name="pergunta" value="${esc(vn.pergunta)}"${errNovaPergunta ? attrsCampo(err.erros, 'pergunta') : ''}>
@@ -1107,6 +1127,11 @@ export function renderPainelFaq(ctx, { grupos = [], erroFormulario = null }) {
                 <label for="${prefixoNovo}-ordem">Ordem</label>
                 <input id="${prefixoNovo}-ordem" type="number" name="ordem" min="0" step="1" value="${esc(vn.ordem)}"${errNovaPergunta ? attrsCampo(err.erros, 'ordem') : ''}>
                 ${errNovaPergunta ? erroDoCampo(err.erros, 'ordem') : ''}
+              </div>
+              <div class="campo">
+                <label for="${prefixoNovo}-destino">Destino</label>
+                <select id="${prefixoNovo}-destino" name="destino"${errNovaPergunta ? attrsCampo(err.erros, 'destino') : ''}>${opcoesDestinoFaq(vn.destino)}</select>
+                ${errNovaPergunta ? erroDoCampo(err.erros, 'destino') : ''}
               </div>
             </div>
             <div class="campo">
@@ -1132,7 +1157,7 @@ export function renderPainelFaq(ctx, { grupos = [], erroFormulario = null }) {
     err.tipo === 'pergunta' &&
     err.id === null &&
     !grupos.some((g) => Number(g.id) === Number(err.valores?.grupo_id));
-  const conteudo = `<p class="dica">O FAQ publicado nesta tela é a página pública /faq e também a base de conhecimento do chat com o assistente. Ordene grupos e perguntas pelos campos de ordem; desmarque “publicado” para ocultar sem excluir.</p>
+  const conteudo = `<p class="dica">O FAQ publicado nesta tela é a página pública /faq, a base do chat do blog e o JSON /faq.json consumido pelo AideHandle. Cada pergunta pode ter destino blog, AideHandle ou ambos; na resposta, use {site} para o nome do site que exibe (AideBlog ou AideHandle) ser preenchido automaticamente. Ordene grupos e perguntas pelos campos de ordem; desmarque “publicado” para ocultar sem excluir.</p>
     ${
       erroNovaPerguntaSemGrupo
         ? `<div class="bloco-form"><h2>Nova pergunta</h2><div class="aviso aviso-erro" role="alert">${esc(
@@ -1154,7 +1179,7 @@ export function renderPainelFaq(ctx, { grupos = [], erroFormulario = null }) {
   return painelBase(ctx, {
     secao: 'faq',
     titulo: 'FAQ',
-    dica: 'Gerencie grupos, perguntas, respostas, ordem e publicação do FAQ.',
+    dica: 'Gerencie grupos, perguntas, respostas, ordem e publicação do FAQ, com destino blog, AideHandle ou ambos.',
     conteudo,
   });
 }

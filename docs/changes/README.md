@@ -16,3 +16,4 @@ Cada proposta executada ganha um registro aqui, numerado, com o que foi constru�
 - [AB-012 — FAQ editável e chat com assistente](./AB-012-faq-editavel-chat.md)
 - [AB-013 — Perfil dos autores](./AB-013-perfil-autores.md)
 - [AB-014 — Vídeos incorporados nos artigos](./AB-014-videos-artigos.md)
+- [AB-015 — FAQ como base única do blog e do AideHandle](./AB-015-faq-base-unica.md)
