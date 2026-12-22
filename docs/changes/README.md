@@ -9,3 +9,4 @@ Cada proposta executada ganha um registro aqui, numerado, com o que foi constru�
 - [AB-005 — Ajustes da home após publicação](./AB-005-ajustes-home.md)
 - [AB-006 — Moderação por assistente via API](./AB-006-moderacao-assistente-api.md)
 - [AB-007 — Logo horizontal no cabeçalho e rodapé](./AB-007-logo-cabecalho.md)
+- [AB-009 — Logo em tamanho de cabeçalho](./AB-009-logo-tamanho.md)

@@ -26,12 +26,12 @@ header.site:before{content:"";position:absolute;inset:0 0 auto;height:4px;backgr
 .top{display:flex;justify-content:space-between;align-items:flex-start;gap:24px;flex-wrap:wrap}
 .logo{display:inline-block;font-size:40px;font-weight:900;letter-spacing:1px;text-transform:uppercase;text-decoration:none;line-height:1.05}
 .logo b{color:var(--ouro-escuro)}
-.logo-marca{display:block;width:234px;max-width:100%;border-radius:14px;overflow:hidden;line-height:0;background:#07102b;border:1px solid var(--line2);box-shadow:0 8px 24px #00000055}
+.logo-marca{display:block;width:170px;max-width:100%;border-radius:12px;overflow:hidden;line-height:0;background:#07102b;border:1px solid var(--line2);box-shadow:0 5px 16px #00000045}
 .logo-marca img{display:block;width:100%;height:auto;object-fit:contain}
 html[data-tema="claro"] .logo-marca{border-color:#1b2b5e33;box-shadow:0 6px 18px #1b2b5e26}
-.flogo-marca{display:block;width:190px;max-width:100%;line-height:0;border-radius:12px;overflow:hidden;background:#07102b;border:1px solid var(--line2);box-shadow:0 8px 22px #00000055}
+.flogo-marca{display:block;width:140px;max-width:100%;line-height:0;border-radius:10px;overflow:hidden;background:#07102b;border:1px solid var(--line2);box-shadow:0 6px 16px #00000045}
 .logo-rodape{display:block;width:100%;height:auto;object-fit:contain}
-html[data-tema="claro"] .flogo-marca{border-color:#1b2b5e33;box-shadow:0 6px 18px #1b2b5e26}
+html[data-tema="claro"] .flogo-marca{border-color:#1b2b5e33;box-shadow:0 4px 14px #1b2b5e22}
 .tag{color:var(--mut);margin-top:4px;font-size:14px}
 .right{display:flex;flex-direction:column;align-items:flex-end;gap:12px}
 .social{display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:flex-end}
@@ -456,7 +456,8 @@ footer:before{content:"";position:absolute;inset:0 0 auto;height:4px;background:
   .wrap{padding:0 12px}
   header.site{padding:18px 16px}
   .logo{font-size:31px}
-  .logo-marca{width:180px}
+  .logo-marca{width:140px}
+  .flogo-marca{width:120px}
   header.site nav a{padding:10px 14px;font-size:15px}
   .first{gap:12px}
   .card.big{height:532px}
