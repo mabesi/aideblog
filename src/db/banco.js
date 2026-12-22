@@ -5,7 +5,8 @@ import { SCHEMA_SQL } from './schema.js';
 import { semearBanco } from './seed.js';
 import {
   aplicarMigracoesDeDados, garantirFaqInicial, garantirDestinosFaqAb015,
-  garantirFaqAmpliadoAb017, garantirSinonimosChatAb017, garantirPerfisAutores,
+  garantirFaqAmpliadoAb017, garantirSinonimosChatAb017, garantirChatRevisaoAb019,
+  garantirPerfisAutores,
 } from './migracoes.js';
 
 export function abrirBanco({
@@ -34,6 +35,7 @@ export function abrirBanco({
   db.infoFaqDestinos = garantirDestinosFaqAb015(db, { agora });
   db.infoFaqAmpliado = garantirFaqAmpliadoAb017(db, { agora });
   db.infoSinonimosChat = garantirSinonimosChatAb017(db, { agora });
+  db.infoChatRevisaoAb019 = garantirChatRevisaoAb019(db, { agora });
   db.infoPerfisAutores = garantirPerfisAutores(db);
   db.infoSeed = info;
   return db;

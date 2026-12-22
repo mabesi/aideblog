@@ -354,29 +354,40 @@ Rota pública usada pelo botão flutuante e pelo link do FAQ, separada da API de
 ```json
 {
   "_csrf": "token-da-pagina",
-  "mensagem": "O que é o AideHandle?"
+  "mensagem": "O que é o AideHandle?",
+  "contexto": {
+    "historico": [
+      { "pergunta": "O que é IA?", "resposta": "IA é a sigla de inteligência artificial." }
+    ],
+    "resumo": { "nivel": "simples", "tema": "assistentes e IA" }
+  }
 }
 ```
+
+`contexto` é opcional e serve apenas para continuidade: o navegador mantém as últimas 4 interações e um resumo curto de nível (`simples` ou `tecnico`) e tema, e envia junto da pergunta. O servidor usa esse contexto apenas no prompt daquela requisição (como dado não confiável, sem virar fonte de fatos) e **não guarda conversa nem contexto no banco**. Sem `contexto`, a pergunta é respondida isoladamente.
 
 Resposta `200`:
 
 ```json
 {
-  "resposta": "Fale com a equipe pela [página de Contato](/contato).",
+  "resposta": "Fale com a equipe pela página de Contato.",
   "sem_base": false,
   "segmentos": [
     { "tipo": "texto", "texto": "Fale com a equipe pela " },
     { "tipo": "link", "texto": "página de Contato", "url": "/contato" },
     { "tipo": "texto", "texto": "." }
-  ]
+  ],
+  "contexto_resumo": { "nivel": "simples", "tema": "assistentes e IA" }
 }
 ```
 
-- A resposta usa somente perguntas e artigos **publicados** (FAQ em `/faq`/`/painel/faq` e artigos com `incluir_no_chat` ligado). Sem conteúdo relevante, retorna `200` com `sem_base: true` e o fallback “Não sei essa informação, desculpa! ...”, oferecendo temas e o link `[página de Contato](/contato)`, sem chamar o provedor.
+- A resposta usa somente perguntas e artigos **publicados** (FAQ em `/faq`/`/painel/faq` e artigos com `incluir_no_chat` ligado), com o grupo **Técnico** (escopos, revogação, MCP e criptografia) atendendo perguntas técnicas com precisão e analogias curtas, sem começar pelo básico. O nível e o tema da pergunta atual são lidos do vocabulário e do tema; na dúvida, a resposta fica simples e deixa claro que pode aprofundar.
+- Sem conteúdo relevante, retorna `200` com `sem_base: true` e o fallback “Não sei essa informação, desculpa! ...”, oferecendo 2 ou 3 temas que o chat domina — sem repetir o tema recém-perguntado — e um link para artigo ou guia pertinente, mais o link para `[página de Contato](/contato)`, sem chamar o provedor. Quando o provedor responde que não sabe, a pergunta também entra em `chat_perguntas_sem_resposta` e a resposta ao visitante recebe o mesmo fallback seguro.
 - A busca também usa os vínculos de **Palavras semelhantes** cadastrados em `/painel/faq` (ex.: `robo → assistente`, `gratis → gratuito`) e sinônimos encadeados.
-- `segmentos` entrega o texto seguro para o chat: só viram link os caminhos internos do blog (`/contato`, `/faq`, `/conectar`, etc.), os domínios do projeto (`aidehandle.com` e subdomínios) e os demais domínios configurados do blog. URL externa, esquema perigoso ou domínio parecido fica como texto, sem link. Links abrem em nova aba para não perder a conversa.
+- `resposta` é texto plano final, sem Markdown cru (`**`, títulos, crases, listas ou `[texto](url)`), com a frase terminada (sem reticências de truncamento). `segmentos` entrega o texto seguro para o chat: só viram link os caminhos internos do blog (`/contato`, `/faq`, `/conectar`, etc.), os domínios do projeto (`aidehandle.com` e subdomínios) e os demais domínios configurados do blog. O rótulo do link é sempre o nome da página (ou o título do artigo/guia conhecido), nunca a rota ou a URL crua. URL externa, esquema perigoso ou domínio parecido fica como texto, sem link. Links abrem em nova aba para não perder a conversa.
+- `contexto_resumo` devolve o nível e o tema classificados para o navegador guardar e reenviar como `contexto.resumo` na próxima pergunta; esse resumo não é persistido no servidor.
 - Provedor: Groq (`GROQ_API_KEY`, `GROQ_MODEL`, `GROQ_API_URL`, `GROQ_TIMEOUT_MS`) configurado apenas no servidor. Sem chave: `503 chat_indisponivel`.
 - Limites por visitante (hash do token CSRF): `CHAT_LIMITE_POR_VISITANTE` (padrão 8) por `CHAT_JANELA_MINUTOS` (padrão 10). Ao exceder, `429 limite_chat` traz `erro.espera_segundos`, `erro.limite`, `erro.janela_minutos`, mensagem com o tempo exato de espera e cabeçalho `Retry-After`.
 - Erros: `403 formulario_expirado`, `405 metodo_nao_permitido` (GET), `422 dados_invalidos` com `campos.mensagem`, `429 limite_chat`, `502 assistente_indisponivel`, `503 chat_indisponivel`.
-- Registro mínimo em `chat_logs`: data, hash do visitante, resultado, nº de trechos e duração — sem guardar o texto da pergunta/resposta nem a chave.
-- Quando a resposta é “não sei”, apenas o texto da pergunta é guardado em `chat_perguntas_sem_resposta` (sem visitante, IP ou hash), para revisão em `/painel/faq` na seção **Perguntas sem resposta**, com data e contagem de temas parecidos. O prazo é `CHAT_RETENCAO_PERGUNTAS_DIAS` (padrão 90); perguntas revisadas ou vencidas são limpas.
+- Registro mínimo em `chat_logs`: data, hash do visitante, resultado, nº de trechos e duração — sem guardar o texto da pergunta/resposta, o contexto do navegador nem a chave.
+- Quando a resposta é “não sei”, apenas o texto da pergunta é guardado em `chat_perguntas_sem_resposta` (sem visitante, IP, hash ou histórico), para revisão em `/painel/faq` na seção **Perguntas sem resposta**, com data e contagem de temas parecidos. O prazo é `CHAT_RETENCAO_PERGUNTAS_DIAS` (padrão 90); perguntas revisadas ou vencidas são limpas.

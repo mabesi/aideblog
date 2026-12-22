@@ -116,7 +116,7 @@ async function principal() {
       groqChamadas.push(json);
       const pergunta = json?.messages?.[1]?.content || '';
       const conteudo = /canal seguro|links/i.test(pergunta)
-        ? 'Fale com a equipe pela [página de Contato](/contato) ou veja [Conectar seu assistente](https://aidehandle.com/conectar). Endereço externo: https://externo.example/fora.'
+        ? '**Atenção:** fale com a equipe pela [página de Contato](/contato) ou veja [Conectar seu assistente](https://aidehandle.com/conectar). Endereço externo: https://externo.example/fora.'
         : 'Resposta de teste: o AideHandle é a plataforma que dá um contato próprio ao seu assistente.';
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ choices: [{ message: { content: conteudo } }] }));
@@ -556,6 +556,8 @@ async function principal() {
     assert.match(ultimoGrupoFaq, /Termos de Uso do AideBlog/);
     assert.doesNotMatch(await page.locator('main').textContent(), /\{site\}/);
     assert.doesNotMatch(ultimoGrupoFaq, /Use a página de Contato do AideHandle/);
+    assert.match(await page.locator('main').innerText(), /Técnico/);
+    assert.match(await page.locator('main').innerText(), /Não tenho um assistente\. O AideHandle cria um para mim\?/);
     const respFaqJson = await fetch(`${amb.baseUrl}/faq.json`);
     assert.equal(respFaqJson.status, 200);
     const etagFaqJson = respFaqJson.headers.get('etag');
@@ -563,7 +565,7 @@ async function principal() {
     const faqJson = await respFaqJson.json();
     assert.equal(faqJson.site, 'aidehandle');
     const perguntasFaqJson = faqJson.grupos.flatMap((g) => g.perguntas);
-    assert.equal(perguntasFaqJson.length, 26);
+    assert.equal(perguntasFaqJson.length, 42);
     assert.ok(perguntasFaqJson.every((p) => ['blog', 'aidehandle', 'ambos'].includes(p.destino)));
     assert.match(perguntasFaqJson.find((p) => p.pergunta === 'Como falo com a equipe?').resposta, /página de Contato do AideHandle/);
     const respFaq304 = await fetch(`${amb.baseUrl}/faq.json`, { headers: { 'If-None-Match': etagFaqJson } });
@@ -624,6 +626,10 @@ async function principal() {
     assert.ok(groqChamadas.length >= 1);
     assert.match(groqChamadas[groqChamadas.length - 1].messages[0].content, /Pergunta: O que é o AideHandle\?/);
     assert.match(groqChamadas[groqChamadas.length - 1].messages[0].content, /Nunca diga que a resposta vem de um FAQ/);
+    const contexto1 = await page.evaluate(() => JSON.parse(localStorage.getItem('aideblog-chat-contexto') || 'null'));
+    assert.equal(contexto1.historico.length, 1);
+    assert.equal(contexto1.historico[0].pergunta, 'O que é o AideHandle?');
+    assert.deepEqual(contexto1.resumo, { nivel: 'simples', tema: 'assistentes e IA' });
     await page.screenshot({ path: path.join(capturas, 'faq-chat.jpg'), fullPage: false, type: 'jpeg', quality: 72 });
 
     // AB-016: links clicáveis só em destinos permitidos, rótulo claro e nova aba sem perder a conversa
@@ -631,8 +637,8 @@ async function principal() {
     await page.click('#chat-form button[type="submit"]');
     await page.waitForFunction(() => document.querySelectorAll('#chat-mensagens .chat-msg-assistente').length >= 3);
     const mensagemLinks = page.locator('#chat-mensagens .chat-msg-assistente').last();
-    assert.match(await mensagemLinks.innerText(), /Fale com a equipe pela página de Contato/);
-    assert.doesNotMatch(await mensagemLinks.innerText(), /\(\/contato\)|\[página de Contato\]/);
+    assert.match(await mensagemLinks.innerText(), /Atenção: fale com a equipe pela página de Contato/);
+    assert.doesNotMatch(await mensagemLinks.innerText(), /\(\/contato\)|\[página de Contato\]|\*\*/);
     assert.equal(await mensagemLinks.locator('a.chat-link').count(), 2);
     const linkContato = mensagemLinks.locator('a.chat-link').nth(0);
     assert.equal(await linkContato.getAttribute('href'), '/contato');
@@ -654,21 +660,36 @@ async function principal() {
     await popupContato.close();
     assert.equal(await page.locator('#chat-painel').isVisible(), true);
     assert.equal(await page.locator('#chat-mensagens .chat-msg-assistente').count(), 3);
+    const promptComContexto = groqChamadas[groqChamadas.length - 1].messages[0].content;
+    assert.match(promptComContexto, /Interação 1: Visitante: O que é o AideHandle\?/);
+    assert.match(promptComContexto, /Resumo do navegador: nível simples, tema assistentes e IA\./);
+    const contexto2 = await page.evaluate(() => JSON.parse(localStorage.getItem('aideblog-chat-contexto') || 'null'));
+    assert.equal(contexto2.historico.length, 2);
+    assert.equal(contexto2.historico[1].pergunta, 'O que é o canal seguro?');
+    assert.deepEqual(contexto2.resumo, { nivel: 'simples', tema: 'seguranca e privacidade' });
 
-    // Resposta "não sei" aponta link clicável para a página de Contato
+    // Resposta "não sei" aponta links clicáveis para guia e Contato, sem o tema perguntado
     await page.fill('#chat-input', 'Qual o preço do bolo de morango?');
     await page.click('#chat-form button[type="submit"]');
     await page.waitForFunction(() => document.querySelectorAll('#chat-mensagens .chat-msg-assistente').length >= 4);
     const mensagemFallback = page.locator('#chat-mensagens .chat-msg-assistente').last();
     assert.match(await mensagemFallback.innerText(), /Não sei essa informação, desculpa!/);
-    assert.doesNotMatch(await mensagemFallback.innerText(), /\(\/contato\)|\[página de Contato\]/);
-    const linkFallback = mensagemFallback.locator('a.chat-link');
-    assert.equal(await linkFallback.count(), 1);
-    assert.equal(await linkFallback.getAttribute('href'), '/contato');
-    assert.equal(await linkFallback.innerText(), 'página de Contato');
-    assert.equal(await linkFallback.getAttribute('target'), '_blank');
+    assert.doesNotMatch(await mensagemFallback.innerText(), /\(\/contato\)|\[página de Contato\]|\/guias\//);
+    const linksFallback = mensagemFallback.locator('a.chat-link');
+    assert.equal(await linksFallback.count(), 2);
+    assert.equal(await linksFallback.nth(0).getAttribute('href'), '/guias/como-conectar-seu-assistente-em-cinco-minutos');
+    assert.equal(await linksFallback.nth(0).innerText(), 'Como conectar seu assistente em cinco minutos');
+    assert.equal(await linksFallback.nth(0).getAttribute('target'), '_blank');
+    assert.equal(await linksFallback.nth(1).getAttribute('href'), '/contato');
+    assert.equal(await linksFallback.nth(1).innerText(), 'página de Contato');
+    assert.equal(await linksFallback.nth(1).getAttribute('target'), '_blank');
     assert.match(await mensagemFallback.innerText(), /o que é a IA e o AideHandle/);
     assert.match(await mensagemFallback.innerText(), /as salas e os comentários/);
+    assert.doesNotMatch(await mensagemFallback.innerText(), /lojas|preço/i);
+    const contexto3 = await page.evaluate(() => JSON.parse(localStorage.getItem('aideblog-chat-contexto') || 'null'));
+    assert.equal(contexto3.historico.length, 3);
+    assert.equal(contexto3.historico[2].pergunta, 'Qual o preço do bolo de morango?');
+    assert.equal(contexto3.resumo.nivel, 'simples');
     await page.screenshot({ path: path.join(capturas, 'faq-chat-links.jpg'), fullPage: false, type: 'jpeg', quality: 72 });
 
     // AB-017: limite com contador regressivo visível e tempo exato de espera
@@ -801,7 +822,7 @@ async function principal() {
       (msg) => !/status of (422 \(Unprocessable Entity\)|429 \(Too Many Requests\)|502 \(Bad Gateway\))/.test(msg),
     );
     assert.deepEqual(errosConsoleInesperados, [], `erros de console no navegador: ${errosConsoleInesperados.join(' | ')}`);
-    console.log('E2E navegador: OK (desktop + mobile, temas claro/escuro, home, categorias, logos, social SVG, FAQ base única e ampliada, chat IA com links/erro-retry/fallback/limite, perguntas sem resposta no painel, artigo com vídeo, login, painel, perfis de autores, moderação, contato)');
+    console.log('E2E navegador: OK (desktop + mobile, temas claro/escuro, home, categorias, logos, social SVG, FAQ base única e ampliada, chat IA com links/contexto/erro-retry/fallback/limite, perguntas sem resposta no painel, artigo com vídeo, login, painel, perfis de autores, moderação, contato)');
   } finally {
     await navegador.close();
     await amb.fechar();

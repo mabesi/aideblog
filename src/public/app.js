@@ -332,6 +332,70 @@
     var bloqueadoAte = 0;
     var intervaloContagem = null;
     var botaoEnviar = form ? form.querySelector('button[type="submit"]') : null;
+    var CHAVE_CONTEXTO_CHAT = 'aideblog-chat-contexto';
+    var contextoChat = { historico: [], resumo: { nivel: '', tema: '' } };
+
+    function carregarContextoChat() {
+      try {
+        var salvo = JSON.parse(localStorage.getItem(CHAVE_CONTEXTO_CHAT) || 'null');
+        if (salvo && typeof salvo === 'object') {
+          if (Array.isArray(salvo.historico)) {
+            contextoChat.historico = salvo.historico
+              .filter(function (item) {
+                return item && typeof item === 'object' && typeof item.pergunta === 'string';
+              })
+              .slice(-4)
+              .map(function (item) {
+                return {
+                  pergunta: item.pergunta.slice(0, 500),
+                  resposta: typeof item.resposta === 'string' ? item.resposta.slice(0, 1200) : '',
+                };
+              });
+          }
+          if (salvo.resumo && typeof salvo.resumo === 'object') {
+            contextoChat.resumo = {
+              nivel: typeof salvo.resumo.nivel === 'string' ? salvo.resumo.nivel.slice(0, 30) : '',
+              tema: typeof salvo.resumo.tema === 'string' ? salvo.resumo.tema.slice(0, 60) : '',
+            };
+          }
+        }
+      } catch (erro) {
+        contextoChat = { historico: [], resumo: { nivel: '', tema: '' } };
+      }
+    }
+
+    function salvarContextoChat() {
+      try {
+        localStorage.setItem(
+          CHAVE_CONTEXTO_CHAT,
+          JSON.stringify({
+            historico: contextoChat.historico.slice(-4),
+            resumo: contextoChat.resumo,
+          }),
+        );
+      } catch (erro) {
+        // armazenamento local indisponível: contexto continua só em memória
+      }
+    }
+
+    function registrarContextoChat(pergunta, resposta, resumo) {
+      contextoChat.historico.push({
+        pergunta: String(pergunta || '').slice(0, 500),
+        resposta: String(resposta || '').slice(0, 1200),
+      });
+      if (contextoChat.historico.length > 4) {
+        contextoChat.historico = contextoChat.historico.slice(-4);
+      }
+      if (resumo && typeof resumo === 'object' && typeof resumo.nivel === 'string') {
+        contextoChat.resumo = {
+          nivel: resumo.nivel.slice(0, 30),
+          tema: typeof resumo.tema === 'string' ? resumo.tema.slice(0, 60) : '',
+        };
+      }
+      salvarContextoChat();
+    }
+
+    carregarContextoChat();
 
     function abrir() {
       painel.removeAttribute('hidden');
@@ -468,7 +532,13 @@
       fetch('/chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrf },
-        body: JSON.stringify({ mensagem: texto }),
+        body: JSON.stringify({
+          mensagem: texto,
+          contexto: {
+            historico: contextoChat.historico.slice(-4),
+            resumo: contextoChat.resumo,
+          },
+        }),
       })
         .then(function (resposta) {
           return resposta.json().catch(function () { return null; }).then(function (dados) {
@@ -479,6 +549,7 @@
           if (pensando && pensando.parentNode) pensando.remove();
           if (resultado.ok && resultado.dados && typeof resultado.dados.resposta === 'string') {
             adicionarMensagem(resultado.dados.resposta, 'assistente', resultado.dados.segmentos);
+            registrarContextoChat(texto, resultado.dados.resposta, resultado.dados.contexto_resumo);
             return;
           }
           var erro = (resultado.dados && resultado.dados.erro) || {};

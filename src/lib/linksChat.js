@@ -2,7 +2,7 @@ const ROTULOS_PAGINAS = {
   '/contato': 'página de Contato',
   '/faq': 'Perguntas frequentes',
   '/conectar': 'Conectar seu assistente',
-  '/sobre': 'Sobre',
+  '/sobre': 'Sobre o AideBlog',
   '/categorias': 'Categorias',
   '/regras': 'Regras',
   '/privacidade': 'Política de Privacidade',
@@ -12,11 +12,27 @@ const ROTULOS_PAGINAS = {
   '/painel': 'Painel interno',
 };
 
+function limparMarkdownTexto(valor) {
+  return String(valor ?? '')
+    .replace(/```[a-zA-Z0-9_+-]*\s*/g, '')
+    .replace(/`([^`\n]+)`/g, '$1')
+    .replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/\[([^\]]+)\]\([^)\n]*\)/g, '$1')
+    .replace(/^\s{0,3}#{1,6}\s+/gm, '')
+    .replace(/\*\*([^*\n]+)\*\*/g, '$1')
+    .replace(/__([^_\n]+)__/g, '$1')
+    .replace(/(^|[\s(])\*([^*\n]+)\*(?=[\s).,;:!?]|$)/g, '$1$2')
+    .replace(/(^|[\s(])_([^_\n]+)_(?=[\s).,;:!?]|$)/g, '$1$2')
+    .replace(/^\s{0,3}>\s?/gm, '')
+    .replace(/^\s*([-*_])\1{2,}\s*$/gm, '')
+    .replace(/^\s*[-*+]\s+/gm, '• ');
+}
+
 const PADRAO_LINKS = new RegExp(
   [
     '\\[([^\\]\\n]+)\\]\\(([^)\\s]+)(?:\\s+["\'][^"\']*["\'])?\\)',
     '(?<![\\w/.\\-<>"\'=@])((?:https?:\\/\\/|www\\.)[^\\s<>"\'`]+)',
-    '(?<![\\w/.\\-<>"\'=@])(\\/(?!\\/)[A-Za-z0-9][A-Za-z0-9\\-._~!$&\'*+,;=:@%?#]*)',
+    '(?<![\\w/.\\-<>"\'=@])(\\/(?!\\/)[A-Za-z0-9][A-Za-z0-9\\-._~!$&\'*+,;=:@%?#\\/]*)',
     '(?<![\\w/.\\-<>"\'=@])((?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\\.)+(?:com|com\\.br|org|org\\.br|net|io|dev|app)(?:\\/[^\\s<>"\'`]*)?)',
   ].join('|'),
   'gi',
@@ -57,7 +73,7 @@ function classificarUrl(bruta, hosts) {
   if (!texto) return null;
   if (texto.startsWith('/')) {
     if (texto.startsWith('//')) return null;
-    if (!/^\/(?!\/)[A-Za-z0-9\-._~!$&'()*+,;=:@%?#]*$/.test(texto)) return null;
+    if (!/^\/(?!\/)[A-Za-z0-9\-._~!$&'()*+,;=:@%?#/]*$/.test(texto)) return null;
     return { url: texto, interno: true, host: '' };
   }
   let candidato = texto;
@@ -75,6 +91,16 @@ function classificarUrl(bruta, hosts) {
   return { url: parsed.href, interno: false, host: parsed.hostname };
 }
 
+function pareceRotaOuUrl(valor) {
+  const texto = String(valor ?? '').trim();
+  return (
+    /^https?:\/\//i.test(texto) ||
+    /^www\./i.test(texto) ||
+    /^\/(?!\/)[A-Za-z0-9]/.test(texto) ||
+    /^[a-z0-9.-]+\.[a-z]{2,}(?:\/|$)/i.test(texto)
+  );
+}
+
 function rotuloLimpo(valor) {
   return String(valor ?? '')
     .replace(/[<>\u0000-\u001f]/g, ' ')
@@ -83,7 +109,7 @@ function rotuloLimpo(valor) {
     .slice(0, 120);
 }
 
-function rotuloAutomatico(info) {
+function rotuloAutomatico(info, titulosPaginas = null) {
   let pathname;
   if (info.interno) {
     pathname = info.url.split(/[?#]/)[0];
@@ -95,6 +121,13 @@ function rotuloAutomatico(info) {
     }
   }
   const semBarraFinal = pathname.length > 1 ? pathname.replace(/\/+$/, '') : pathname;
+  const mapa =
+    titulosPaginas instanceof Map
+      ? titulosPaginas
+      : titulosPaginas && typeof titulosPaginas === 'object'
+        ? new Map(Object.entries(titulosPaginas))
+        : new Map();
+  if (mapa.has(semBarraFinal)) return mapa.get(semBarraFinal);
   if (ROTULOS_PAGINAS[semBarraFinal]) return ROTULOS_PAGINAS[semBarraFinal];
   if (semBarraFinal === '/') {
     if (!info.interno && /(^|\.)aidehandle\.com$/i.test(info.host || '')) return 'AideHandle';
@@ -103,7 +136,12 @@ function rotuloAutomatico(info) {
   if (/^\/autor\/[^/]+$/.test(semBarraFinal)) return 'Perfil no AideBlog';
   if (/^\/categoria\/[^/]+$/.test(semBarraFinal)) return 'Categoria do AideBlog';
   if (/^\/tag\/[^/]+$/.test(semBarraFinal)) return 'Tag do AideBlog';
-  if (info.interno) return semBarraFinal.replace(/^\//, '').replace(/[-_]+/g, ' ');
+  const ultimoSegmento = semBarraFinal.split('/').filter(Boolean).pop() || '';
+  if (/^[a-zA-Z0-9][a-zA-Z0-9_-]*$/.test(ultimoSegmento)) {
+    const texto = ultimoSegmento.replace(/[-_]+/g, ' ').trim();
+    return texto ? `${texto.charAt(0).toUpperCase()}${texto.slice(1)}` : 'Página do AideBlog';
+  }
+  if (info.interno) return 'Página do AideBlog';
   return info.url;
 }
 
@@ -136,18 +174,23 @@ function separarPontuacao(bruta) {
  * conhecidos (padrão AideHandle e o host atual do blog) e links Markdown que
  * apontem para eles. Qualquer outro endereço continua como texto.
  */
-export function linkificarRespostaChat(texto, { config = {}, origemAtual = '' } = {}) {
+export function linkificarRespostaChat(
+  texto,
+  { config = {}, origemAtual = '', titulosPaginas = null } = {},
+) {
   const original = String(texto ?? '');
   const hosts = dominiosPermitidosChat({ config, origemAtual });
   const segmentos = [];
   const pushTexto = (valor) => {
     if (!valor) return;
+    const limpo = limparMarkdownTexto(valor);
+    if (!limpo) return;
     const ultimo = segmentos[segmentos.length - 1];
-    if (ultimo && ultimo.tipo === 'texto') ultimo.texto += valor;
-    else segmentos.push({ tipo: 'texto', texto: valor });
+    if (ultimo && ultimo.tipo === 'texto') ultimo.texto += limpo;
+    else segmentos.push({ tipo: 'texto', texto: limpo });
   };
   const pushLink = (rotulo, url) => {
-    segmentos.push({ tipo: 'link', texto: rotulo, url });
+    segmentos.push({ tipo: 'link', texto: rotuloLimpo(rotulo), url });
   };
 
   const regex = new RegExp(PADRAO_LINKS.source, PADRAO_LINKS.flags);
@@ -157,11 +200,12 @@ export function linkificarRespostaChat(texto, { config = {}, origemAtual = '' } 
     if (encontrado.index > cursor) pushTexto(original.slice(cursor, encontrado.index));
     const markdown = encontrado[1] !== undefined;
     if (markdown) {
-      const rotulo = rotuloLimpo(encontrado[1]);
+      const rotuloBruto = rotuloLimpo(limparMarkdownTexto(encontrado[1]));
+      const rotulo = rotuloBruto && !pareceRotaOuUrl(rotuloBruto) ? rotuloBruto : '';
       const urlBruta = String(encontrado[2] || '').trim();
       const info = classificarUrl(urlBruta, hosts);
       if (info) {
-        pushLink(rotulo || rotuloAutomatico(info), info.url);
+        pushLink(rotulo || rotuloAutomatico(info, titulosPaginas), info.url);
       } else {
         pushTexto(rotulo ? `${rotulo} (${urlBruta})` : urlBruta);
       }
@@ -170,7 +214,7 @@ export function linkificarRespostaChat(texto, { config = {}, origemAtual = '' } 
       const { url: limpa, sufixo } = separarPontuacao(bruto);
       const info = classificarUrl(limpa, hosts);
       if (info) {
-        pushLink(rotuloAutomatico(info), info.url);
+        pushLink(rotuloAutomatico(info, titulosPaginas), info.url);
         pushTexto(sufixo);
       } else {
         pushTexto(bruto);

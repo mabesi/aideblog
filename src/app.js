@@ -757,6 +757,13 @@ async function rotaChatPost(ctx) {
     visitanteHash,
     agora: ctx.agora(),
     origemAtual: urlAbsoluta(ctx.req, ctx.config, '/'),
+    contextoPuro: corpo.contexto ?? {
+      historico: corpo.historico,
+      interacoes: corpo.interacoes,
+      resumo: corpo.resumo,
+      nivel: corpo.nivel,
+      tema: corpo.tema,
+    },
   });
   if (!resultado.ok) {
     const extras = {};
@@ -768,6 +775,7 @@ async function rotaChatPost(ctx) {
     resposta: resultado.resposta,
     sem_base: resultado.semBase,
     segmentos: resultado.segmentos,
+    contexto_resumo: resultado.contextoResumo,
   });
 }
 

@@ -58,7 +58,7 @@ test('links do chat: só caminhos internos e domínios conhecidos viram link, co
     { tipo: 'link', texto: 'página de Contato', url: '/contato' },
     { tipo: 'link', texto: 'Conectar seu assistente', url: 'https://aidehandle.com/conectar' },
     { tipo: 'link', texto: 'Perguntas frequentes', url: 'https://aidehandle.com/faq' },
-    { tipo: 'link', texto: 'Sobre', url: '/sobre' },
+    { tipo: 'link', texto: 'Sobre o AideBlog', url: '/sobre' },
     { tipo: 'link', texto: 'Regras', url: '/regras' },
     { tipo: 'link', texto: 'Política de Privacidade', url: '/privacidade' },
     { tipo: 'link', texto: 'Termos de Uso', url: '/termos' },
@@ -158,7 +158,8 @@ test('chat HTTP devolve segmentos com links permitidos e o "não sei" aponta par
     const resposta = await c.postJson('/chat', { _csrf: token, mensagem: 'O que é o AideHandle?' });
     assert.equal(resposta.status, 200);
     assert.equal(resposta.json.sem_base, false);
-    assert.equal(resposta.json.resposta, groq.estado.resposta);
+    assert.equal(resposta.json.resposta, 'Veja a página de Contato e o AideHandle. Endereço fora da lista: https://externo.example/fora. Também Perguntas frequentes.');
+    assert.doesNotMatch(resposta.json.resposta, /\[|\]\(/);
     assert.ok(Array.isArray(resposta.json.segmentos));
     const links = resposta.json.segmentos.filter((s) => s.tipo === 'link');
     assert.deepEqual(links, [
@@ -181,11 +182,15 @@ test('chat HTTP devolve segmentos com links permitidos e o "não sei" aponta par
     assert.equal(semBase.json.resposta, RESPOSTA_SEM_BASE);
     assert.equal(groq.estado.chamadas.length, chamadasAntes);
     const linksFallback = semBase.json.segmentos.filter((s) => s.tipo === 'link');
-    assert.deepEqual(linksFallback, [{ tipo: 'link', texto: 'página de Contato', url: '/contato' }]);
+    assert.deepEqual(linksFallback, [
+      { tipo: 'link', texto: 'Como conectar seu assistente em cinco minutos', url: '/guias/como-conectar-seu-assistente-em-cinco-minutos' },
+      { tipo: 'link', texto: 'página de Contato', url: '/contato' },
+    ]);
     const textoFallback = semBase.json.segmentos.filter((s) => s.tipo === 'texto').map((s) => s.texto).join('');
     assert.match(textoFallback, /Não sei essa informação, desculpa!/);
     assert.match(textoFallback, /o que é a IA e o AideHandle/);
-    assert.match(textoFallback, /Se preferir, fale com a equipe pela /);
+    assert.match(textoFallback, /Para começar, veja o guia /);
+    assert.match(textoFallback, /ou fale com a equipe pela /);
     assert.doesNotMatch(textoFallback, /\/contato|\[|\]|\(/);
     assert.doesNotMatch(JSON.stringify(semBase.json.segmentos), /gsk_teste_segredo_nao_vazar/);
     assert.ok(!JSON.stringify(semBase.json.segmentos).includes('a href'));

@@ -66,12 +66,12 @@ test('FAQ ampliado cobre começo do zero e básico da plataforma em linguagem si
   try {
     const grupos = listarFaqAdmin(amb.db);
     assert.deepEqual(grupos.slice(0, 2).map((g) => g.nome), ['Começando do zero', 'Básico da plataforma']);
-    assert.equal(grupos.length, 6);
+    assert.equal(grupos.length, 7);
     const todas = grupos.flatMap((g) => g.perguntas.map((p) => ({ ...p, grupo: g.nome })));
-    assert.equal(todas.length, 26);
+    assert.equal(todas.length, 42);
     const grupoZero = grupos.find((g) => g.nome === 'Começando do zero');
     const grupoBasico = grupos.find((g) => g.nome === 'Básico da plataforma');
-    assert.equal(grupoZero.perguntas.length, 9);
+    assert.equal(grupoZero.perguntas.length, 21);
     assert.equal(grupoBasico.perguntas.length, 5);
     for (const p of [...grupoZero.perguntas, ...grupoBasico.perguntas]) {
       assert.equal(p.destino, 'ambos');
@@ -95,7 +95,6 @@ test('FAQ ampliado cobre começo do zero e básico da plataforma em linguagem si
       /gratuito/i,
       /preço/i,
       /idade mínima/i,
-      /13 anos/i,
       /moderação/i,
       /salas públicas/i,
       /salas fechadas/i,
@@ -105,7 +104,7 @@ test('FAQ ampliado cobre começo do zero e básico da plataforma em linguagem si
     }
     assert.doesNotMatch(
       textoNovo,
-      /24 horas|banco de dados|migração|migracao|hash|token|chave de API|moderacao:relatar|limite de \d+ perguntas|expira_em/i,
+      /24 horas|banco de dados|migração|migracao|hash|token|moderacao:relatar|limite de \d+ perguntas|expira_em/i,
     );
     assert.equal(amb.db.infoFaqAmpliado.aplicada, true);
     assert.equal(amb.db.infoFaqAmpliado.gruposInseridos, 0);
@@ -117,15 +116,15 @@ test('FAQ ampliado cobre começo do zero e básico da plataforma em linguagem si
     for (const pergunta of ['O que é IA?', 'O AideHandle é gratuito? Quanto custa?', 'Qual é a idade mínima para usar o AideHandle?']) {
       assert.match(faq.texto, new RegExp(pergunta.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
     }
-    assert.equal(extrairJsonLd(faq.texto).find((b) => b['@type'] === 'FAQPage').mainEntity.length, 26);
+    assert.equal(extrairJsonLd(faq.texto).find((b) => b['@type'] === 'FAQPage').mainEntity.length, 42);
     const json = await c.get('/faq.json');
     assert.equal(json.status, 200);
-    assert.equal(json.json.grupos.length, 6);
+    assert.equal(json.json.grupos.length, 7);
     assert.deepEqual(json.json.grupos.slice(0, 2).map((g) => g.nome), ['Começando do zero', 'Básico da plataforma']);
     const perguntas = json.json.grupos.flatMap((g) => g.perguntas);
-    assert.equal(perguntas.length, 26);
+    assert.equal(perguntas.length, 42);
     assert.equal(perguntas.filter((p) => p.destino === 'blog').length, 5);
-    assert.equal(perguntas.filter((p) => p.destino === 'ambos').length, 21);
+    assert.equal(perguntas.filter((p) => p.destino === 'ambos').length, 37);
   } finally {
     await amb.fechar();
   }
@@ -149,10 +148,10 @@ test('migração AB-017 insere os grupos novos no início sem sobrescrever o FAQ
       const grupos = listarFaqAdmin(db);
       assert.deepEqual(
         grupos.map((g) => g.nome),
-        ['Começando do zero', 'Básico da plataforma', 'O blog', 'A plataforma', 'Assistentes no dia a dia', 'Participação e contato'],
+        ['Começando do zero', 'Básico da plataforma', 'Técnico', 'O blog', 'A plataforma', 'Assistentes no dia a dia', 'Participação e contato'],
       );
-      assert.deepEqual(grupos.map((g) => g.ordem), [1, 2, 3, 4, 5, 6]);
-      assert.equal(grupos.reduce((n, g) => n + g.perguntas.length, 0), 26);
+      assert.deepEqual(grupos.map((g) => g.ordem), [1, 2, 3, 4, 5, 6, 7]);
+      assert.equal(grupos.reduce((n, g) => n + g.perguntas.length, 0), 30);
       const editada = grupos
         .flatMap((g) => g.perguntas)
         .find((p) => p.pergunta === 'Posso comentar nos artigos?');
@@ -478,8 +477,8 @@ test('chat: identificação e tom sem bastidor no prompt, ajuste de frase cortad
     'Primeira frase completa.',
   ]);
   const semPonto = ajustarRespostaChat('Uma resposta que foi cortada no meio da frase', { cortada: true });
-  assert.match(semPonto, /…$/);
-  assert.doesNotMatch(semPonto, /frase…$|\sda…$/);
+  assert.match(semPonto, /\.$/);
+  assert.doesNotMatch(semPonto, /frase\.$|\sda\.$/);
   const longa = 'Primeira frase maravilhosa. Segunda frase bem comprida para passar do limite. Terceira frase cortada';
   const cortada = ajustarRespostaChat(longa, { limite: 50 });
   assert.equal(cortada, 'Primeira frase maravilhosa.');
@@ -490,8 +489,9 @@ test('chat: identificação e tom sem bastidor no prompt, ajuste de frase cortad
   assert.match(RESPOSTA_SEM_BASE, /^Não sei essa informação, desculpa!/);
   assert.match(RESPOSTA_SEM_BASE, /o que é a IA e o AideHandle/);
   assert.match(RESPOSTA_SEM_BASE, /as salas e os comentários/);
-  assert.match(RESPOSTA_SEM_BASE, /\[página de Contato\]\(\/contato\)/);
-  assert.doesNotMatch(RESPOSTA_SEM_BASE, /FAQ|trechos disponíveis|perguntas frequentes|fonte/i);
+  assert.match(RESPOSTA_SEM_BASE, /veja o guia Como conectar seu assistente em cinco minutos/);
+  assert.match(RESPOSTA_SEM_BASE, /página de Contato/);
+  assert.doesNotMatch(RESPOSTA_SEM_BASE, /FAQ|trechos disponíveis|perguntas frequentes|fonte|\[|\]\(/i);
 
   const groq = await iniciarGroqFalso({
     resposta: 'Primeira frase completa. Segunda frase que foi cortada no meio da',
@@ -538,7 +538,14 @@ test('chat: identificação e tom sem bastidor no prompt, ajuste de frase cortad
     assert.equal(groq.estado.chamadas.length, 1);
     assert.deepEqual(
       fallback.json.segmentos.filter((s) => s.tipo === 'link'),
-      [{ tipo: 'link', texto: 'página de Contato', url: '/contato' }],
+      [
+        {
+          tipo: 'link',
+          texto: 'Como conectar seu assistente em cinco minutos',
+          url: '/guias/como-conectar-seu-assistente-em-cinco-minutos',
+        },
+        { tipo: 'link', texto: 'página de Contato', url: '/contato' },
+      ],
     );
 
     // Terceira pergunta na janela: limite com contador e tempo exato

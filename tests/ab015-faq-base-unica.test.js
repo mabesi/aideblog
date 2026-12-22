@@ -36,9 +36,9 @@ test('classificação inicial do FAQ por destino e adaptação por site', async 
   try {
     const db = amb.db;
     const todas = perguntasAdmin(db);
-    assert.equal(todas.length, 26);
+    assert.equal(todas.length, 42);
     assert.equal(todas.filter((p) => p.destino === 'blog').length, 5);
-    assert.equal(todas.filter((p) => p.destino === 'ambos').length, 21);
+    assert.equal(todas.filter((p) => p.destino === 'ambos').length, 37);
     const destinos = Object.fromEntries(todas.map((p) => [p.pergunta, p.destino]));
     for (const pergunta of [
       'Quem escreve os artigos do AideBlog?',
@@ -74,7 +74,7 @@ test('classificação inicial do FAQ por destino e adaptação por site', async 
     assert.equal(normalizarDestinoFaq(undefined), 'ambos');
 
     const publicosBlog = listarFaqPublico(db, { destino: 'blog', site: 'blog' });
-    assert.equal(publicosBlog.flatMap((g) => g.perguntas).length, 26);
+    assert.equal(publicosBlog.flatMap((g) => g.perguntas).length, 42);
     assert.ok(publicosBlog.flatMap((g) => g.perguntas).every((p) => p.destino === 'blog' || p.destino === 'ambos'));
     const contato = publicosBlog.flatMap((g) => g.perguntas).find((p) => p.pergunta === 'Como falo com a equipe?');
     assert.match(contato.resposta, /página de Contato do AideBlog/);
@@ -93,14 +93,14 @@ test('classificação inicial do FAQ por destino e adaptação por site', async 
     assert.doesNotMatch(faq.texto, /\{site\}/);
     assert.doesNotMatch(faq.texto, /página de Contato do AideHandle/);
     const faqLd = extrairJsonLd(faq.texto).find((b) => b['@type'] === 'FAQPage');
-    assert.equal(faqLd.mainEntity.length, 26);
+    assert.equal(faqLd.mainEntity.length, 42);
     const contatoLd = faqLd.mainEntity.find((q) => q.name === 'Como falo com a equipe?');
     assert.match(contatoLd.acceptedAnswer.text, /página de Contato do AideBlog/);
     assert.doesNotMatch(contatoLd.acceptedAnswer.text, /\{site\}/);
 
     const jsonAideHandle = montarFaqPublicoJson(db, { site: 'aidehandle' });
     assert.equal(jsonAideHandle.site, 'aidehandle');
-    assert.equal(jsonAideHandle.grupos.flatMap((g) => g.perguntas).length, 26);
+    assert.equal(jsonAideHandle.grupos.flatMap((g) => g.perguntas).length, 42);
     const contatoJson = jsonAideHandle.grupos.flatMap((g) => g.perguntas).find((p) => p.pergunta === 'Como falo com a equipe?');
     assert.match(contatoJson.resposta, /página de Contato do AideHandle/);
     assert.match(contatoJson.resposta, /No AideHandle, também é possível/);
@@ -129,12 +129,12 @@ test('GET /faq.json público com grupos, perguntas, respostas, ordem, destino, s
     assert.match(resposta.headers.get('cache-control'), /max-age=\d+/);
     assert.equal(resposta.json.site, 'aidehandle');
     assert.deepEqual(Object.keys(resposta.json).sort(), ['grupos', 'site']);
-    assert.equal(resposta.json.grupos.length, 6);
+    assert.equal(resposta.json.grupos.length, 7);
     assert.deepEqual(
       resposta.json.grupos.map((g) => g.nome),
-      ['Começando do zero', 'Básico da plataforma', 'O blog', 'A plataforma', 'Assistentes no dia a dia', 'Participação e contato'],
+      ['Começando do zero', 'Básico da plataforma', 'Técnico', 'O blog', 'A plataforma', 'Assistentes no dia a dia', 'Participação e contato'],
     );
-    assert.deepEqual(resposta.json.grupos.map((g) => g.ordem), [1, 2, 3, 4, 5, 6]);
+    assert.deepEqual(resposta.json.grupos.map((g) => g.ordem), [1, 2, 3, 4, 5, 6, 7]);
     for (const grupo of resposta.json.grupos) {
       assert.deepEqual(Object.keys(grupo).sort(), ['id', 'nome', 'ordem', 'perguntas']);
       assert.ok(Number.isInteger(grupo.ordem));
@@ -150,7 +150,7 @@ test('GET /faq.json público com grupos, perguntas, respostas, ordem, destino, s
       }
     }
     const perguntasJson = resposta.json.grupos.flatMap((g) => g.perguntas);
-    assert.equal(perguntasJson.length, 26);
+    assert.equal(perguntasJson.length, 42);
     const contatoJson = perguntasJson.find((p) => p.pergunta === 'Como falo com a equipe?');
     assert.equal(contatoJson.destino, 'ambos');
     assert.match(contatoJson.resposta, /página de Contato do AideHandle/);
@@ -158,7 +158,7 @@ test('GET /faq.json público com grupos, perguntas, respostas, ordem, destino, s
     assert.match(regrasJson.resposta, /Termos de Uso do AideHandle/);
     // Sem dado de usuário nem metadados internos do painel
     const textoJson = JSON.stringify(resposta.json);
-    assert.doesNotMatch(textoJson, /@aidehandle\.com|plinio|pliniomabesi|senha|criado_em|atualizado_em|publicado/);
+    assert.doesNotMatch(textoJson, /@aidehandle\.com|plinio|pliniomabesi|senha_hash|criado_em|atualizado_em|publicado\":|publicado_em/);
 
     // Revalidação: ETag igual devolve 304 sem corpo; diferente devolve 200 com o mesmo ETag
     const cache = await c.get('/faq.json', { 'If-None-Match': etag });
@@ -223,7 +223,7 @@ test('GET /faq.json público com grupos, perguntas, respostas, ordem, destino, s
     assert.equal(comEtagAntigo.headers.get('etag'), depois.headers.get('etag'));
     const faqHtml = await c.get('/faq');
     assert.doesNotMatch(faqHtml.texto, /Posso comentar nos artigos\?/);
-    assert.equal(extrairJsonLd(faqHtml.texto).find((b) => b['@type'] === 'FAQPage').mainEntity.length, 25);
+    assert.equal(extrairJsonLd(faqHtml.texto).find((b) => b['@type'] === 'FAQPage').mainEntity.length, 41);
   } finally {
     await amb.fechar();
   }

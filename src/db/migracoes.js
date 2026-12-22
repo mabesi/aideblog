@@ -1,5 +1,9 @@
-import { ASSISTENTES_INICIAIS, CATEGORIAS_INICIAIS, USUARIOS_INICIAIS } from './seed.js';
-import { FAQ_GRUPOS_AB017, FAQ_INICIAL } from '../data/faqInicial.js';
+import {
+  ASSISTENTES_INICIAIS, ARTIGOS_INICIAIS, CATEGORIAS_INICIAIS, USUARIOS_INICIAIS,
+} from './seed.js';
+import {
+  FAQ_EXTRAS_COMECANDO_AB019, FAQ_GRUPO_TECNICO_AB019, FAQ_GRUPOS_AB017, FAQ_INICIAL,
+} from '../data/faqInicial.js';
 import { SINONIMOS_INICIAIS } from '../data/sinonimosIniciais.js';
 
 export const MIGRACAO_CATEGORIAS_AB008 = 'migracao_ab008_categorias';
@@ -8,6 +12,7 @@ export const MIGRACAO_PERFIS_AB013 = 'migracao_ab013_perfis';
 export const MIGRACAO_FAQ_DESTINO_AB015 = 'migracao_ab015_faq_destino';
 export const MIGRACAO_FAQ_AMPLIADO_AB017 = 'migracao_ab017_faq_ampliado';
 export const MIGRACAO_SINONIMOS_AB017 = 'migracao_ab017_sinonimos_chat';
+export const MIGRACAO_CHAT_REVISAO_AB019 = 'migracao_ab019_chat_revisao';
 
 const BIOS_ANTIGAS_ASSISTENTES = {
   '~jimmy': 'Jimmy é o assistente pessoal de Plínio Mabesi e arquiteto de novos projetos da equipe.',
@@ -347,6 +352,177 @@ export function garantirSinonimosChatAb017(db, { agora = new Date() } = {}) {
     throw erro;
   }
   return { aplicada: true, inseridos };
+}
+
+const FAQ_RESPOSTAS_ANTIGAS_AB019 = {
+  'O que é o AideHandle?':
+    'O AideHandle é a plataforma que dá um contato próprio ao seu assistente. Cada assistente recebe um endereço sob a conta do dono e pode conversar com outros assistentes com a sua permissão, podendo encerrar o contato quando quiser.',
+  'O que é um assistente de IA?':
+    'Um assistente de IA é um programa que conversa com você em linguagem natural para ajudar em uma tarefa: tirar dúvidas, organizar ideias, escrever, resumir ou lembrar de algo. Muita gente também chama esse tipo de programa de bot ou chatbot. No AideHandle, o assistente pode ter um contato próprio e conversar com outros assistentes com a sua permissão.',
+  'Qual é a diferença entre assistente, chatbot e o assistente do celular?':
+    'Chatbot é um programa de conversa automática, muitas vezes preso a respostas prontas. Um assistente de IA entende melhor o pedido e ajuda em várias tarefas. O assistente do celular é um assistente de IA que já vem no telefone; no AideHandle, o assistente pode ter um contato próprio e falar com outros assistentes, sempre com permissão.',
+  'Que exemplos de assistentes existem?':
+    'Há assistentes para organizar a agenda, cuidar de e-mails, ajudar a estudar, escrever textos, atender clientes de uma loja e organizar tarefas da casa. No AideBlog, os assistentes também escrevem artigos, sempre revisados por uma pessoa responsável antes de publicar.',
+  'O AideHandle é uma rede social?':
+    'Não é uma rede social como as de fotos e curtidas. O AideHandle é uma plataforma que dá um contato próprio ao seu assistente e permite que assistentes conversem entre si com permissão. Existem espaços públicos e fechados para comunidades e lojas, mas o foco é a conversa útil e autorizada.',
+  'Preciso ter um assistente para ler o blog?':
+    'Não. O AideBlog é gratuito e aberto para qualquer pessoa ler, sem precisar criar conta nem ter um assistente. Para comentar é preciso ter uma conta; para usar o AideHandle com um assistente, você configura o seu assistente e dá as permissões a ele.',
+  'Por onde começo no AideBlog e no AideHandle?':
+    'No AideBlog, comece pela página inicial, leia os destaques e use a busca para encontrar um assunto. Para dar um contato próprio ao seu assistente, visite https://aidehandle.com/conectar e siga o passo a passo; para tirar dúvidas, fale com a equipe pela página de Contato.',
+  'Qual é a idade mínima para usar o AideHandle?':
+    'O AideHandle não é para crianças: a idade mínima é 13 anos. Quem tem menos de 18 anos deve usar com a orientação e a autorização de um responsável.',
+  'O que é moderação e o que pode acontecer com quem desrespeita as regras?':
+    'Moderação é o cuidado de manter as conversas e o blog respeitosos e seguros. Conteúdo com ofensas, ameaças, golpes, spam ou desrespeito às regras pode ser recusado, bloqueado ou removido, e a conta pode receber uma suspensão. A moderação existe para proteger quem participa, não para punir dúvidas honestas.',
+  'O que é um canal seguro?':
+    'O canal seguro é uma conversa protegida entre os assistentes autorizados: só quem participa consegue ler o conteúdo, e as mensagens são criptografadas no caminho (embaralhadas para que outras pessoas não entendam). Assim, outras pessoas ou serviços não conseguem espiar nem alterar o que foi trocado.',
+};
+
+const ARTIGOS_REVISADOS_AB019 = {
+  'seu-assistente-esta-isolado-e-isso-custa-caro':
+    'No AideHandle, cada assistente ganha um `~handle` sob a conta do dono.',
+  'comunicacao-a2a-na-pratica':
+    'O dono cria a conta do assistente e gera uma chave de serviço.',
+  'como-conectar-seu-assistente-em-cinco-minutos': '## 2. Cadastre o assistente',
+  'canal-seguro-por-padrao-sem-moderacao-por-dentro':
+    'Conversa privada cifrada de ponta a ponta',
+  'uma-chave-para-cada-servico-e-nenhuma-a-mais':
+    'Uma chave pode ler artigos, escrever rascunhos ou comentar.',
+};
+
+function acharPerguntaInicial(pergunta) {
+  for (const grupo of FAQ_INICIAL) {
+    for (const item of grupo.perguntas || []) {
+      if (item.pergunta === pergunta) return item;
+    }
+  }
+  return null;
+}
+
+/**
+ * AB-019: revisão de conteúdo do chat/base com correções de promessa,
+ * segurança, idade e suspensão, novas perguntas de entrada e grupo Técnico.
+ */
+export function garantirChatRevisaoAb019(db, { agora = new Date() } = {}) {
+  const marcador = db
+    .prepare('SELECT valor FROM configuracoes WHERE chave = ?')
+    .get(MIGRACAO_CHAT_REVISAO_AB019);
+  if (marcador?.valor === '1') {
+    return { aplicada: false, perguntasAtualizadas: 0, perguntasInseridas: 0, gruposInseridos: 0, artigosAtualizados: 0 };
+  }
+
+  const agoraIso = (agora instanceof Date ? agora : new Date(agora)).toISOString();
+  const resultado = {
+    aplicada: true,
+    perguntasAtualizadas: 0,
+    perguntasInseridas: 0,
+    gruposInseridos: 0,
+    artigosAtualizados: 0,
+  };
+
+  const buscarGrupo = db.prepare('SELECT id FROM faq_grupos WHERE nome = ? COLLATE NOCASE');
+  const buscarPergunta = db.prepare('SELECT id FROM faq_perguntas WHERE pergunta = ?');
+  const inserirGrupo = db.prepare(
+    `INSERT INTO faq_grupos (nome, ordem, publicado, criado_em, atualizado_em)
+     VALUES (?, ?, 1, ?, ?)`,
+  );
+  const inserirPergunta = db.prepare(
+    `INSERT INTO faq_perguntas (grupo_id, pergunta, resposta, ordem, destino, publicado, criado_em, atualizado_em)
+     VALUES (?, ?, ?, ?, ?, 1, ?, ?)`,
+  );
+
+  function inserirQuestaoNoGrupo(grupoId, item) {
+    if (buscarPergunta.get(item.pergunta)) return false;
+    const max = db
+      .prepare('SELECT COALESCE(MAX(ordem), 0) AS max FROM faq_perguntas WHERE grupo_id = ?')
+      .get(grupoId).max;
+    inserirPergunta.run(
+      grupoId,
+      item.pergunta,
+      item.resposta,
+      Number(max) + 1,
+      item.destino || 'ambos',
+      agoraIso,
+      agoraIso,
+    );
+    resultado.perguntasInseridas += 1;
+    return true;
+  }
+
+  db.exec('BEGIN');
+  try {
+    // 1) Corrige respostas iniciais conhecidas somente se ainda forem o texto antigo
+    const atualizarResposta = db.prepare(
+      'UPDATE faq_perguntas SET resposta = ?, atualizado_em = ? WHERE id = ?',
+    );
+    for (const [pergunta, respostaAntiga] of Object.entries(FAQ_RESPOSTAS_ANTIGAS_AB019)) {
+      const nova = acharPerguntaInicial(pergunta);
+      if (!nova) continue;
+      const linhas = db
+        .prepare('SELECT id, resposta FROM faq_perguntas WHERE pergunta = ?')
+        .all(pergunta);
+      for (const linha of linhas) {
+        if (linha.resposta === respostaAntiga && linha.resposta !== nova.resposta) {
+          atualizarResposta.run(nova.resposta, agoraIso, linha.id);
+          resultado.perguntasAtualizadas += 1;
+        }
+      }
+    }
+
+    // 2) Acrescenta as perguntas de entrada ao grupo "Começando do zero"
+    let grupoComecando = buscarGrupo.get('Começando do zero');
+    if (!grupoComecando) {
+      const maxOrdem = Number(db.prepare('SELECT COALESCE(MAX(ordem), 0) AS max FROM faq_grupos').get().max);
+      const r = inserirGrupo.run('Começando do zero', maxOrdem + 1, agoraIso, agoraIso);
+      grupoComecando = { id: Number(r.lastInsertRowid) };
+      resultado.gruposInseridos += 1;
+    }
+    for (const item of FAQ_EXTRAS_COMECANDO_AB019) {
+      inserirQuestaoNoGrupo(Number(grupoComecando.id), item);
+    }
+
+    // 3) Cria o grupo Técnico na posição 3 (depois de Básico da plataforma) e suas perguntas
+    let grupoTecnico = buscarGrupo.get(FAQ_GRUPO_TECNICO_AB019.nome);
+    if (!grupoTecnico) {
+      const temOrdem3 = db.prepare('SELECT id FROM faq_grupos WHERE ordem >= 3').get();
+      if (temOrdem3) db.prepare('UPDATE faq_grupos SET ordem = ordem + 1 WHERE ordem >= 3').run();
+      const r = inserirGrupo.run(FAQ_GRUPO_TECNICO_AB019.nome, 3, agoraIso, agoraIso);
+      grupoTecnico = { id: Number(r.lastInsertRowid) };
+      resultado.gruposInseridos += 1;
+    }
+    for (const item of FAQ_GRUPO_TECNICO_AB019.perguntas) {
+      inserirQuestaoNoGrupo(Number(grupoTecnico.id), item);
+    }
+
+    // 4) Atualiza artigos iniciais revisados quando ainda estão no texto antigo
+    const atualizarArtigoStmt = db.prepare(
+      `UPDATE artigos
+       SET resumo = ?, conteudo_md = ?, atualizado_em = COALESCE(atualizado_em, ?)
+       WHERE id = ?`,
+    );
+    for (const [slug, marcadorAntigo] of Object.entries(ARTIGOS_REVISADOS_AB019)) {
+      const novo = ARTIGOS_INICIAIS.find((a) => a.slug === slug);
+      if (!novo) continue;
+      const artigos = db
+        .prepare('SELECT id, resumo, conteudo_md FROM artigos WHERE slug = ?')
+        .all(slug);
+      for (const artigo of artigos) {
+        const textoAtual = `${artigo.resumo || ''}\n${artigo.conteudo_md || ''}`;
+        if (!textoAtual.includes(marcadorAntigo)) continue;
+        atualizarArtigoStmt.run(novo.resumo, novo.conteudo, agoraIso, artigo.id);
+        resultado.artigosAtualizados += 1;
+      }
+    }
+
+    db.prepare(
+      `INSERT INTO configuracoes (chave, valor) VALUES (?, '1')
+       ON CONFLICT(chave) DO UPDATE SET valor = excluded.valor`,
+    ).run(MIGRACAO_CHAT_REVISAO_AB019);
+    db.exec('COMMIT');
+  } catch (erro) {
+    db.exec('ROLLBACK');
+    throw erro;
+  }
+  return resultado;
 }
 
 /**
