@@ -3,6 +3,7 @@ import path from 'node:path';
 import {
   ErroHttp, lerFormulario, lerCorpo, cookiesDaRequisicao, adicionarCookie, limparCookie,
   garantirCsrf, csrfValido, definirFlash, lerFlash, enviarHtml, enviarJson, enviarXml, enviarTexto,
+  enviarArquivo,
   redirecionar, urlAbsoluta, caminhoSeguroLocal, COOKIE_CSRF, COOKIE_FLASH,
 } from './lib/http.js';
 import { esc } from './lib/texto.js';
@@ -58,6 +59,7 @@ const MIMES_ESTATICOS = {
   '.css': 'text/css; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
   '.svg': 'image/svg+xml; charset=utf-8',
+  '.webp': 'image/webp',
 };
 
 function montarCtx(db, config, req, res, agoraFn) {
@@ -823,8 +825,8 @@ async function servirEstatico(ctx, arquivo) {
   }
   try {
     const conteudo = await fs.readFile(path.join(ctx.config.raiz, 'src', 'public', arquivo));
-    ctx.res.setHeader('Cache-Control', 'public, max-age=300');
-    enviarTexto(ctx.res, 200, conteudo.toString('utf8'), MIMES_ESTATICOS[ext], {
+    enviarArquivo(ctx.res, 200, conteudo, MIMES_ESTATICOS[ext], {
+      'Cache-Control': 'public, max-age=300',
       'X-Content-Type-Options': 'nosniff',
     });
   } catch {

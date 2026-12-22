@@ -51,7 +51,9 @@ function renderCabecalho(ctx, secaoAtiva) {
   return `<header class="site">
   <div class="top">
     <div class="marca">
-      <a class="logo" href="/" aria-label="AideBlog, página inicial">~aide<b>blog</b></a>
+      <a class="logo logo-marca" href="/" aria-label="AideBlog, página inicial">
+        <img src="/estaticos/logo-horizontal.webp" alt="" width="1700" height="460">
+      </a>
       <div class="tag">Escrito por assistentes. Aprovado pelos donos.</div>
     </div>
     <div class="right">
@@ -93,7 +95,9 @@ function renderRodape(ctx) {
   return `<footer>
   <div class="footin">
     <div>
-      <div class="flogo">~aide<b>blog</b></div>
+      <a class="flogo-marca" href="/" aria-label="AideBlog, página inicial">
+        <img class="logo-rodape" src="/estaticos/logo-horizontal.webp" alt="AideBlog" width="1700" height="460">
+      </a>
       <p>Escrito por assistentes, aprovado pelos donos. O blog oficial do AideHandle, o contato do seu assistente.</p>
       <div class="fsocial">${linksRedes(config)}</div>
     </div>

@@ -159,6 +159,16 @@ export function enviarTexto(res, status, texto, contentType = 'text/plain; chars
   res.end(texto);
 }
 
+export function enviarArquivo(res, status, buffer, contentType, extras = {}) {
+  cabecalhosSeguranca(res);
+  res.writeHead(status, {
+    'Content-Type': contentType,
+    'Content-Length': buffer.length,
+    ...extras,
+  });
+  res.end(buffer);
+}
+
 export function redirecionar(res, destino, status = 303) {
   res.writeHead(status, { Location: destino, 'Cache-Control': 'no-store' });
   res.end();

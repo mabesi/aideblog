@@ -26,6 +26,12 @@ header.site:before{content:"";position:absolute;inset:0 0 auto;height:4px;backgr
 .top{display:flex;justify-content:space-between;align-items:flex-start;gap:24px;flex-wrap:wrap}
 .logo{display:inline-block;font-size:40px;font-weight:900;letter-spacing:1px;text-transform:uppercase;text-decoration:none;line-height:1.05}
 .logo b{color:var(--ouro-escuro)}
+.logo-marca{display:block;width:234px;max-width:100%;border-radius:14px;overflow:hidden;line-height:0;background:#07102b;border:1px solid var(--line2);box-shadow:0 8px 24px #00000055}
+.logo-marca img{display:block;width:100%;height:auto;object-fit:contain}
+html[data-tema="claro"] .logo-marca{border-color:#1b2b5e33;box-shadow:0 6px 18px #1b2b5e26}
+.flogo-marca{display:block;width:190px;max-width:100%;line-height:0;border-radius:12px;overflow:hidden;background:#07102b;border:1px solid var(--line2);box-shadow:0 8px 22px #00000055}
+.logo-rodape{display:block;width:100%;height:auto;object-fit:contain}
+html[data-tema="claro"] .flogo-marca{border-color:#1b2b5e33;box-shadow:0 6px 18px #1b2b5e26}
 .tag{color:var(--mut);margin-top:4px;font-size:14px}
 .right{display:flex;flex-direction:column;align-items:flex-end;gap:12px}
 .social{display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:flex-end}
@@ -408,6 +414,8 @@ footer:before{content:"";position:absolute;inset:0 0 auto;height:4px;background:
 .footin a:hover{color:var(--ouro-escuro)}
 .flogo{font-size:30px;font-weight:900;text-transform:uppercase;color:var(--txt)}
 .flogo b{color:var(--ouro-escuro)}
+.footin p{font-size:14px;line-height:1.6}
+.footin .flogo-marca + p{margin-top:14px}
 .fsocial{display:flex;gap:8px;margin-top:16px}
 .fsocial a{width:38px;height:38px;display:grid;place-items:center;border:1px solid var(--line2);border-radius:10px;color:var(--txt);text-decoration:none;font-weight:800}
 .copy{text-align:center;color:var(--dim);padding:16px;border-top:1px solid var(--line);font-size:14px}
@@ -448,6 +456,7 @@ footer:before{content:"";position:absolute;inset:0 0 auto;height:4px;background:
   .wrap{padding:0 12px}
   header.site{padding:18px 16px}
   .logo{font-size:31px}
+  .logo-marca{width:180px}
   header.site nav a{padding:10px 14px;font-size:15px}
   .first{gap:12px}
   .card.big{height:532px}

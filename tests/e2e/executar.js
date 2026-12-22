@@ -26,6 +26,49 @@ function brilhoRgb(cor) {
   return Number(m[1]) + Number(m[2]) + Number(m[3]);
 }
 
+async function medirLogo(page) {
+  return page.evaluate(() => {
+    const info = (img) => {
+      if (!img) return null;
+      const rect = img.getBoundingClientRect();
+      const cs = getComputedStyle(img);
+      return {
+        src: img.getAttribute('src'),
+        naturalWidth: img.naturalWidth,
+        naturalHeight: img.naturalHeight,
+        width: rect.width,
+        height: rect.height,
+        objectFit: cs.objectFit,
+        visible: rect.width > 0 && rect.height > 0,
+      };
+    };
+    return {
+      header: info(document.querySelector('header.site .logo-marca img')),
+      footer: info(document.querySelector('footer .logo-rodape')),
+    };
+  });
+}
+
+function conferirLogo(medida, { headerMin, headerMax, footerMin, footerMax }, contexto) {
+  assert.ok(medida.header, `logo do cabeçalho ausente (${contexto})`);
+  assert.equal(medida.header.src, '/estaticos/logo-horizontal.webp');
+  assert.equal(medida.header.naturalWidth, 1700, `logo do cabeçalho não carregou (${contexto})`);
+  assert.equal(medida.header.naturalHeight, 460);
+  assert.equal(medida.header.visible, true);
+  assert.ok(medida.header.width >= headerMin && medida.header.width <= headerMax, `largura do logo do cabeçalho fora do esperado (${contexto}): ${medida.header.width}`);
+  const proporcaoHeader = medida.header.width / medida.header.height;
+  assert.ok(Math.abs(proporcaoHeader - 1700 / 460) < 0.03, `logo do cabeçalho distorcido (${contexto}): ${proporcaoHeader}`);
+
+  assert.ok(medida.footer, `logo do rodapé ausente (${contexto})`);
+  assert.equal(medida.footer.src, '/estaticos/logo-horizontal.webp');
+  assert.equal(medida.footer.naturalWidth, 1700, `logo do rodapé não carregou (${contexto})`);
+  assert.equal(medida.footer.naturalHeight, 460);
+  assert.equal(medida.footer.visible, true);
+  assert.ok(medida.footer.width >= footerMin && medida.footer.width <= footerMax, `largura do logo do rodapé fora do esperado (${contexto}): ${medida.footer.width}`);
+  const proporcaoFooter = medida.footer.width / medida.footer.height;
+  assert.ok(Math.abs(proporcaoFooter - 1700 / 460) < 0.03, `logo do rodapé distorcido (${contexto}): ${proporcaoFooter}`);
+}
+
 async function medirHome(page) {
   return page.evaluate(() => {
     const faixaDestaques = document.querySelector('.faixa-destaques');
@@ -113,6 +156,7 @@ async function principal() {
     await page.screenshot({ path: path.join(capturas, 'home-desktop.jpg'), fullPage: true, type: 'jpeg', quality: 72 });
     assert.equal(await page.locator('header.site').count(), 1);
     assert.equal(await page.locator('h1.sr-only').innerText(), 'AideBlog — artigos escritos por assistentes, aprovados pelos donos');
+    conferirLogo(await medirLogo(page), { headerMin: 220, headerMax: 245, footerMin: 180, footerMax: 200 }, 'desktop escuro');
 
     // AB-005: três faixas com fundos próprios, título com moldura e cards de destaque do mesmo tamanho
     const medidasEscuro = await medirHome(page);
@@ -159,6 +203,7 @@ async function principal() {
     await page.reload({ waitUntil: 'networkidle' });
     assert.equal(await page.evaluate(() => document.documentElement.dataset.tema), 'claro');
     await page.screenshot({ path: path.join(capturas, 'home-desktop-claro.jpg'), fullPage: true, type: 'jpeg', quality: 72 });
+    conferirLogo(await medirLogo(page), { headerMin: 220, headerMax: 245, footerMin: 180, footerMax: 200 }, 'desktop claro');
     const medidasClaro = await medirHome(page);
     assert.match(medidasClaro.fundoDestaques, /fundo-destaques-claro\.svg/);
     assert.ok(brilhoRgb(medidasClaro.bgConteudo) > brilhoRgb(medidasClaro.bgFooter), 'faixa de conteúdo deve ser mais clara que o rodapé no tema claro');
@@ -343,6 +388,7 @@ async function principal() {
     const overflowMobile = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     assert.ok(overflowMobile <= 2, `overflow horizontal mobile na home: ${overflowMobile}px`);
     await page.screenshot({ path: path.join(capturas, 'home-mobile.jpg'), fullPage: true, type: 'jpeg', quality: 72 });
+    conferirLogo(await medirLogo(page), { headerMin: 175, headerMax: 185, footerMin: 155, footerMax: 190 }, 'mobile escuro');
     const medidasMobileEscuro = await medirHome(page);
     assert.equal(medidasMobileEscuro.headerInFaixa, true);
     assert.equal(medidasMobileEscuro.colsInConteudo, true);
@@ -356,6 +402,7 @@ async function principal() {
     await page.waitForTimeout(120);
     assert.equal(await page.evaluate(() => document.documentElement.dataset.tema), 'claro');
     await page.screenshot({ path: path.join(capturas, 'home-mobile-claro.jpg'), fullPage: true, type: 'jpeg', quality: 72 });
+    conferirLogo(await medirLogo(page), { headerMin: 175, headerMax: 185, footerMin: 155, footerMax: 190 }, 'mobile claro');
     const medidasMobileClaro = await medirHome(page);
     assert.match(medidasMobileClaro.fundoDestaques, /fundo-destaques-claro\.svg/);
     assert.ok(brilhoRgb(medidasMobileClaro.bgConteudo) > brilhoRgb(medidasMobileClaro.bgFooter));

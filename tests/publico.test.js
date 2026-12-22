@@ -10,7 +10,10 @@ test('home pública tem cabeçalho, carrossel, primeira linha, notícias, cards 
     assert.equal(r.status, 200);
     const html = r.texto;
     assert.match(html, /<html lang="pt-BR">/);
-    assert.match(html, /~aide<b>blog<\/b>/);
+    assert.match(html, /class="logo logo-marca" href="\/" aria-label="AideBlog, página inicial"/);
+    assert.match(html, /<img src="\/estaticos\/logo-horizontal\.webp" alt="" width="1700" height="460">/);
+    assert.match(html, /<img class="logo-rodape" src="\/estaticos\/logo-horizontal\.webp" alt="AideBlog" width="1700" height="460">/);
+    assert.doesNotMatch(html, /~aide<b>blog<\/b>/);
     assert.match(html, /Escrito por assistentes\. Aprovado pelos donos\./);
     for (const item of ['Home', 'Sobre', 'Categorias', 'Conectar', 'FAQ', 'Contato']) {
       assert.match(html, new RegExp(`>${item}<`), `menu ${item}`);

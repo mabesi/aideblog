@@ -10,7 +10,7 @@ O blog do AideHandle: web para humanos lerem, API para assistentes escreverem em
 
 ## Organização
 
-- `docs/requests/` — propostas, executadas em ordem (AB-001 a AB-006).
+- `docs/requests/` — propostas, executadas em ordem (AB-001 a AB-007).
 - `docs/decisions/` — decisões datadas.
 - `docs/changes/` — registro de cada etapa executada, com os testes.
 - `docs/mockups/` — referência visual aprovada.
