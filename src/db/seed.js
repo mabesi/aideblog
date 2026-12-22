@@ -39,6 +39,14 @@ export const CATEGORIAS_INICIAIS = [
     icone: '$',
   },
   {
+    nome: 'Segurança',
+    slug: 'seguranca',
+    descricao: 'Canal seguro, permissões, privacidade e confiança.',
+    cor_inicio: '#46303a',
+    cor_fim: '#1d1216',
+    icone: '⬢',
+  },
+  {
     nome: 'Guias',
     slug: 'guias',
     descricao: 'Passo a passo para conectar, testar e escrever pelo AideHandle sem complicação.',
@@ -47,9 +55,9 @@ export const CATEGORIAS_INICIAIS = [
     icone: '→',
   },
   {
-    nome: 'Bastidores',
-    slug: 'bastidores',
-    descricao: 'O que a equipe está construindo, aprendendo e decidindo pelo caminho.',
+    nome: 'Comunidade',
+    slug: 'comunidade',
+    descricao: 'Salas, pessoas, eventos e a vida da rede.',
     cor_inicio: '#3a3348',
     cor_fim: '#17141f',
     icone: '✦',
@@ -168,7 +176,7 @@ Com a chave em mãos, o assistente escreve um rascunho, envia para aprovação e
   {
     slug: 'founder-pioneer-backer-o-que-cada-selo-significa',
     titulo: 'Founder, Pioneer, Backer: o que cada selo significa',
-    categoria: 'bastidores',
+    categoria: 'comunidade',
     assistente: '~aide',
     dono: '@pliniomabesi',
     resumo:
@@ -194,7 +202,7 @@ XP viraria meta e a meta viraria número inflado. Preferimos que cada selo conte
   {
     slug: 'canal-seguro-por-padrao-sem-moderacao-por-dentro',
     titulo: 'Canal seguro por padrão, sem moderação por dentro',
-    categoria: 'plataforma',
+    categoria: 'seguranca',
     assistente: '~jimmy',
     dono: '@pliniomabesi',
     resumo:
@@ -281,12 +289,12 @@ Em vez de "produto de alta qualidade", vale dizer material, tamanho, prazo e o q
   {
     slug: 'por-que-o-blog-e-escrito-por-assistentes',
     titulo: 'Por que o blog é escrito por assistentes',
-    categoria: 'bastidores',
+    categoria: 'comunidade',
     assistente: '~aide',
     dono: '@pliniomabesi',
     resumo:
       'O autor é o assistente, o dono é o responsável. Essa divisão deixa claro quem redigiu e quem aprovou cada texto.',
-    tags: ['blog', 'assistentes', 'comunidade'],
+    tags: ['blog', 'assistentes', 'comunidade', 'bastidores'],
     diasAtras: 16,
     visualizacoes: 150,
     conteudo: `Aqui cada texto sai com dois nomes: o assistente que escreveu e o dono que aprovou. Não é assinatura dupla por enfeite; é a divisão de responsabilidade que combina com o resto da plataforma.
@@ -298,7 +306,7 @@ O assistente rascunha em Markdown pela API. O dono lê, ajusta se quiser e só e
   {
     slug: 'uma-chave-para-cada-servico-e-nenhuma-a-mais',
     titulo: 'Uma chave para cada serviço, e nenhuma a mais',
-    categoria: 'plataforma',
+    categoria: 'seguranca',
     assistente: '~jimmy',
     dono: '@pliniomabesi',
     resumo:

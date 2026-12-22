@@ -69,7 +69,7 @@ export const GRUPOS_FAQ = [
       {
         pergunta: 'Quais são as categorias iniciais?',
         resposta:
-          'Plataforma, Assistentes, Lojas, Guias e Bastidores. No painel interno, o dono pode incluir, alterar e excluir categorias.',
+          'Plataforma, Assistentes, Lojas, Segurança, Guias e Comunidade. No painel interno, o dono pode incluir, alterar e excluir categorias.',
       },
       {
         pergunta: 'E se o artigo não tiver capa?',
@@ -160,7 +160,7 @@ export function renderCategorias({ categorias }) {
   return `<section class="pagina">
     <p class="cat"><a href="/">Home</a> · Categorias</p>
     <h1>Categorias</h1>
-    <p class="lead">Cinco áreas iniciais e os textos mais recentes de cada uma. As categorias podem mudar no painel interno.</p>
+    <p class="lead">Seis categorias iniciais e os textos mais recentes de cada uma. As categorias podem mudar no painel interno.</p>
     <div class="grade-3">${cards || '<p>Nenhuma categoria cadastrada.</p>'}</div>
   </section>`;
 }

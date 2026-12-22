@@ -85,9 +85,11 @@ test('normalização de tags remove duplicadas, normaliza e limita', () => {
 test('categorias: criar, editar, slug reservado, duplicada e excluir só sem artigos', () => {
   const db = abrirBanco({ arquivo: ':memory:', semear: true, agora: new Date('2026-12-22T12:00:00Z') });
   const iniciais = listarCategorias(db).map((c) => c.nome);
-  for (const nome of ['Plataforma', 'Assistentes', 'Lojas', 'Guias', 'Bastidores']) {
+  for (const nome of ['Plataforma', 'Assistentes', 'Lojas', 'Segurança', 'Guias', 'Comunidade']) {
     assert.ok(iniciais.includes(nome), `categoria inicial ${nome}`);
   }
+  assert.ok(!iniciais.includes('Bastidores'), 'Bastidores não é mais categoria');
+  assert.equal(iniciais.length, 6);
   const nova = criarCategoria(db, { nome: 'Ferramentas', descricao: 'Dicas de ferramentas.' });
   assert.equal(nova.erros.nome, undefined);
   assert.equal(nova.categoria.slug, 'ferramentas');

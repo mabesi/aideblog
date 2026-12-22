@@ -3,6 +3,7 @@ import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { SCHEMA_SQL } from './schema.js';
 import { semearBanco } from './seed.js';
+import { aplicarMigracoesDeDados } from './migracoes.js';
 
 export function abrirBanco({
   arquivo = ':memory:',
@@ -20,16 +21,17 @@ export function abrirBanco({
     db.exec('PRAGMA journal_mode = WAL;');
   }
   db.exec(SCHEMA_SQL);
-  aplicarMigracoes(db);
+  aplicarMigracoesEstruturais(db);
   let info = null;
   if (semear) {
     info = semearBanco(db, { agora, senhaDono, senhas });
   }
+  db.infoMigracaoCategorias = aplicarMigracoesDeDados(db, { agora });
   db.infoSeed = info;
   return db;
 }
 
-function aplicarMigracoes(db) {
+function aplicarMigracoesEstruturais(db) {
   const colunasAssistentes = db.prepare('PRAGMA table_info(assistentes)').all().map((c) => c.name);
   if (!colunasAssistentes.includes('cargo')) {
     db.exec("ALTER TABLE assistentes ADD COLUMN cargo TEXT NOT NULL DEFAULT 'comum' CHECK (cargo IN ('comum', 'moderador'))");

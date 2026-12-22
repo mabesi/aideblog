@@ -163,9 +163,11 @@ test('páginas Sobre, Categorias, Conectar, FAQ e Contato estão no ar', async (
 
     const categorias = await c.get('/categorias');
     assert.equal(categorias.status, 200);
-    for (const nome of ['Plataforma', 'Assistentes', 'Lojas', 'Guias', 'Bastidores']) {
+    for (const nome of ['Plataforma', 'Assistentes', 'Lojas', 'Segurança', 'Guias', 'Comunidade']) {
       assert.match(categorias.texto, new RegExp(nome));
     }
+    assert.equal((categorias.texto.match(/class="card bloco categoria-bloco"/g) || []).length, 6);
+    assert.doesNotMatch(categorias.texto, />Bastidores</);
     assert.match(categorias.texto, /grade-3/);
 
     const conectar = await c.get('/conectar');
