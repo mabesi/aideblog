@@ -427,11 +427,11 @@ test('palavras semelhantes são gerenciadas no painel e ligam o sinônimo ao ter
     assert.equal(db.prepare('SELECT termo FROM chat_sinonimos WHERE id = ?').get(linha.id).termo, 'gratuito');
     assert.match(recuperarTrechosFaq(publicos(), 'carango')[0].pergunta, /gratuito/i);
 
-    // Excluir um vínculo pelo painel faz a busca deixar de usar o sinônimo
-    const sala = db.prepare("SELECT * FROM chat_sinonimos WHERE sinonimo = 'sala'").get();
-    const excluirSala = await dono.postForm(`/painel/faq/sinonimos/${sala.id}/excluir`, { _csrf: csrf });
-    assert.equal(excluirSala.status, 303);
-    assert.deepEqual(recuperarTrechosFaq(publicos(), 'sala'), []);
+    // Excluir um vínculo pelo painel faz a busca deixar de usar o sinônimo (quando não há palavra parecida na base)
+    const bagunca = db.prepare("SELECT * FROM chat_sinonimos WHERE sinonimo = 'bagunca'").get();
+    const excluirBagunca = await dono.postForm(`/painel/faq/sinonimos/${bagunca.id}/excluir`, { _csrf: csrf });
+    assert.equal(excluirBagunca.status, 303);
+    assert.deepEqual(recuperarTrechosFaq(publicos(), 'bagunca'), []);
 
     // Chat também usa os vínculos do banco (novo sinônimo criado no painel)
     const criarTrem = await dono.postForm('/painel/faq/sinonimos', {

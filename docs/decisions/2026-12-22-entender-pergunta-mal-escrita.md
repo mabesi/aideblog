@@ -1,0 +1,5 @@
+# Decisão da pergunta mal escrita — 22/12/2026
+
+- **Contexto de produto no prompt, não correção da escrita.** O modelo recebe os principais termos do produto e a orientação de entender a pergunta quando houver palavra semelhante aos termos citados, mesmo escrita errada, sem pontuação, com concordância trocada, frase incompleta ou em ordem incorreta. A resposta é ao que a pessoa quis perguntar, sem corrigir nem comentar a escrita; a mensagem original chega intacta ao provedor.
+- **Busca aproximada na base.** A recuperação compara os termos com o vocabulário da base, os termos do produto e as Palavras semelhantes usando distância de edição limitada (1 edição até 7 letras, 2 até 12, 3 acima), junção de palavras compostas (`aide handle` → `aidehandle`), abreviações comuns e variações simples de verbo/plural. Isso encontra itens por palavra parecida sem exigir escrita correta e sem transformar termos desconhecidos em falsos positivos.
+- **Classificação acompanha.** Intenção (plataforma/blog), nível técnico e tema também aceitam a forma aproximada, mantendo a prioridade de plataforma na pergunta ambígua e a resposta como blog na pergunta claramente do blog.

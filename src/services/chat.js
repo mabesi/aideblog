@@ -49,6 +49,157 @@ function normalizarParaClassificar(texto) {
     .toLowerCase();
 }
 
+const ABREVIACOES_CHAT = [
+  [/\baki\b/gi, 'aqui'],
+  [/\baq\b/gi, 'aqui'],
+  [/\boq\b/gi, 'o que'],
+  [/\bq\b/gi, 'que'],
+  [/\bvcs\b/gi, 'voces'],
+  [/\bvc\b/gi, 'voce'],
+  [/\btbm\b/gi, 'tambem'],
+  [/\bpq\b/gi, 'porque'],
+  [/\bqnd\b/gi, 'quando'],
+  [/\bmsm\b/gi, ''],
+];
+
+export const CONTEXTO_TERMOS_PRODUTO_CHAT =
+  'AideHandle é a plataforma que conecta o assistente que a pessoa já usa para conversar com outros assistentes com permissão; AideBlog é o blog e a comunidade AideHandle; assistente de IA, chatbot, robô e bot são nomes parecidos para o programa que conversa e ajuda em tarefas; IA é inteligência artificial; conectar é ligar um assistente existente ao AideHandle; ~handle é o endereço do assistente e @handle é a pessoa responsável; FAQ são as perguntas frequentes; blog, artigo, guia, rascunho, publicação, comentário, autor, categoria, tag e novidades são conteúdos do AideBlog; lojas, pedidos, catálogo, salas públicas e fechadas, selos e comunidade fazem parte da plataforma; chave de API é a senha só daquele serviço, escopo é o limite do que a chave pode fazer, revogar é cancelar a chave, MCP é o protocolo aberto para o assistente usar ferramentas autorizadas, criptografia embaralha mensagens para proteger o conteúdo e canal seguro é a conversa protegida entre assistentes.';
+
+function ajustarAbreviacoesChat(texto) {
+  let valor = String(texto ?? '');
+  for (const [padrao, troca] of ABREVIACOES_CHAT) valor = valor.replace(padrao, troca);
+  return valor;
+}
+
+const VARIANTES_CHAT = new Map([
+  ['publico', ['publicar']],
+  ['publica', ['publicar']],
+  ['publicou', ['publicar']],
+  ['publicando', ['publicar']],
+  ['conecto', ['conectar']],
+  ['conecta', ['conectar']],
+  ['comento', ['comentar']],
+  ['comenta', ['comentar']],
+  ['revogo', ['revogar']],
+  ['revoga', ['revogar']],
+  ['escrevo', ['escrever']],
+  ['escreve', ['escrever']],
+  ['pergunto', ['perguntar']],
+  ['entra', ['entrar', 'entro']],
+  ['entro', ['entrar', 'entra']],
+  ['entrar', ['entra', 'entro']],
+]);
+
+function distanciaAproximadaChat(a, b, limite) {
+  const m = a.length;
+  const n = b.length;
+  if (Math.abs(m - n) > limite) return limite + 1;
+  if (a === b) return 0;
+  const anterior = new Array(n + 1);
+  const atual = new Array(n + 1);
+  let anterior2 = null;
+  for (let j = 0; j <= n; j += 1) anterior[j] = j;
+  for (let i = 1; i <= m; i += 1) {
+    atual[0] = i;
+    let linhaMin = atual[0];
+    for (let j = 1; j <= n; j += 1) {
+      const custo = a[i - 1] === b[j - 1] ? 0 : 1;
+      let valor = Math.min(anterior[j] + 1, atual[j - 1] + 1, anterior[j - 1] + custo);
+      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) {
+        valor = Math.min(valor, anterior2[j - 2] + 1);
+      }
+      atual[j] = valor;
+      if (valor < linhaMin) linhaMin = valor;
+    }
+    if (linhaMin > limite) return limite + 1;
+    anterior2 = anterior.slice();
+    for (let j = 0; j <= n; j += 1) anterior[j] = atual[j];
+  }
+  return anterior[n];
+}
+
+function limiteEdicaoChat(token) {
+  if (token.length <= 2) return 0;
+  if (token.length <= 7) return 1;
+  if (token.length <= 12) return 2;
+  return 3;
+}
+
+const PARADAS_APROXIMADAS = [...PARADAS].filter((t) => t.length >= 3 && /^[a-z]+$/.test(t));
+
+function parecePalavraVaziaAproximada(token) {
+  const limite = Math.min(1, limiteEdicaoChat(token));
+  if (limite <= 0) return false;
+  return PARADAS_APROXIMADAS.some(
+    (parada) => Math.abs(parada.length - token.length) <= limite && distanciaAproximadaChat(token, parada, limite) <= limite,
+  );
+}
+
+function tokensAproximadosChat(token, vocabulario) {
+  const limite = limiteEdicaoChat(token);
+  if (limite <= 0) return [];
+  const candidatos = [];
+  for (const termo of vocabulario) {
+    if (termo === token || termo.length <= 2) continue;
+    if (Math.abs(termo.length - token.length) > limite) continue;
+    const distancia = distanciaAproximadaChat(token, termo, limite);
+    if (distancia >= 1 && distancia <= limite) candidatos.push({ termo, distancia });
+  }
+  candidatos.sort((a, b) => a.distancia - b.distancia || a.termo.localeCompare(b.termo, 'pt-BR'));
+  return candidatos.slice(0, 3).map((c) => c.termo);
+}
+
+const TOKENS_BLOG_INTENCAO = new Set([
+  'blog', 'aideblog', 'artigo', 'artigos', 'publicar', 'publicacao', 'comentar', 'comentario',
+  'comentarios', 'autor', 'autores', 'categoria', 'categorias', 'tag', 'tags', 'rascunho',
+  'rascunhos', 'home', 'novidades', 'inicial',
+]);
+
+const TOKENS_PLATAFORMA_INTENCAO = new Set([
+  'aidehandle', 'plataforma', 'assistente', 'assistentes', 'ia', 'inteligencia', 'chatbot', 'robo',
+  'robos', 'conectar', 'conecta', 'conecte', 'conexao', 'contato', 'conta', 'entrar', 'sair',
+  'apagar', 'loja', 'lojas', 'vender', 'venda', 'pedido', 'produto', 'catalogo', 'sala', 'salas',
+  'selo', 'selos', 'comunidade', 'propaganda', 'chave', 'chaves', 'escopo', 'escopos', 'permissao',
+  'permissoes', 'revogacao', 'revogar', 'mcp', 'api', 'criptografia', 'criptografar', 'canal',
+  'seguro', 'senha', 'senhas', 'privacidade', 'seguranca', 'whatsapp', 'celular', 'instalar',
+  'moderacao', 'handle', 'aide',
+]);
+
+function tokenPareceConjuntoChat(token, conjunto) {
+  if (conjunto.has(token)) return true;
+  const limite = limiteEdicaoChat(token);
+  if (limite <= 0) return false;
+  for (const termo of conjunto) {
+    if (Math.abs(termo.length - token.length) > limite) continue;
+    if (distanciaAproximadaChat(token, termo, limite) <= limite) return true;
+  }
+  return false;
+}
+
+function tokensTecnicosAproximadosChat() {
+  const tokens = new Set();
+  for (const termo of TERMOS_TECNICOS) {
+    for (const token of tokenizar(termo)) {
+      if (token.length >= 3 || token === 'ia') tokens.add(token);
+    }
+  }
+  return tokens;
+}
+
+
+const TERMOS_PRODUTO_CHAT = [
+  'aidehandle', 'aideblog', 'plataforma', 'assistente', 'assistentes', 'ia', 'inteligencia',
+  'artificial', 'chatbot', 'robo', 'robos', 'conectar', 'conexao', 'contato', 'conta', 'entrar',
+  'sair', 'apagar', 'faq', 'perguntas', 'frequentes', 'blog', 'artigo', 'artigos', 'guia', 'guias',
+  'comentario', 'comentarios', 'comentar', 'autor', 'autores', 'categoria', 'categorias', 'tag',
+  'tags', 'rascunho', 'rascunhos', 'publicar', 'publicacao', 'loja', 'lojas', 'vender', 'pedido',
+  'produto', 'produtos', 'catalogo', 'sala', 'salas', 'selo', 'selos', 'comunidade', 'propaganda',
+  'chave', 'chaves', 'escopo', 'escopos', 'permissao', 'permissoes', 'revogacao', 'revogar', 'mcp',
+  'api', 'criptografia', 'criptografar', 'canal', 'seguro', 'senha', 'senhas', 'privacidade',
+  'seguranca', 'whatsapp', 'celular', 'instalar', 'preco', 'gratuito', 'idade', 'moderacao',
+  'regras', 'termos', 'handle', 'aide', 'atendimento', 'humano',
+];
+
 const TERMOS_TECNICOS = [
   'escopo', 'escopos', 'revogacao', 'revogar', 'revogada', 'revogado', 'api', 'apis',
   'mcp', 'model context protocol', 'webhook', 'oauth', 'jwt', 'token', 'tokens',
@@ -57,6 +208,8 @@ const TERMOS_TECNICOS = [
   'protocolo', 'autenticacao', 'autorizacao', 'rate limit', 'limite de taxa', 'hash',
   'integracao', 'json', 'schema',
 ];
+
+const TOKENS_TECNICOS_APROXIMADOS = tokensTecnicosAproximadosChat();
 
 function normalizarFraseChat(texto) {
   return normalizarParaClassificar(texto)
@@ -88,7 +241,7 @@ const PADRAO_INTENCAO_BLOG = /\b(?:blog|aideblog|artigos?|posts?|publicar|public
 const PADRAO_INTENCAO_PLATAFORMA = /\b(?:aidehandle|plataforma|assistentes?|conectar|conecte|conecta|conexao|chatbot|robos?|canal seguro|lojas?|vender|venda|produtos?|pedidos?|mcp|api|escopos?|revogacao|chaves?|criptografia|whatsapp|propaganda)\b/;
 
 export function ehPerguntaAmbiguaPlataformaChat(mensagem) {
-  const frase = normalizarFraseChat(mensagem);
+  const frase = normalizarFraseChat(ajustarAbreviacoesChat(mensagem));
   if (!frase) return false;
   return PADROES_AMBIGUOS_PLATAFORMA.some((padrao) => padrao.test(frase));
 }
@@ -98,18 +251,31 @@ export function ehPerguntaAmbiguaPlataformaChat(mensagem) {
  * pergunta ambígua puxa a plataforma; pergunta claramente do blog fica no blog.
  */
 export function classificarIntencaoPerguntaChat(mensagem) {
-  const normalizada = normalizarFraseChat(mensagem);
+  const ajustada = ajustarAbreviacoesChat(mensagem);
+  const normalizada = normalizarFraseChat(ajustada)
+    .replace(/\baide[\s-]*handle\b/g, 'aidehandle')
+    .replace(/\baide[\s-]*blog\b/g, 'aideblog');
   if (!normalizada) return 'indefinida';
   if (ehPerguntaAmbiguaPlataformaChat(mensagem)) return 'plataforma';
   if (perguntaTemTermoTecnicoChat(normalizada)) return 'plataforma';
   if (PADRAO_INTENCAO_BLOG.test(normalizada)) return 'blog';
   if (PADRAO_INTENCAO_PLATAFORMA.test(normalizada)) return 'plataforma';
+  const tokens = tokenizar(ajustada).filter((token) => !PARADAS.has(token));
+  if (tokens.some((token) => tokenPareceConjuntoChat(token, TOKENS_BLOG_INTENCAO))) return 'blog';
+  if (tokens.some((token) => tokenPareceConjuntoChat(token, TOKENS_PLATAFORMA_INTENCAO))) return 'plataforma';
   return 'indefinida';
 }
 
 export function classificarPerguntaChat(mensagem) {
-  const normalizada = normalizarParaClassificar(mensagem);
-  const nivel = perguntaTemTermoTecnicoChat(normalizada) ? 'tecnico' : 'simples';
+  const ajustada = ajustarAbreviacoesChat(mensagem);
+  const normalizada = normalizarParaClassificar(ajustada)
+    .replace(/\baide[\s-]*handle\b/g, 'aidehandle')
+    .replace(/\baide[\s-]*blog\b/g, 'aideblog');
+  const tokensMensagem = tokenizar(ajustada).filter((token) => !PARADAS.has(token));
+  const nivel = perguntaTemTermoTecnicoChat(normalizada) ||
+    tokensMensagem.some((token) => tokenPareceConjuntoChat(token, TOKENS_TECNICOS_APROXIMADOS))
+    ? 'tecnico'
+    : 'simples';
   const temas = [
     [/mcp|api|escopo|revoga|permissao|permissoes|token|integracao|protocolo|webhook|oauth|jwt/, 'assistentes e integracoes'],
     [/criptografia|criptogr|seguranca|seguro|segura|privacidade|senha|chave|vazamento|vazou|risco|golpe/, 'seguranca e privacidade'],
@@ -118,9 +284,14 @@ export function classificarPerguntaChat(mensagem) {
     [/blog|artigo|comentar|salas|selos|comunidade|novidades|propaganda/, 'blog e comunidade'],
     [/assistente|inteligencia artificial|chatbot|\bia\b|robo|aidehandle/, 'assistentes e IA'],
   ];
-  const tema = ehPerguntaAmbiguaPlataformaChat(mensagem)
+  let tema = ehPerguntaAmbiguaPlataformaChat(mensagem)
     ? 'assistentes e IA'
     : temas.find(([padrao]) => padrao.test(normalizada))?.[1] || 'atendimento e contato';
+  if (tema === 'atendimento e contato') {
+    const intencao = classificarIntencaoPerguntaChat(mensagem);
+    if (intencao === 'blog') tema = 'blog e comunidade';
+    else if (intencao === 'plataforma') tema = 'assistentes e IA';
+  }
   return { nivel, tema };
 }
 
@@ -348,6 +519,27 @@ function montarTitulosPaginasChat(grupos = []) {
   return titulos;
 }
 
+function montarVocabularioAproximadoChat(gruposPublicos, mapa) {
+  const vocabulario = new Set();
+  const adicionar = (texto) => {
+    for (const token of tokenizar(texto)) {
+      if (token.length >= 3 || token === 'ia') vocabulario.add(token);
+    }
+  };
+  for (const termo of TERMOS_PRODUTO_CHAT) adicionar(termo);
+  for (const chave of mapa.keys()) {
+    adicionar(chave);
+    for (const alvo of mapa.get(chave) || []) adicionar(alvo);
+  }
+  for (const grupo of gruposPublicos || []) {
+    for (const item of grupo.perguntas || []) {
+      adicionar(item.pergunta);
+      adicionar(item.resposta);
+    }
+  }
+  return vocabulario;
+}
+
 export function recuperarTrechosFaq(gruposPublicos, mensagem, limite = 4, opcoes = {}) {
   const mapa =
     opcoes.sinonimos instanceof Map
@@ -355,21 +547,50 @@ export function recuperarTrechosFaq(gruposPublicos, mensagem, limite = 4, opcoes
       : gruposPublicos?.sinonimos instanceof Map
         ? gruposPublicos.sinonimos
         : new Map();
-  let textoBusca = String(mensagem ?? '');
+  let textoBusca = ajustarAbreviacoesChat(mensagem);
   if (textoBusca.includes('~')) textoBusca += ' til handle';
   if (textoBusca.includes('@')) textoBusca += ' arroba handle';
   const ambigua = ehPerguntaAmbiguaPlataformaChat(mensagem);
   const intencao = classificarIntencaoPerguntaChat(mensagem);
-  const originais = [...new Set(tokenizar(textoBusca))];
+  const tokensBrutos = tokenizar(textoBusca);
+  const vocabulario = montarVocabularioAproximadoChat(gruposPublicos, mapa);
+  const originais = [];
+  const significativos = [];
+  for (const token of tokensBrutos) {
+    if (PARADAS.has(token)) continue;
+    if (!vocabulario.has(token) && parecePalavraVaziaAproximada(token)) continue;
+    if (!originais.includes(token)) originais.push(token);
+    if (!significativos.includes(token)) significativos.push(token);
+  }
+  const compostos = new Set();
+  for (let i = 0; i < significativos.length - 1; i += 1) {
+    const junto = `${significativos[i]}${significativos[i + 1]}`;
+    if (junto.length < 4 || junto.length > 30) continue;
+    if (!vocabulario.has(junto) && tokensAproximadosChat(junto, vocabulario).length === 0) continue;
+    if (!originais.includes(junto)) originais.push(junto);
+    compostos.add(junto);
+  }
   const expansao = ambigua
     ? ['aidehandle', 'plataforma', 'assistente', 'assistentes', 'conectar', 'conecta', 'conexao', 'comunidade']
     : [];
-  const termosBusca = [...new Set([...originais, ...expansao])];
-  if (termosBusca.length === 0) return [];
-  const termos = termosBusca.map((original) => ({
-    original,
-    aliases: expandirTermosSinonimos([original], mapa),
-  }));
+  if (originais.length === 0 && expansao.length === 0) return [];
+  const criarTermo = (original) => {
+    const exatos = expandirTermosSinonimos([original], mapa);
+    const aproximados = [];
+    const adicionarAproximado = (base) => {
+      for (const alias of expandirTermosSinonimos([base], mapa)) {
+        if (!exatos.includes(alias) && !aproximados.includes(alias)) aproximados.push(alias);
+      }
+    };
+    for (const variante of VARIANTES_CHAT.get(original) || []) adicionarAproximado(variante);
+    for (const aproximado of tokensAproximadosChat(original, vocabulario)) adicionarAproximado(aproximado);
+    return { original, exatos: [...new Set(exatos)], aproximados, composto: compostos.has(original) };
+  };
+  const termosOriginais = originais.map(criarTermo);
+  const termosExpansao = expansao
+    .filter((token) => !originais.includes(token))
+    .map((token) => ({ original: token, exatos: expandirTermosSinonimos([token], mapa), aproximados: [], composto: false }));
+  const termos = [...termosOriginais, ...termosExpansao];
   const trechos = [];
   for (const grupo of gruposPublicos || []) {
     for (const item of grupo.perguntas || []) {
@@ -378,11 +599,18 @@ export function recuperarTrechosFaq(gruposPublicos, mensagem, limite = 4, opcoes
       let score = 0;
       let termosEncontrados = 0;
       for (const termo of termos) {
-        const naPergunta = termo.aliases.some((alias) => tokensPergunta.has(alias));
-        const naResposta = !naPergunta && termo.aliases.some((alias) => tokensResposta.has(alias));
-        if (naPergunta || naResposta) {
-          termosEncontrados += 1;
-          score += naPergunta ? 3 : 1;
+        const naPerguntaExata = termo.exatos.some((alias) => tokensPergunta.has(alias));
+        const naRespostaExata = !naPerguntaExata && termo.exatos.some((alias) => tokensResposta.has(alias));
+        if (naPerguntaExata || naRespostaExata) {
+          termosEncontrados += termo.composto ? 2 : 1;
+          score += naPerguntaExata ? 3 : 1;
+          continue;
+        }
+        const naPerguntaAprox = termo.aproximados.some((alias) => tokensPergunta.has(alias));
+        const naRespostaAprox = !naPerguntaAprox && termo.aproximados.some((alias) => tokensResposta.has(alias));
+        if (naPerguntaAprox || naRespostaAprox) {
+          termosEncontrados += termo.composto ? 2 : 1;
+          score += naPerguntaAprox ? 2 : 1;
         }
       }
       if (score <= 0) continue;
@@ -666,6 +894,8 @@ export async function gerarRespostaChat({
   if (linhasContexto.length > 0) linhasContexto.push('');
   const systemPrompt = [
     'Você é a assistente de IA do AideBlog.',
+    `Contexto geral do produto (principais termos do produto para entender a pergunta; use só para compreensão e não cite como fonte): ${CONTEXTO_TERMOS_PRODUTO_CHAT}`,
+    'Orientações expressas de compreensão: entenda a pergunta quando houver palavra semelhante aos termos citados, mesmo escrita errada, sem pontuação, com concordância trocada, frase incompleta ou em ordem incorreta. Responda ao que a pessoa quis perguntar, sem corrigir a escrita dela e sem comentar erros de digitação.',
     'Responda em português do Brasil, com educação, paciência e didatismo. Em perguntas simples, use até 3 frases curtas e diretas; em perguntas técnicas, use o espaço necessário para responder com precisão, sem enrolar.',
     'Use SOMENTE os trechos do FAQ e dos artigos fornecidos abaixo para responder.',
     'Se os trechos não responderem à pergunta, diga que não sabe de forma acolhedora, ofereça 2 ou 3 temas que você sabe responder (sem sugerir o tema recém-perguntado) e indique um link para artigo ou guia pertinente, como [página de Contato](/contato) se fizer sentido.',
