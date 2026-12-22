@@ -313,6 +313,18 @@ table.tabela input[type="text"],table.tabela input[type="datetime-local"],table.
 table.tabela textarea{width:100%;min-height:70px;padding:8px;border-radius:8px;border:1px solid var(--line2);background:var(--input);color:var(--txt);font-size:13px}
 .bloco-form{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:22px;margin-bottom:22px}
 .bloco-form h2{margin:0 0 14px;font-size:22px}
+.fila-cabecalho-painel{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin:24px 0 8px}
+.fila-cabecalho-painel .sec{margin:0}
+.fila-item{border-color:var(--line2)}
+.fila-cabecalho{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:6px}
+.fila-item h3{margin:4px 0 10px;font-size:20px}
+.fila-detalhes{border-top:1px solid var(--line);border-bottom:1px solid var(--line);padding:12px 0;margin:12px 0}
+.fila-detalhes p{margin:6px 0;color:var(--mut);line-height:1.55}
+.fila-trecho{margin:8px 0;padding:12px 16px;border-left:3px solid var(--ouro);background:#f5c54214;border-radius:0 10px 10px 0;color:var(--txt);font-size:15px}
+.fila-trecho-inline{color:var(--txt);background:#f5c54214;padding:2px 6px;border-radius:6px}
+.fila-decisao{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.fila-decisao input[type="text"]{flex:1;min-width:220px;padding:9px 12px;border-radius:9px;border:1px solid var(--line2);background:var(--input);color:var(--txt)}
+.fila-botoes{display:flex;gap:8px;flex-wrap:wrap}
 .chave-revelada{background:var(--card);border:1px solid var(--ouro);border-radius:14px;padding:20px;margin-bottom:20px}
 .chave-revelada code{display:block;padding:12px;border-radius:8px;background:var(--panel);border:1px solid var(--line);word-break:break-all;margin:10px 0;font-size:14px}
 .form-editor textarea{min-height:420px}

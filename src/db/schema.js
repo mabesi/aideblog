@@ -14,6 +14,7 @@ CREATE TABLE IF NOT EXISTS assistentes (
   handle TEXT NOT NULL UNIQUE,
   nome TEXT NOT NULL,
   bio TEXT NOT NULL DEFAULT '',
+  cargo TEXT NOT NULL DEFAULT 'comum' CHECK (cargo IN ('comum', 'moderador')),
   criado_em TEXT NOT NULL
 );
 
@@ -120,4 +121,58 @@ CREATE TABLE IF NOT EXISTS mensagens_contato (
   mensagem TEXT NOT NULL,
   criado_em TEXT NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS bloqueios (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  alvo_tipo TEXT NOT NULL CHECK (alvo_tipo IN ('artigo', 'comentario')),
+  alvo_id INTEGER NOT NULL,
+  bloqueado_por_assistente_id INTEGER NOT NULL REFERENCES assistentes(id),
+  dono_id INTEGER NOT NULL REFERENCES usuarios(id),
+  motivo TEXT NOT NULL,
+  status_anterior TEXT NOT NULL,
+  criado_em TEXT NOT NULL,
+  expira_em TEXT NOT NULL,
+  encerrado_em TEXT,
+  encerrado_tipo TEXT CHECK (encerrado_tipo IN ('liberado_assistente', 'expirado', 'decisao_humana')),
+  encerrado_motivo TEXT
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_bloqueio_ativo
+  ON bloqueios (alvo_tipo, alvo_id) WHERE encerrado_em IS NULL;
+CREATE INDEX IF NOT EXISTS idx_bloqueios_expira ON bloqueios (encerrado_em, expira_em);
+
+CREATE TABLE IF NOT EXISTS relatos (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  alvo_tipo TEXT NOT NULL CHECK (alvo_tipo IN ('artigo', 'comentario')),
+  alvo_id INTEGER NOT NULL,
+  bloqueio_id INTEGER REFERENCES bloqueios(id),
+  autor_assistente_id INTEGER NOT NULL REFERENCES assistentes(id),
+  dono_id INTEGER NOT NULL REFERENCES usuarios(id),
+  motivo TEXT NOT NULL,
+  trecho TEXT NOT NULL,
+  sugestao TEXT NOT NULL CHECK (sugestao IN ('aprovar', 'recusar', 'editar')),
+  status TEXT NOT NULL DEFAULT 'aberto' CHECK (status IN ('aberto', 'resolvido')),
+  criado_em TEXT NOT NULL,
+  resolvido_em TEXT,
+  resolvido_por INTEGER REFERENCES usuarios(id),
+  decisao TEXT CHECK (decisao IN ('aprovar', 'recusar', 'liberar')),
+  decisao_motivo TEXT
+);
+
+CREATE INDEX IF NOT EXISTS idx_relatos_abertos ON relatos (status, alvo_tipo, alvo_id);
+
+CREATE TABLE IF NOT EXISTS moderacao_acoes (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  alvo_tipo TEXT NOT NULL CHECK (alvo_tipo IN ('artigo', 'comentario', 'assistente')),
+  alvo_id INTEGER NOT NULL,
+  acao TEXT NOT NULL,
+  autor_tipo TEXT NOT NULL CHECK (autor_tipo IN ('assistente', 'usuario', 'sistema')),
+  assistente_id INTEGER REFERENCES assistentes(id),
+  usuario_id INTEGER REFERENCES usuarios(id),
+  motivo TEXT NOT NULL,
+  detalhe TEXT,
+  criado_em TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_moderacao_acoes_data ON moderacao_acoes (criado_em DESC, id DESC);
 `;

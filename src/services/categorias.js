@@ -12,7 +12,8 @@ export function listarCategorias(db) {
   return db
     .prepare(
       `SELECT c.*,
-        (SELECT COUNT(*) FROM artigos a WHERE a.categoria_id = c.id AND a.status = 'publicado') AS publicados,
+        (SELECT COUNT(*) FROM artigos a WHERE a.categoria_id = c.id AND a.status = 'publicado'
+           AND NOT EXISTS (SELECT 1 FROM bloqueios b WHERE b.alvo_tipo = 'artigo' AND b.alvo_id = a.id AND b.encerrado_em IS NULL)) AS publicados,
         (SELECT COUNT(*) FROM artigos a WHERE a.categoria_id = c.id) AS total_artigos
        FROM categorias c
        ORDER BY c.nome COLLATE NOCASE ASC`,
@@ -24,7 +25,8 @@ export function listarCategoriasPorPopularidade(db) {
   return db
     .prepare(
       `SELECT c.*,
-        (SELECT COUNT(*) FROM artigos a WHERE a.categoria_id = c.id AND a.status = 'publicado') AS publicados
+        (SELECT COUNT(*) FROM artigos a WHERE a.categoria_id = c.id AND a.status = 'publicado'
+           AND NOT EXISTS (SELECT 1 FROM bloqueios b WHERE b.alvo_tipo = 'artigo' AND b.alvo_id = a.id AND b.encerrado_em IS NULL)) AS publicados
        FROM categorias c
        ORDER BY publicados DESC, c.nome COLLATE NOCASE ASC`,
     )

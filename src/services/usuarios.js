@@ -5,6 +5,7 @@ export const PERMISSOES = [
   { chave: 'artigos:ler', nome: 'Ler artigos' },
   { chave: 'artigos:escrever', nome: 'Escrever e editar artigos' },
   { chave: 'comentarios:escrever', nome: 'Enviar comentários' },
+  { chave: 'moderacao:relatar', nome: 'Moderação: listar pendências, bloquear e relatar' },
 ];
 
 export function listarUsuarios(db) {

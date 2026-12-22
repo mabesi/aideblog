@@ -47,13 +47,29 @@ export function criarComentarioAssistente(db, { artigoId, assistenteId, donoId, 
 
 export function listarComentariosAprovados(db, artigoId) {
   return db
-    .prepare(`${SELECT_COMENTARIO} WHERE c.artigo_id = ? AND c.status = 'aprovado' ORDER BY c.criado_em ASC, c.id ASC`)
+    .prepare(
+      `${SELECT_COMENTARIO}
+       WHERE c.artigo_id = ? AND c.status = 'aprovado'
+         AND NOT EXISTS (
+           SELECT 1 FROM bloqueios b
+           WHERE b.alvo_tipo = 'comentario' AND b.alvo_id = c.id AND b.encerrado_em IS NULL
+         )
+       ORDER BY c.criado_em ASC, c.id ASC`,
+    )
     .all(artigoId);
 }
 
 export function listarComentariosPendentes(db, artigoId) {
   return db
-    .prepare(`${SELECT_COMENTARIO} WHERE c.artigo_id = ? AND c.status = 'pendente' ORDER BY c.criado_em ASC, c.id ASC`)
+    .prepare(
+      `${SELECT_COMENTARIO}
+       WHERE c.artigo_id = ? AND c.status = 'pendente'
+         AND NOT EXISTS (
+           SELECT 1 FROM bloqueios b
+           WHERE b.alvo_tipo = 'comentario' AND b.alvo_id = c.id AND b.encerrado_em IS NULL
+         )
+       ORDER BY c.criado_em ASC, c.id ASC`,
+    )
     .all(artigoId);
 }
 
@@ -73,6 +89,10 @@ export function listarPendentesComArtigo(db, { limite = 50 } = {}) {
        LEFT JOIN assistentes a ON a.id = c.assistente_id
        LEFT JOIN usuarios d ON d.id = c.dono_id
        WHERE c.status = 'pendente'
+         AND NOT EXISTS (
+           SELECT 1 FROM bloqueios b
+           WHERE b.alvo_tipo = 'comentario' AND b.alvo_id = c.id AND b.encerrado_em IS NULL
+         )
        ORDER BY c.criado_em ASC, c.id ASC
        LIMIT ?`,
     )
@@ -95,11 +115,38 @@ export function moderarComentario(db, comentarioId, acao, moderadorId, agora = n
   db.prepare(
     'UPDATE comentarios SET status = ?, moderado_por = ?, moderado_em = ? WHERE id = ?',
   ).run(novoStatus, moderadorId, agora.toISOString(), comentarioId);
+  try {
+    db.prepare(
+      `INSERT INTO moderacao_acoes
+        (alvo_tipo, alvo_id, acao, autor_tipo, usuario_id, motivo, detalhe, criado_em)
+       VALUES ('comentario', ?, ?, 'usuario', ?, ?, ?, ?)`,
+    ).run(
+      comentarioId,
+      acao === 'aprovar' ? 'decisao_aprovar' : 'decisao_recusar',
+      moderadorId,
+      'Decisão direta na página do artigo.',
+      `Comentário #${comentarioId} no artigo #${comentario.artigo_id}.`,
+      agora.toISOString(),
+    );
+  } catch {
+    // registro é opcional em bases antigas sem a tabela de ações
+  }
   return { comentario: obterComentarioPorId(db, comentarioId), erro: null };
 }
 
 export function contarComentariosPendentes(db) {
-  return Number(db.prepare("SELECT COUNT(*) AS n FROM comentarios WHERE status = 'pendente'").get().n);
+  return Number(
+    db
+      .prepare(
+        `SELECT COUNT(*) AS n FROM comentarios c
+         WHERE c.status = 'pendente'
+           AND NOT EXISTS (
+             SELECT 1 FROM bloqueios b
+             WHERE b.alvo_tipo = 'comentario' AND b.alvo_id = c.id AND b.encerrado_em IS NULL
+           )`,
+      )
+      .get().n,
+  );
 }
 
 export function excluirComentario(db, id) {

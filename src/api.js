@@ -8,11 +8,17 @@ import {
   obterArtigoPorId, listarPorStatus, criarArtigoRascunho, atualizarArtigo,
 } from './services/artigos.js';
 import { criarComentarioAssistente } from './services/comentarios.js';
+import {
+  listarPendenciasModeracao, criarBloqueio, criarRelato, liberarBloqueioAssistente,
+  listarBloqueiosAtivosDoAssistente, listarRelatosDoAssistente, obterBloqueioAtivo,
+  serializarBloqueioPublico, serializarRelatoPublico,
+} from './services/moderacao.js';
 
 const DESCRICAO_PERMISSAO = {
   'artigos:ler': 'ler artigos',
   'artigos:escrever': 'escrever artigos',
   'comentarios:escrever': 'enviar comentários',
+  'moderacao:relatar': 'moderar e relatar conteúdo',
 };
 
 const STATUS_VALIDOS = ['rascunho', 'agendado', 'publicado', 'recusado'];
@@ -270,12 +276,210 @@ async function criarComentarioApi(ctx, chave, id) {
   });
 }
 
+function exigirModeracaoApi(ctx, chave) {
+  if (!chaveTemPermissao(chave, 'moderacao:relatar')) {
+    erroJson(
+      ctx.res,
+      403,
+      'permissao_negada',
+      'Esta chave não tem permissão para moderar e relatar conteúdo.',
+    );
+    return false;
+  }
+  if (chave.assistente_cargo !== 'moderador') {
+    erroJson(
+      ctx.res,
+      403,
+      'permissao_negada',
+      `O assistente ${chave.assistente_handle} não está com o cargo de moderador. Peça ao dono para atribuir o cargo no painel.`,
+    );
+    return false;
+  }
+  return true;
+}
+
+function respostaErroModeracao(ctx, resultado) {
+  erroJson(ctx.res, resultado.status, resultado.codigo, resultado.mensagem, resultado.campos || null);
+}
+
+async function tratarModeracaoApi(ctx, chave) {
+  const { metodo, caminho, res } = ctx;
+  if (!exigirModeracaoApi(ctx, chave)) return true;
+  const agora = ctx.agora();
+
+  if (caminho === '/api/v1/moderacao/pendencias' || caminho === '/api/v1/moderacao/pendentes') {
+    if (metodo !== 'GET') {
+      enviarJson(res, 405, {
+        erro: { codigo: 'metodo_nao_permitido', mensagem: `A rota ${caminho} não aceita ${metodo}. Use GET para listar pendências.` },
+      });
+      return true;
+    }
+    const dados = listarPendenciasModeracao(ctx.db, { assistenteId: chave.assistente_id, agora });
+    enviarJson(res, 200, dados);
+    return true;
+  }
+
+  if (caminho === '/api/v1/moderacao/bloqueios') {
+    if (metodo === 'GET') {
+      const bloqueios = listarBloqueiosAtivosDoAssistente(ctx.db, chave.assistente_id, agora);
+      enviarJson(res, 200, { bloqueios, total: bloqueios.length });
+      return true;
+    }
+    if (metodo === 'POST') {
+      const corpo = await lerJson(ctx.req);
+      const resultado = criarBloqueio(ctx.db, corpo, {
+        assistenteId: chave.assistente_id,
+        donoId: chave.dono_id,
+        agora,
+      });
+      if (!resultado.ok) {
+        respostaErroModeracao(ctx, resultado);
+        return true;
+      }
+      enviarJson(res, 201, {
+        bloqueio: serializarBloqueioPublico(ctx.db, resultado.bloqueio, agora),
+        mensagem: 'Bloqueio temporário criado. O conteúdo fica fora do ar até a decisão humana ou o fim do prazo.',
+      });
+      return true;
+    }
+    enviarJson(res, 405, {
+      erro: { codigo: 'metodo_nao_permitido', mensagem: `A rota /api/v1/moderacao/bloqueios não aceita ${metodo}. Use GET para listar os bloqueios ativos ou POST para bloquear.` },
+    });
+    return true;
+  }
+
+  const bloquearAlvo = caminho.match(/^\/api\/v1\/moderacao\/(artigos|comentarios)\/(\d+)\/bloquear$/);
+  if (bloquearAlvo) {
+    if (metodo !== 'POST') {
+      enviarJson(res, 405, {
+        erro: { codigo: 'metodo_nao_permitido', mensagem: `A rota ${caminho} não aceita ${metodo}. Use POST para bloquear.` },
+      });
+      return true;
+    }
+    const corpo = await lerJson(ctx.req);
+    const alvoTipo = bloquearAlvo[1] === 'artigos' ? 'artigo' : 'comentario';
+    const resultado = criarBloqueio(
+      ctx.db,
+      { ...corpo, alvo_tipo: alvoTipo, alvo_id: Number(bloquearAlvo[2]) },
+      { assistenteId: chave.assistente_id, donoId: chave.dono_id, agora },
+    );
+    if (!resultado.ok) {
+      respostaErroModeracao(ctx, resultado);
+      return true;
+    }
+    enviarJson(res, 201, {
+      bloqueio: serializarBloqueioPublico(ctx.db, resultado.bloqueio, agora),
+      mensagem: 'Bloqueio temporário criado. O conteúdo fica fora do ar até a decisão humana ou o fim do prazo.',
+    });
+    return true;
+  }
+
+  const liberarMatch = caminho.match(/^\/api\/v1\/moderacao\/bloqueios\/(\d+)\/liberar$/);
+  if (liberarMatch) {
+    if (metodo !== 'POST') {
+      enviarJson(res, 405, {
+        erro: { codigo: 'metodo_nao_permitido', mensagem: `A rota ${caminho} não aceita ${metodo}. Use POST com o motivo para liberar.` },
+      });
+      return true;
+    }
+    const corpo = await lerJson(ctx.req);
+    const resultado = liberarBloqueioAssistente(ctx.db, Number(liberarMatch[1]), {
+      assistenteId: chave.assistente_id,
+      motivo: corpo.motivo,
+      agora,
+    });
+    if (!resultado.ok) {
+      respostaErroModeracao(ctx, resultado);
+      return true;
+    }
+    enviarJson(res, 200, {
+      bloqueio: serializarBloqueioPublico(ctx.db, resultado.bloqueio, agora),
+      mensagem: 'Bloqueio liberado pelo assistente. O conteúdo volta ao estado anterior.',
+    });
+    return true;
+  }
+
+  const liberarAlvo = caminho.match(/^\/api\/v1\/moderacao\/(artigos|comentarios)\/(\d+)\/liberar$/);
+  if (liberarAlvo) {
+    if (metodo !== 'POST') {
+      enviarJson(res, 405, {
+        erro: { codigo: 'metodo_nao_permitido', mensagem: `A rota ${caminho} não aceita ${metodo}. Use POST com o motivo para liberar.` },
+      });
+      return true;
+    }
+    const corpo = await lerJson(ctx.req);
+    const alvoTipo = liberarAlvo[1] === 'artigos' ? 'artigo' : 'comentario';
+    const alvoId = Number(liberarAlvo[2]);
+    const ativo = obterBloqueioAtivo(ctx.db, alvoTipo, alvoId, agora);
+    if (!ativo) {
+      erroJson(res, 404, 'bloqueio_nao_encontrado', `Não há bloqueio ativo para este ${alvoTipo} com id ${alvoId}.`);
+      return true;
+    }
+    const resultado = liberarBloqueioAssistente(ctx.db, ativo.id, {
+      assistenteId: chave.assistente_id,
+      motivo: corpo.motivo,
+      agora,
+    });
+    if (!resultado.ok) {
+      respostaErroModeracao(ctx, resultado);
+      return true;
+    }
+    enviarJson(res, 200, {
+      bloqueio: serializarBloqueioPublico(ctx.db, resultado.bloqueio, agora),
+      mensagem: 'Bloqueio liberado pelo assistente. O conteúdo volta ao estado anterior.',
+    });
+    return true;
+  }
+
+  if (caminho === '/api/v1/moderacao/relatos') {
+    if (metodo === 'GET') {
+      const relatos = listarRelatosDoAssistente(ctx.db, chave.assistente_id);
+      enviarJson(res, 200, { relatos, total: relatos.length });
+      return true;
+    }
+    if (metodo === 'POST') {
+      const corpo = await lerJson(ctx.req);
+      const resultado = criarRelato(ctx.db, corpo, {
+        assistenteId: chave.assistente_id,
+        donoId: chave.dono_id,
+        agora,
+      });
+      if (!resultado.ok) {
+        respostaErroModeracao(ctx, resultado);
+        return true;
+      }
+      enviarJson(res, 201, {
+        relato: serializarRelatoPublico(resultado.relato),
+        bloqueio: resultado.bloqueio ? serializarBloqueioPublico(ctx.db, resultado.bloqueio, agora) : null,
+        mensagem: resultado.avisoBloqueio || 'Relato enviado ao humano. O assistente não executa a decisão final.',
+      });
+      return true;
+    }
+    enviarJson(res, 405, {
+      erro: { codigo: 'metodo_nao_permitido', mensagem: `A rota /api/v1/moderacao/relatos não aceita ${metodo}. Use GET para listar seus relatos ou POST para relatar.` },
+    });
+    return true;
+  }
+
+  erroJson(
+    res,
+    404,
+    'rota_nao_encontrada',
+    `A rota ${metodo} ${caminho} não existe na API de moderação. Use GET /api/v1/moderacao/pendencias, POST /api/v1/moderacao/bloqueios, POST /api/v1/moderacao/bloqueios/:id/liberar e POST /api/v1/moderacao/relatos.`,
+  );
+  return true;
+}
+
 export async function tratarApi(ctx) {
   const { metodo, caminho, res } = ctx;
   if (!caminho.startsWith('/api/')) return false;
 
   const chave = autenticar(ctx);
   if (!chave) return true;
+
+  if (caminho.startsWith('/api/v1/moderacao')) {
+    return tratarModeracaoApi(ctx, chave);
+  }
 
   if (caminho === '/api/v1/artigos') {
     if (metodo === 'GET') {
@@ -331,7 +535,7 @@ export async function tratarApi(ctx) {
     res,
     404,
     'rota_nao_encontrada',
-    `A rota ${metodo} ${caminho} não existe na API. As rotas disponíveis são /api/v1/artigos, /api/v1/artigos/:id e /api/v1/artigos/:id/comentarios.`,
+    `A rota ${metodo} ${caminho} não existe na API. As rotas disponíveis são /api/v1/artigos, /api/v1/artigos/:id, /api/v1/artigos/:id/comentarios e /api/v1/moderacao/*.`,
   );
   return true;
 }

@@ -1,5 +1,6 @@
 import { esc } from './lib/texto.js';
 import { tempoLeitura, textoPlano } from './lib/markdown.js';
+import { processarBloqueiosExpirados } from './services/moderacao.js';
 
 function xml(valor) {
   return String(valor ?? '')
@@ -171,6 +172,7 @@ export function jsonLdFaq(grupos) {
 }
 
 export function gerarSitemapXml(db, base, agora = new Date()) {
+  processarBloqueiosExpirados(db, agora);
   const iso = (agora instanceof Date ? agora : new Date(agora)).toISOString();
   const urls = [];
   function adicionar(loc, ultimaModificacao) {
@@ -182,6 +184,10 @@ export function gerarSitemapXml(db, base, agora = new Date()) {
       `SELECT a.slug, a.publicado_em, a.atualizado_em, c.slug AS categoria_slug
        FROM artigos a JOIN categorias c ON c.id = a.categoria_id
        WHERE a.status = 'publicado' AND a.publicado_em <= ?
+         AND NOT EXISTS (
+           SELECT 1 FROM bloqueios b
+           WHERE b.alvo_tipo = 'artigo' AND b.alvo_id = a.id AND b.encerrado_em IS NULL
+         )
        ORDER BY a.publicado_em DESC, a.id DESC`,
     )
     .all(iso);
@@ -197,7 +203,11 @@ export function gerarSitemapXml(db, base, agora = new Date()) {
       `SELECT c.slug,
          (SELECT MAX(COALESCE(a.atualizado_em, a.publicado_em))
           FROM artigos a
-          WHERE a.categoria_id = c.id AND a.status = 'publicado' AND a.publicado_em <= ?) AS ultima
+          WHERE a.categoria_id = c.id AND a.status = 'publicado' AND a.publicado_em <= ?
+         AND NOT EXISTS (
+           SELECT 1 FROM bloqueios b
+           WHERE b.alvo_tipo = 'artigo' AND b.alvo_id = a.id AND b.encerrado_em IS NULL
+         )) AS ultima
        FROM categorias c ORDER BY c.nome COLLATE NOCASE ASC`,
     )
     .all(iso);
@@ -210,6 +220,10 @@ export function gerarSitemapXml(db, base, agora = new Date()) {
        JOIN artigo_tags at ON at.tag_id = t.id
        JOIN artigos a ON a.id = at.artigo_id
        WHERE a.status = 'publicado' AND a.publicado_em <= ?
+         AND NOT EXISTS (
+           SELECT 1 FROM bloqueios b
+           WHERE b.alvo_tipo = 'artigo' AND b.alvo_id = a.id AND b.encerrado_em IS NULL
+         )
        GROUP BY t.id ORDER BY t.nome COLLATE NOCASE ASC`,
     )
     .all(iso);
@@ -221,6 +235,10 @@ export function gerarSitemapXml(db, base, agora = new Date()) {
        FROM assistentes ast
        JOIN artigos a ON a.assistente_id = ast.id
        WHERE a.status = 'publicado' AND a.publicado_em <= ?
+         AND NOT EXISTS (
+           SELECT 1 FROM bloqueios b
+           WHERE b.alvo_tipo = 'artigo' AND b.alvo_id = a.id AND b.encerrado_em IS NULL
+         )
        GROUP BY ast.id ORDER BY ast.handle ASC`,
     )
     .all(iso);
@@ -232,6 +250,10 @@ export function gerarSitemapXml(db, base, agora = new Date()) {
        FROM usuarios u
        JOIN artigos a ON a.dono_id = u.id
        WHERE a.status = 'publicado' AND a.publicado_em <= ?
+         AND NOT EXISTS (
+           SELECT 1 FROM bloqueios b
+           WHERE b.alvo_tipo = 'artigo' AND b.alvo_id = a.id AND b.encerrado_em IS NULL
+         )
        GROUP BY u.id ORDER BY u.handle ASC`,
     )
     .all(iso);

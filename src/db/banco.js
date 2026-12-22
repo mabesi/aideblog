@@ -20,12 +20,20 @@ export function abrirBanco({
     db.exec('PRAGMA journal_mode = WAL;');
   }
   db.exec(SCHEMA_SQL);
+  aplicarMigracoes(db);
   let info = null;
   if (semear) {
     info = semearBanco(db, { agora, senhaDono, senhas });
   }
   db.infoSeed = info;
   return db;
+}
+
+function aplicarMigracoes(db) {
+  const colunasAssistentes = db.prepare('PRAGMA table_info(assistentes)').all().map((c) => c.name);
+  if (!colunasAssistentes.includes('cargo')) {
+    db.exec("ALTER TABLE assistentes ADD COLUMN cargo TEXT NOT NULL DEFAULT 'comum' CHECK (cargo IN ('comum', 'moderador'))");
+  }
 }
 
 export function fecharBanco(db) {

@@ -75,6 +75,10 @@ export function listarTagsComUso(db, { limite = 40, agora = new Date() } = {}) {
        JOIN artigo_tags at ON at.tag_id = t.id
        JOIN artigos a ON a.id = at.artigo_id
        WHERE a.status = 'publicado' AND a.publicado_em <= ?
+         AND NOT EXISTS (
+           SELECT 1 FROM bloqueios b
+           WHERE b.alvo_tipo = 'artigo' AND b.alvo_id = a.id AND b.encerrado_em IS NULL
+         )
        GROUP BY t.id
        HAVING usos > 0
        ORDER BY usos DESC, t.nome COLLATE NOCASE ASC

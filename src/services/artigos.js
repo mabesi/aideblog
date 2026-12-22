@@ -2,6 +2,7 @@ import { gerarSlug, normalizarTexto, slugUnico } from '../lib/texto.js';
 import { tempoLeitura } from '../lib/markdown.js';
 import { acharCategoria } from './categorias.js';
 import { normalizarTags, sincronizarTagsArtigo, tagsDoArtigo } from './tags.js';
+import { processarBloqueiosExpirados } from './moderacao.js';
 
 const SELECT_BASE = `
   SELECT a.*,
@@ -58,12 +59,17 @@ function decorar(db, linha) {
 }
 
 export function publicarAgendados(db, agora = new Date()) {
+  processarBloqueiosExpirados(db, agora);
   const iso = (agora instanceof Date ? agora : new Date(agora)).toISOString();
   const r = db
     .prepare(
       `UPDATE artigos
        SET status = 'publicado', publicado_em = agendado_para, agendado_para = NULL
-       WHERE status = 'agendado' AND agendado_para IS NOT NULL AND agendado_para <= ?`,
+       WHERE status = 'agendado' AND agendado_para IS NOT NULL AND agendado_para <= ?
+         AND NOT EXISTS (
+           SELECT 1 FROM bloqueios b
+           WHERE b.alvo_tipo = 'artigo' AND b.alvo_id = artigos.id AND b.encerrado_em IS NULL
+         )`,
     )
     .run(iso);
   return Number(r.changes || 0);
@@ -98,8 +104,16 @@ function filtrarBusca(artigos, busca) {
 }
 
 export function listarPublicos(db, filtros = {}, agora = new Date()) {
+  processarBloqueiosExpirados(db, agora);
   const iso = (agora instanceof Date ? agora : new Date(agora)).toISOString();
-  const condicoes = ["a.status = 'publicado'", 'a.publicado_em <= ?'];
+  const condicoes = [
+    "a.status = 'publicado'",
+    'a.publicado_em <= ?',
+    `NOT EXISTS (
+       SELECT 1 FROM bloqueios b
+       WHERE b.alvo_tipo = 'artigo' AND b.alvo_id = a.id AND b.encerrado_em IS NULL
+     )`,
+  ];
   const params = [iso];
 
   if (filtros.categoriaId) {
@@ -144,10 +158,16 @@ export function listarPublicos(db, filtros = {}, agora = new Date()) {
 }
 
 export function obterPublicoPorSlug(db, slug, agora = new Date()) {
+  processarBloqueiosExpirados(db, agora);
   const iso = (agora instanceof Date ? agora : new Date(agora)).toISOString();
   const linha = db
     .prepare(
-      `${SELECT_BASE} WHERE a.slug = ? AND a.status = 'publicado' AND a.publicado_em <= ?`,
+      `${SELECT_BASE}
+       WHERE a.slug = ? AND a.status = 'publicado' AND a.publicado_em <= ?
+         AND NOT EXISTS (
+           SELECT 1 FROM bloqueios b
+           WHERE b.alvo_tipo = 'artigo' AND b.alvo_id = a.id AND b.encerrado_em IS NULL
+         )`,
     )
     .get(slug, iso);
   return decorar(db, linha);
@@ -163,12 +183,17 @@ export function listarPorStatus(db, status) {
 }
 
 export function listarArquivo(db, agora = new Date()) {
+  processarBloqueiosExpirados(db, agora);
   const iso = (agora instanceof Date ? agora : new Date(agora)).toISOString();
   return db
     .prepare(
       `SELECT substr(publicado_em, 1, 4) AS ano, substr(publicado_em, 6, 2) AS mes, COUNT(*) AS total
        FROM artigos
        WHERE status = 'publicado' AND publicado_em <= ?
+         AND NOT EXISTS (
+           SELECT 1 FROM bloqueios b
+           WHERE b.alvo_tipo = 'artigo' AND b.alvo_id = artigos.id AND b.encerrado_em IS NULL
+         )
        GROUP BY ano, mes
        ORDER BY ano DESC, mes DESC`,
     )
@@ -177,10 +202,17 @@ export function listarArquivo(db, agora = new Date()) {
 }
 
 export function artigosVizinhos(db, artigo, agora = new Date()) {
+  processarBloqueiosExpirados(db, agora);
   const iso = (agora instanceof Date ? agora : new Date(agora)).toISOString();
   const lista = db
     .prepare(
-      `${SELECT_BASE} WHERE a.status = 'publicado' AND a.publicado_em <= ? ORDER BY a.publicado_em ASC, a.id ASC`,
+      `${SELECT_BASE}
+       WHERE a.status = 'publicado' AND a.publicado_em <= ?
+         AND NOT EXISTS (
+           SELECT 1 FROM bloqueios b
+           WHERE b.alvo_tipo = 'artigo' AND b.alvo_id = a.id AND b.encerrado_em IS NULL
+         )
+       ORDER BY a.publicado_em ASC, a.id ASC`,
     )
     .all(iso)
     .map((l) => decorar(db, l));

@@ -3,6 +3,7 @@ import { carregarConfig } from './config.js';
 import { abrirBanco, fecharBanco } from './db/banco.js';
 import { criarApp } from './app.js';
 import { publicarAgendados } from './services/artigos.js';
+import { processarBloqueiosExpirados } from './services/moderacao.js';
 
 const config = carregarConfig();
 const db = abrirBanco({ arquivo: config.arquivoBanco });
@@ -25,6 +26,7 @@ const servidor = http.createServer((req, res) => {
 
 const temporizador = setInterval(() => {
   try {
+    processarBloqueiosExpirados(db, new Date());
     publicarAgendados(db, new Date());
   } catch (erro) {
     console.error('Falha ao publicar artigos agendados:', erro);

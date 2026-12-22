@@ -30,7 +30,7 @@ import { renderLogin } from './views/auth.js';
 import {
   renderPainelCategorias, renderPainelCards, renderSemPermissao,
   renderPainelArtigos, renderPainelArtigoEdicao, renderPainelChaves,
-  renderPainelInicio, renderPainelUsuarios, renderPainelDestaques,
+  renderPainelInicio, renderPainelUsuarios, renderPainelDestaques, renderPainelModeracao,
 } from './views/painel.js';
 import { svgCapaCategoria } from './views/capas.js';
 import { obterUsuarioPorHandle } from './services/usuarios.js';
@@ -44,6 +44,10 @@ import {
   criarComentarioUsuario, listarComentariosAprovados, listarComentariosPendentes,
   moderarComentario, obterComentarioPorId, listarPendentesComArtigo, contarComentariosPendentes,
 } from './services/comentarios.js';
+import {
+  processarBloqueiosExpirados, listarFilaModeracaoHumana, listarRegistroModeracao,
+  decidirModeracaoHumana, alterarCargoAssistente,
+} from './services/moderacao.js';
 import {
   jsonLdSite, jsonLdArticle, jsonLdBreadcrumb, jsonLdWebPage, jsonLdCollection,
   jsonLdFaq, gerarSitemapXml, gerarRobotsTxt,
@@ -128,6 +132,19 @@ function exigirDono(ctx) {
     semIndexar: true,
     corpo: renderSemPermissao(ctx),
   });
+  return false;
+}
+
+function exigirModeracaoHumana(ctx) {
+  if (!exigirLogin(ctx)) return false;
+  if (podeModerar(ctx.usuario)) return true;
+  erroPagina(
+    ctx,
+    403,
+    'Sem permissão para moderação',
+    'Seu cargo não permite acessar a fila de moderação. Moderação é um cargo: peça a um dono para ajustar o seu cargo no painel.',
+    '',
+  );
   return false;
 }
 
@@ -991,19 +1008,79 @@ function rotaPainelInicioGet(ctx) {
     pendentes: contarComentariosPendentes(db),
   };
   const pendentes = podeModerar(ctx.usuario) ? listarPendentesComArtigo(db) : [];
+  const fila = podeModerar(ctx.usuario) ? listarFilaModeracaoHumana(db, ctx.agora()) : [];
+  contagens.fila = fila.length;
   html(ctx, 200, {
     tituloDocumento: 'Painel interno — AideBlog',
     semIndexar: true,
-    corpo: renderPainelInicio(ctx, { contagens, pendentes }),
+    corpo: renderPainelInicio(ctx, { contagens, pendentes, fila }),
     secaoAtiva: '',
   });
+}
+
+function rotaPainelModeracaoGet(ctx) {
+  const agora = ctx.agora();
+  const fila = listarFilaModeracaoHumana(ctx.db, agora);
+  const registro = listarRegistroModeracao(ctx.db, { limite: 100 });
+  html(ctx, 200, {
+    tituloDocumento: 'Fila de moderação — AideBlog',
+    semIndexar: true,
+    corpo: renderPainelModeracao(ctx, { fila, registro }),
+    secaoAtiva: '',
+  });
+}
+
+async function rotaPainelModeracaoDecidirPost(ctx) {
+  const params = await lerFormulario(ctx.req);
+  if (!exigirCsrf(ctx, params)) return;
+  const resultado = decidirModeracaoHumana(
+    ctx.db,
+    {
+      alvo_tipo: params.get('alvo_tipo'),
+      alvo_id: params.get('alvo_id'),
+      decisao: params.get('decisao'),
+      motivo: params.get('motivo'),
+    },
+    { usuarioId: ctx.usuario.id, agora: ctx.agora() },
+  );
+  if (!resultado.ok) {
+    const extra = resultado.campos
+      ? Object.values(resultado.campos).filter(Boolean).join(' ')
+      : '';
+    definirFlash(ctx.res, 'erro', extra ? `${resultado.mensagem} ${extra}` : resultado.mensagem, ctx.config);
+    redirecionar(ctx.res, '/painel/moderacao', 303);
+    return;
+  }
+  const rotulos = { aprovar: 'aprovado', recusar: 'recusado', liberar: 'liberado' };
+  definirFlash(ctx.res, 'ok', `Decisão humana registrada: conteúdo ${rotulos[resultado.decisao] || resultado.decisao}.`, ctx.config);
+  redirecionar(ctx.res, '/painel/moderacao', 303);
+}
+
+async function rotaPainelAssistenteCargoPost(ctx, id) {
+  const params = await lerFormulario(ctx.req);
+  if (!exigirCsrf(ctx, params)) return;
+  const resultado = alterarCargoAssistente(ctx.db, Number(id), params.get('cargo'), {
+    atorUsuarioId: ctx.usuario.id,
+    agora: ctx.agora(),
+  });
+  if (!resultado.ok) {
+    definirFlash(ctx.res, 'erro', resultado.erro, ctx.config);
+  } else {
+    definirFlash(ctx.res, 'ok', `Cargo de ${resultado.assistente.handle} alterado para ${resultado.assistente.cargo}.`, ctx.config);
+  }
+  redirecionar(ctx.res, '/painel/usuarios', 303);
 }
 
 function rotaPainelUsuariosGet(ctx, { status = 200, erros = {}, valores = {} } = {}) {
   html(ctx, status, {
     tituloDocumento: 'Usuários do painel — AideBlog',
     semIndexar: true,
-    corpo: renderPainelUsuarios(ctx, { usuarios: listarUsuarios(ctx.db), erros, valores }),
+    corpo: renderPainelUsuarios(ctx, {
+      usuarios: listarUsuarios(ctx.db),
+      assistentes: listarAssistentes(ctx.db),
+      erros,
+      valores,
+    }),
     secaoAtiva: '',
   });
 }
@@ -1189,6 +1266,19 @@ async function rotear(ctx) {
     if (!exigirDono(ctx)) return;
     return rotaPainelDestaquesGet(ctx);
   }
+  if (caminho === '/painel/moderacao' && metodo === 'GET') {
+    if (!exigirModeracaoHumana(ctx)) return;
+    return rotaPainelModeracaoGet(ctx);
+  }
+  if (caminho === '/painel/moderacao/decidir' && metodo === 'POST') {
+    if (!exigirModeracaoHumana(ctx)) return;
+    return rotaPainelModeracaoDecidirPost(ctx);
+  }
+  const painelAssistenteCargo = caminho.match(/^\/painel\/assistentes\/(\d+)\/cargo$/);
+  if (painelAssistenteCargo && metodo === 'POST') {
+    if (!exigirDono(ctx)) return;
+    return rotaPainelAssistenteCargoPost(ctx, painelAssistenteCargo[1]);
+  }
   if (caminho === '/painel/usuarios' && metodo === 'GET') {
     if (!exigirDono(ctx)) return;
     return rotaPainelUsuariosGet(ctx);
@@ -1252,12 +1342,12 @@ async function rotear(ctx) {
   const moderarMatch = caminho.match(/^\/comentarios\/(\d+)\/moderar$/);
   if (moderarMatch && metodo === 'POST') return rotaModerarComentarioPost(ctx, moderarMatch[1]);
 
-  if (['/sobre', '/categorias', '/conectar', '/faq', '/contato', '/busca', '/entrar', '/sair', '/painel', '/painel/artigos', '/painel/destaques', '/painel/usuarios', '/painel/categorias', '/painel/cards', '/painel/chaves', '/'].includes(caminho)) {
+  if (['/sobre', '/categorias', '/conectar', '/faq', '/contato', '/busca', '/entrar', '/sair', '/painel', '/painel/artigos', '/painel/moderacao', '/painel/destaques', '/painel/usuarios', '/painel/categorias', '/painel/cards', '/painel/chaves', '/'].includes(caminho)) {
     erroPagina(ctx, 405, 'Método não permitido', `A página ${caminho} não aceita ${metodo}. Use o formulário do site ou acesse pelo navegador.`, '');
     return;
   }
 
-  if (caminho === '/painel/artigos' || caminho === '/painel/chaves' || caminho === '/painel/categorias' || caminho === '/painel/cards') {
+  if (caminho === '/painel/artigos' || caminho === '/painel/moderacao' || caminho === '/painel/chaves' || caminho === '/painel/categorias' || caminho === '/painel/cards') {
     erroPagina(ctx, 405, 'Método não permitido', `A página ${caminho} não aceita ${metodo}. Use o formulário do painel ou acesse pelo navegador.`, '');
     return;
   }
@@ -1269,7 +1359,9 @@ export function criarApp({ db, config, agora = () => new Date() }) {
   return async function manusear(req, res) {
     let ctx = null;
     try {
-      publicarAgendados(db, agora());
+      const agoraRequisicao = agora();
+      processarBloqueiosExpirados(db, agoraRequisicao);
+      publicarAgendados(db, agoraRequisicao);
       ctx = montarCtx(db, config, req, res, agora);
       if (ctx.caminho !== '/' && ctx.caminho.endsWith('/')) {
         const destino = ctx.caminho.replace(/\/+$/, '') + ctx.url.search;

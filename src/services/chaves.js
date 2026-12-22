@@ -13,7 +13,7 @@ export function gerarChaveApi() {
 export function listarChaves(db) {
   return db
     .prepare(
-      `SELECT k.*, a.handle AS assistente_handle, a.nome AS assistente_nome,
+      `SELECT k.*, a.handle AS assistente_handle, a.nome AS assistente_nome, a.cargo AS assistente_cargo,
               u.handle AS dono_handle, u.nome AS dono_nome
        FROM api_chaves k
        JOIN assistentes a ON a.id = k.assistente_id
@@ -67,6 +67,8 @@ export function criarChaveApi(db, dados = {}, { agora = new Date() } = {}) {
     erros.permissoes = 'Escolha pelo menos uma permissão para a chave.';
   } else if (invalidas.length > 0) {
     erros.permissoes = `Permissão desconhecida: ${invalidas.join(', ')}. Use: ${LISTA_PERMISSOES.join(', ')}.`;
+  } else if (permissoes.includes('moderacao:relatar') && assistente && assistente.cargo !== 'moderador') {
+    erros.permissoes = 'A permissão moderacao:relatar só pode ser atribuída a um assistente com o cargo de moderador.';
   }
 
   const valores = { nome, assistente_id: assistente ? assistente.id : '', dono_id: dono ? dono.id : '', permissoes };
@@ -98,7 +100,7 @@ export function autenticarChave(db, valorChave, agora = new Date()) {
   const hash = sha256(valorChave);
   const linha = db
     .prepare(
-      `SELECT k.*, a.handle AS assistente_handle, a.nome AS assistente_nome,
+      `SELECT k.*, a.handle AS assistente_handle, a.nome AS assistente_nome, a.cargo AS assistente_cargo,
               u.handle AS dono_handle, u.nome AS dono_nome
        FROM api_chaves k
        JOIN assistentes a ON a.id = k.assistente_id

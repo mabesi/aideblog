@@ -78,7 +78,8 @@ function renderRodape(ctx) {
     categorias = db
       .prepare(
         `SELECT c.nome, c.slug FROM categorias c
-         ORDER BY (SELECT COUNT(*) FROM artigos a WHERE a.categoria_id = c.id AND a.status = 'publicado') DESC,
+         ORDER BY (SELECT COUNT(*) FROM artigos a WHERE a.categoria_id = c.id AND a.status = 'publicado'
+           AND NOT EXISTS (SELECT 1 FROM bloqueios b WHERE b.alvo_tipo = 'artigo' AND b.alvo_id = a.id AND b.encerrado_em IS NULL)) DESC,
          c.nome COLLATE NOCASE ASC`,
       )
       .all();

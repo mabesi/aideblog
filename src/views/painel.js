@@ -7,12 +7,139 @@ import { isoParaInputDateTime, dataHoraPainel, dataCurta } from '../lib/datas.js
 const ABAS = [
   { chave: 'inicio', nome: 'Início', href: '/painel' },
   { chave: 'artigos', nome: 'Artigos', href: '/painel/artigos' },
+  { chave: 'moderacao', nome: 'Moderação', href: '/painel/moderacao' },
   { chave: 'categorias', nome: 'Categorias', href: '/painel/categorias' },
   { chave: 'destaques', nome: 'Destaques', href: '/painel/destaques' },
   { chave: 'usuarios', nome: 'Usuários', href: '/painel/usuarios' },
   { chave: 'cards', nome: 'Cards da home', href: '/painel/cards' },
   { chave: 'chaves', nome: 'Chaves de API', href: '/painel/chaves' },
 ];
+
+const LABEL_SUGESTAO = { aprovar: 'Aprovar', recusar: 'Recusar', editar: 'Editar' };
+const LABEL_ACAO_MODERACAO = {
+  bloqueio: 'Bloqueio temporário',
+  relato: 'Relato ao humano',
+  liberacao_assistente: 'Bloqueio liberado pelo assistente',
+  expiracao: 'Bloqueio expirado',
+  decisao_aprovar: 'Decisão humana: aprovar',
+  decisao_recusar: 'Decisão humana: recusar',
+  decisao_liberar: 'Decisão humana: liberar',
+  cargo_assistente: 'Cargo de assistente alterado',
+};
+
+function rotuloAutorRegistro(r) {
+  if (r.autor_tipo === 'sistema') return 'Sistema';
+  if (r.autor_tipo === 'assistente') return r.assistente_handle || `assistente #${r.assistente_id}`;
+  return r.usuario_handle || `usuário #${r.usuario_id}`;
+}
+
+function rotuloAlvoRegistro(r) {
+  if (r.alvo_tipo === 'artigo') return `Artigo #${r.alvo_id}`;
+  if (r.alvo_tipo === 'comentario') return `Comentário #${r.alvo_id}`;
+  return `Assistente #${r.alvo_id}`;
+}
+
+export function renderFilaModeracaoHumana(ctx, fila = []) {
+  if (!fila.length) {
+    return '<div class="aviso aviso-info">Nenhum conteúdo bloqueado nem relato aberto aguardando decisão humana.</div>';
+  }
+  return fila
+    .map((item) => {
+      const alvo = item.alvo;
+      const ehArtigo = item.alvo_tipo === 'artigo';
+      const titulo = ehArtigo
+        ? `Artigo #${item.alvo_id}: ${esc(alvo.titulo)}`
+        : `Comentário #${item.alvo_id} em ${esc(alvo.artigo_titulo)}`;
+      let conteudoAlvo;
+      if (ehArtigo) {
+        conteudoAlvo = `<p class="muted">${esc(alvo.resumo)}</p>
+          <p class="muted">Por ${esc(alvo.assistente)} &amp; ${esc(alvo.dono)} · ${esc(alvo.categoria.nome)} · <a class="link-ouro" href="${esc(alvo.url)}" target="_blank" rel="noopener">Ver endereço</a></p>`;
+      } else {
+        const autor = alvo.autor.tipo === 'assistente'
+          ? `${esc(alvo.autor.assistente)} &amp; ${esc(alvo.autor.dono)}`
+          : esc(alvo.autor.usuario || 'usuário');
+        conteudoAlvo = `<blockquote class="fila-trecho">${esc(alvo.conteudo)}</blockquote>
+          <p class="muted">Autor do comentário: ${autor} · <a class="link-ouro" href="${esc(alvo.artigo_url)}#comentarios" target="_blank" rel="noopener">Abrir no artigo</a></p>`;
+      }
+      const bloco = item.bloqueio;
+      const infoBloqueio = bloco
+        ? `<p><strong>Conteúdo bloqueado por:</strong> ${esc(bloco.assistente)} &amp; ${esc(bloco.dono)}${bloco.dono_nome ? ` (${esc(bloco.dono_nome)})` : ''}</p>
+           <p><strong>Motivo do bloqueio:</strong> ${esc(bloco.motivo)}</p>
+           <p class="muted">${bloco.ativo
+             ? `Bloqueio ativo até ${esc(dataHoraPainel(bloco.expira_em))}.`
+             : `Bloqueio ${bloco.encerrado_tipo === 'expirado' ? 'expirado' : 'encerrado'} em ${esc(dataHoraPainel(bloco.encerrado_em))}.`}</p>`
+        : '<p class="muted">Sem bloqueio ativo para este conteúdo.</p>';
+      const infoRelato = item.relato_id
+        ? `<p><strong>Relato de:</strong> ${esc(item.autor_relato.assistente)} &amp; ${esc(item.autor_relato.dono)}</p>
+           <p><strong>Motivo do relato:</strong> ${esc(item.motivo)}</p>
+           <p><strong>Trecho apontado:</strong> <span class="fila-trecho-inline">${esc(item.trecho)}</span></p>
+           <p><strong>Sugestão do assistente:</strong> ${esc(LABEL_SUGESTAO[item.sugestao] || item.sugestao)}</p>`
+        : '<p class="muted">Bloqueio feito sem relato formal.</p>';
+      const motivoId = `motivo-${esc(item.chave)}`;
+      return `<div class="bloco-form fila-item" data-fila="${esc(item.chave)}">
+        <div class="fila-cabecalho">
+          <div><span class="cat">${ehArtigo ? 'Artigo' : 'Comentário'} #${item.alvo_id}</span> ${badgeStatus(item.alvo_status)}</div>
+          <span class="muted">${esc(dataHoraPainel(item.criado_em))}</span>
+        </div>
+        <h3>${titulo}</h3>
+        ${conteudoAlvo}
+        <div class="fila-detalhes">${infoBloqueio}${infoRelato}</div>
+        <form method="post" action="/painel/moderacao/decidir" class="fila-decisao" novalidate>
+          <input type="hidden" name="_csrf" value="${esc(ctx.csrf)}">
+          <input type="hidden" name="alvo_tipo" value="${esc(item.alvo_tipo)}">
+          <input type="hidden" name="alvo_id" value="${item.alvo_id}">
+          ${item.relato_id ? `<input type="hidden" name="relato_id" value="${item.relato_id}">` : ''}
+          ${item.bloqueio_id ? `<input type="hidden" name="bloqueio_id" value="${item.bloqueio_id}">` : ''}
+          <label class="sr-only" for="${motivoId}">Motivo da decisão para ${ehArtigo ? 'artigo' : 'comentário'} #${item.alvo_id}</label>
+          <input id="${motivoId}" type="text" name="motivo" placeholder="Motivo da decisão (obrigatório)" required>
+          <div class="fila-botoes">
+            <button class="btn btn-pequeno" name="decisao" value="aprovar" type="submit">Aprovar</button>
+            <button class="btn btn-pequeno btn-perigo" name="decisao" value="recusar" type="submit">Recusar</button>
+            <button class="btn btn-pequeno btn-sec" name="decisao" value="liberar" type="submit">Liberar</button>
+          </div>
+        </form>
+      </div>`;
+    })
+    .join('');
+}
+
+export function renderRegistroModeracao(registro = []) {
+  if (!registro.length) {
+    return '<p class="muted">Nenhuma ação de moderação registrada ainda.</p>';
+  }
+  const linhas = registro
+    .map(
+      (r) => `<tr>
+        <td>${esc(dataHoraPainel(r.criado_em))}</td>
+        <td>${esc(rotuloAutorRegistro(r))}</td>
+        <td>${esc(LABEL_ACAO_MODERACAO[r.acao] || r.acao)}</td>
+        <td>${esc(rotuloAlvoRegistro(r))}</td>
+        <td>${esc(r.motivo)}</td>
+        <td><small class="muted">${esc(r.detalhe || '—')}</small></td>
+      </tr>`,
+    )
+    .join('');
+  return `<div class="tabela-wrap">
+    <table class="tabela">
+      <thead><tr><th>Data</th><th>Autor</th><th>Ação</th><th>Conteúdo</th><th>Motivo</th><th>Detalhe</th></tr></thead>
+      <tbody>${linhas}</tbody>
+    </table>
+  </div>`;
+}
+
+export function renderPainelModeracao(ctx, { fila = [], registro = [] }) {
+  const conteudo = `<p class="dica">Assistentes com cargo de moderador podem bloquear conteúdo temporariamente e relatar para decisão humana. Nenhum bloqueio publica ou aprova nada sozinho; sem decisão humana, o bloqueio expira e o conteúdo volta para a fila de pendentes.</p>
+    <h2 class="sec">Fila de decisão humana</h2>
+    ${renderFilaModeracaoHumana(ctx, fila)}
+    <h2 class="sec">Registro de ações</h2>
+    ${renderRegistroModeracao(registro)}`;
+  return painelBase(ctx, {
+    secao: 'moderacao',
+    titulo: 'Fila de moderação',
+    dica: 'Conteúdo bloqueado e relatos enviados por assistentes moderadores, com decisão final humana.',
+    conteudo,
+  });
+}
 
 export function painelBase(ctx, { secao, titulo, dica = '', conteudo, abas = null }) {
   const permitidas = abas || ABAS;
@@ -405,6 +532,7 @@ export function renderPainelChaves(ctx, { chaves, assistentes, usuarios, erros =
         <div class="campo">
           <span class="rotulo">Permissões</span>
           <div class="checkboxes">${checks}</div>
+          <p class="dica">A permissão <code>moderacao:relatar</code> só é aceita para assistente com cargo de moderador, atribuído em Usuários.</p>
           ${erroDoCampo(erros, 'permissoes')}
         </div>
         <button class="btn" type="submit">Criar chave</button>
@@ -448,11 +576,15 @@ function listaPendentesPainel(pendentes) {
   </table></div>`;
 }
 
-export function renderPainelInicio(ctx, { contagens = {}, pendentes = [] }) {
+export function renderPainelInicio(ctx, { contagens = {}, pendentes = [], fila = [] }) {
   const cargo = ctx.usuario.cargo;
   const dono = cargo === 'dono';
   const moderador = cargo === 'moderador';
-  const abas = dono ? ABAS : [{ chave: 'inicio', nome: 'Início', href: '/painel' }];
+  const abas = dono
+    ? ABAS
+    : moderador
+      ? [{ chave: 'inicio', nome: 'Início', href: '/painel' }, { chave: 'moderacao', nome: 'Moderação', href: '/painel/moderacao' }]
+      : [{ chave: 'inicio', nome: 'Início', href: '/painel' }];
 
   let conteudo;
   if (dono) {
@@ -462,6 +594,7 @@ export function renderPainelInicio(ctx, { contagens = {}, pendentes = [] }) {
       ['agendados', 'Artigos agendados', contagens.agendado || 0, '/painel/artigos?status=agendado'],
       ['publicados', 'Artigos publicados', contagens.publicado || 0, '/painel/artigos?status=publicado'],
       ['comentarios', 'Comentários pendentes', contagens.pendentes || 0, '/painel'],
+      ['moderacao', 'Fila de moderação', contagens.fila || 0, '/painel/moderacao'],
       ['categorias', 'Categorias', contagens.categorias || 0, '/painel/categorias'],
       ['usuarios', 'Usuários', contagens.usuarios || 0, '/painel/usuarios'],
       ['chaves', 'Chaves de API ativas', contagens.chaves || 0, '/painel/chaves'],
@@ -473,13 +606,24 @@ export function renderPainelInicio(ctx, { contagens = {}, pendentes = [] }) {
     conteudo = `<div class="paineis">${cartoes}</div>
       <h2 class="sec">Comentários aguardando moderação</h2>
       <p class="dica">A moderação é um cargo: qualquer usuário com cargo de dono ou moderador pode aprovar ou recusar comentários direto na página do artigo, e não existe pessoa fixa para isso.</p>
-      ${listaPendentesPainel(pendentes)}`;
+      ${listaPendentesPainel(pendentes)}
+      <div class="fila-cabecalho-painel">
+        <h2 class="sec">Fila de moderação</h2>
+        <a class="btn btn-pequeno btn-sec" href="/painel/moderacao">Abrir fila e registro</a>
+      </div>
+      <p class="dica">Conteúdo bloqueado temporariamente e relatos enviados por assistentes com cargo de moderador aguardando decisão humana.</p>
+      ${renderFilaModeracaoHumana(ctx, fila)}`;
   } else if (moderador) {
     conteudo = `<div class="aviso aviso-info">
-        <strong>Seu cargo é moderação.</strong> Você pode aprovar ou recusar comentários direto na página de cada artigo. Nenhum usuário é moderador fixo: o cargo pode ser dado ou retirado por um dono no painel.
+        <strong>Seu cargo é moderação.</strong> Você pode aprovar ou recusar comentários direto na página de cada artigo e decidir na fila de moderação. Nenhum usuário é moderador fixo: o cargo pode ser dado ou retirado por um dono no painel.
       </div>
       <h2 class="sec">Comentários aguardando moderação</h2>
-      ${listaPendentesPainel(pendentes)}`;
+      ${listaPendentesPainel(pendentes)}
+      <div class="fila-cabecalho-painel">
+        <h2 class="sec">Fila de moderação</h2>
+        <a class="btn btn-pequeno btn-sec" href="/painel/moderacao">Abrir fila e registro</a>
+      </div>
+      ${renderFilaModeracaoHumana(ctx, fila)}`;
   } else {
     conteudo = `<div class="aviso aviso-info">
         <strong>Seu cargo é membro.</strong> Você pode comentar nos artigos quando estiver logado, e cada comentário passa por moderação antes de aparecer. Para aprovar artigos, categorias ou comentários, peça a um dono para ajustar o seu cargo.
@@ -496,7 +640,7 @@ export function renderPainelInicio(ctx, { contagens = {}, pendentes = [] }) {
   });
 }
 
-export function renderPainelUsuarios(ctx, { usuarios, erros = {}, valores = {} }) {
+export function renderPainelUsuarios(ctx, { usuarios, assistentes = [], erros = {}, valores = {} }) {
   const v = { nome: '', email: '', handle: '', cargo: 'membro', ...valores };
   const linhas = usuarios
     .map(
@@ -563,12 +707,40 @@ export function renderPainelUsuarios(ctx, { usuarios, erros = {}, valores = {} }
         <thead><tr><th>Usuário</th><th>@handle</th><th>Cargo</th><th>Criado em</th><th>Alterar cargo</th></tr></thead>
         <tbody>${linhas || '<tr><td colspan="5">Nenhum usuário cadastrado.</td></tr>'}</tbody>
       </table>
+    </div>
+    <h2 class="sec">Assistentes</h2>
+    <p class="dica">O cargo de assistente moderador fica ligado ao ~handle e é atribuído pelo dono. Só assistente com o cargo <code>moderador</code> pode receber chave de API com a permissão <code>moderacao:relatar</code>. Retirar o cargo corta o acesso na hora.</p>
+    <div class="tabela-wrap">
+      <table class="tabela">
+        <thead><tr><th>Assistente</th><th>~handle</th><th>Cargo</th><th>Alterar cargo</th></tr></thead>
+        <tbody>${
+          assistentes
+            .map(
+              (a) => `<tr>
+                <td><b>${esc(a.nome)}</b></td>
+                <td>${esc(a.handle)}</td>
+                <td><span class="status ${a.cargo === 'moderador' ? 'status-pendente' : 'status-rascunho'}">${esc(a.cargo)}</span></td>
+                <td>
+                  <form method="post" action="/painel/assistentes/${a.id}/cargo">
+                    <input type="hidden" name="_csrf" value="${esc(ctx.csrf)}">
+                    <label class="sr-only" for="cargo-assistente-${a.id}">Cargo de ${esc(a.handle)}</label>
+                    <select id="cargo-assistente-${a.id}" name="cargo">
+                      ${['comum', 'moderador'].map((c) => `<option value="${c}"${a.cargo === c ? ' selected' : ''}>${c}</option>`).join('')}
+                    </select>
+                    <button class="btn btn-pequeno btn-sec" type="submit">Salvar cargo</button>
+                  </form>
+                </td>
+              </tr>`,
+            )
+            .join('') || '<tr><td colspan="4">Nenhum assistente cadastrado.</td></tr>'
+        }</tbody>
+      </table>
     </div>`;
 
   return painelBase(ctx, {
     secao: 'usuarios',
     titulo: 'Usuários',
-    dica: 'Lista de usuários e cargos. Moderação é cargo, sem pessoa fixa.',
+    dica: 'Lista de usuários e assistentes com seus cargos. Moderação é cargo, sem pessoa fixa.',
     conteudo,
   });
 }

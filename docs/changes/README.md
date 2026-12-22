@@ -7,3 +7,4 @@ Cada proposta executada ganha um registro aqui, numerado, com o que foi constru�
 - [AB-003 — Comentários moderados e painel interno](./AB-003-comentarios-e-painel.md)
 - [AB-004 — SEO, sitemap e busca](./AB-004-seo-e-busca.md)
 - [AB-005 — Ajustes da home após publicação](./AB-005-ajustes-home.md)
+- [AB-006 — Moderação por assistente via API](./AB-006-moderacao-assistente-api.md)

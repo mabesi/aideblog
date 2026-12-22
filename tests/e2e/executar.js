@@ -4,6 +4,9 @@ import os from 'node:os';
 import path from 'node:path';
 import { chromium } from 'playwright';
 import { criarAmbienteTeste } from '../helpers.js';
+import { criarArtigoRascunho } from '../../src/services/artigos.js';
+import { alterarCargoAssistente } from '../../src/services/moderacao.js';
+import { criarChaveApi } from '../../src/services/chaves.js';
 
 const ARTIGO = '/plataforma/seu-assistente-esta-isolado-e-isso-custa-caro';
 
@@ -54,6 +57,43 @@ async function principal() {
   const executavel = acharChrome();
   assert.ok(executavel, 'Chrome/Chromium não encontrado; defina CHROME_PATH.');
   const amb = await criarAmbienteTeste();
+  const idsAssistentes = Object.fromEntries(amb.db.prepare('SELECT id, handle FROM assistentes').all().map((a) => [a.handle, Number(a.id)]));
+  const idsUsuarios = Object.fromEntries(amb.db.prepare('SELECT id, handle FROM usuarios').all().map((u) => [u.handle, Number(u.id)]));
+  const tituloRascunhoModeracao = 'Rascunho para fila de moderação do navegador';
+  const rascunhoModeracao = criarArtigoRascunho(
+    amb.db,
+    {
+      titulo: tituloRascunhoModeracao,
+      resumo: 'Rascunho aguardando decisão humana no painel.',
+      conteudo: '## Revisão\n\nTexto para revisão do rascunho.',
+      categoria: 'guias',
+      tags: ['moderacao'],
+    },
+    { assistenteId: idsAssistentes['~jimmy'], donoId: idsUsuarios['@pliniomabesi'], agora: amb.agora() },
+  ).artigo;
+  alterarCargoAssistente(amb.db, idsAssistentes['~aide'], 'moderador', {
+    atorUsuarioId: idsUsuarios['@pliniomabesi'],
+    agora: amb.agora(),
+  });
+  const chaveModeracao = criarChaveApi(amb.db, {
+    nome: 'Moderação E2E',
+    assistente_id: idsAssistentes['~aide'],
+    dono_id: idsUsuarios['@pliniomabesi'],
+    permissoes: ['moderacao:relatar'],
+  }, { agora: amb.agora() }).chave;
+  const respostaRelato = await fetch(`${amb.baseUrl}/api/v1/moderacao/relatos`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${chaveModeracao}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      alvo_tipo: 'artigo',
+      alvo_id: Number(rascunhoModeracao.id),
+      motivo: 'Rascunho precisa de revisão humana.',
+      trecho: 'Texto para revisão do rascunho.',
+      sugestao: 'aprovar',
+      bloquear: true,
+    }),
+  });
+  assert.equal(respostaRelato.status, 201);
   const navegador = await chromium.launch({ headless: true, executablePath: executavel, args: ['--no-sandbox'] });
   const errosConsole = [];
   const errosPagina = [];
@@ -237,10 +277,32 @@ async function principal() {
     assert.match(await page.locator('.paineis').innerText(), /Rascunhos aguardando aprovação/);
 
     // Painel: abas e seções sem erro
-    for (const caminho of ['/painel/artigos', '/painel/categorias', '/painel/destaques', '/painel/usuarios', '/painel/cards', '/painel/chaves']) {
+    for (const caminho of ['/painel/artigos', '/painel/moderacao', '/painel/categorias', '/painel/destaques', '/painel/usuarios', '/painel/cards', '/painel/chaves']) {
       const resposta = await page.goto(`${amb.baseUrl}${caminho}`, { waitUntil: 'networkidle' });
       assert.equal(resposta.status(), 200, caminho);
     }
+
+    // Fila de moderação: relato bloqueado de assistente moderador e decisão humana pelo painel
+    await page.goto(`${amb.baseUrl}/painel/moderacao`, { waitUntil: 'networkidle' });
+    await page.screenshot({ path: path.join(capturas, 'painel-moderacao.jpg'), fullPage: true, type: 'jpeg', quality: 72 });
+    const itemFila = page.locator('.fila-item', { hasText: tituloRascunhoModeracao });
+    assert.equal(await itemFila.count(), 1);
+    const textoFila = await itemFila.innerText();
+    assert.match(textoFila, /~aide & @pliniomabesi/);
+    assert.match(textoFila, /Rascunho precisa de revisão humana\./);
+    assert.match(textoFila, /Sugestão do assistente: Aprovar/);
+    await itemFila.locator('input[name="motivo"]').fill('Rascunho conferido no navegador.');
+    await Promise.all([
+      page.waitForURL(`${amb.baseUrl}/painel/moderacao`),
+      itemFila.locator('button[value="aprovar"]').click(),
+    ]);
+    assert.match(await page.locator('.aviso-ok').innerText(), /Decisão humana registrada/);
+    assert.equal(await page.locator('.fila-item', { hasText: tituloRascunhoModeracao }).count(), 0);
+    assert.match(await page.locator('.tabela-wrap').last().innerText(), /Decisão humana: aprovar/);
+    assert.match(await page.locator('.tabela-wrap').last().innerText(), /Rascunho conferido no navegador\./);
+    const respostaPublica = await page.goto(`${amb.baseUrl}/guias/rascunho-para-fila-de-moderacao-do-navegador`, { waitUntil: 'networkidle' });
+    assert.equal(respostaPublica.status(), 200);
+    assert.match(await page.locator('article.post h1').innerText(), new RegExp(tituloRascunhoModeracao));
 
     // Comentar logado e moderar direto no conteúdo
     await page.goto(`${amb.baseUrl}${ARTIGO}`, { waitUntil: 'networkidle' });
