@@ -20,3 +20,4 @@ Revisão de Plínio em 22/12/2026, a partir do teste do Aide. Itens 1 a 6 aprova
 
 Registrar em docs/changes/ com os testes executados.
 - Cada artigo tem configuração própria no painel: entra ou não na base de conhecimento do chat.
+- Palavras semelhantes ligadas na busca: sinônimo cadastrado aponta para o termo da base, para "robo" encontrar "assistente" e "gratis" encontrar "gratuito", sem precisar repetir a palavra em cada resposta.
