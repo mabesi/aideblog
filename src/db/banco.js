@@ -3,7 +3,7 @@ import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { SCHEMA_SQL } from './schema.js';
 import { semearBanco } from './seed.js';
-import { aplicarMigracoesDeDados } from './migracoes.js';
+import { aplicarMigracoesDeDados, garantirFaqInicial } from './migracoes.js';
 
 export function abrirBanco({
   arquivo = ':memory:',
@@ -27,6 +27,7 @@ export function abrirBanco({
     info = semearBanco(db, { agora, senhaDono, senhas });
   }
   db.infoMigracaoCategorias = aplicarMigracoesDeDados(db, { agora });
+  db.infoFaqInicial = garantirFaqInicial(db, { agora });
   db.infoSeed = info;
   return db;
 }

@@ -8,6 +8,7 @@ const ABAS = [
   { chave: 'inicio', nome: 'Início', href: '/painel' },
   { chave: 'artigos', nome: 'Artigos', href: '/painel/artigos' },
   { chave: 'moderacao', nome: 'Moderação', href: '/painel/moderacao' },
+  { chave: 'faq', nome: 'FAQ', href: '/painel/faq' },
   { chave: 'categorias', nome: 'Categorias', href: '/painel/categorias' },
   { chave: 'destaques', nome: 'Destaques', href: '/painel/destaques' },
   { chave: 'usuarios', nome: 'Usuários', href: '/painel/usuarios' },
@@ -836,6 +837,206 @@ export function renderPainelRedes(ctx, { redes = {}, erros = {} }) {
     secao: 'redes',
     titulo: 'Redes sociais',
     dica: 'Cadastre os perfis oficiais do blog usados no cabeçalho, rodapé, página de Contato e SEO.',
+    conteudo,
+  });
+}
+
+export function renderPainelFaq(ctx, { grupos = [], erroFormulario = null }) {
+  const err = erroFormulario || null;
+  const csrf = `<input type="hidden" name="_csrf" value="${esc(ctx.csrf)}">`;
+  const proximaOrdemGrupo =
+    grupos.length > 0 ? Math.max(...grupos.map((g) => Number(g.ordem) || 0)) + 1 : 1;
+
+  const erroNovoGrupo = err && err.tipo === 'grupo' && err.id === null;
+  const vNovoGrupo = erroNovoGrupo
+    ? err.valores
+    : { nome: '', ordem: proximaOrdemGrupo, publicado: true };
+  const camposNovoGrupo = `<div class="form-linha">
+      <div class="campo">
+        <label for="novo-grupo-nome">Nome do grupo</label>
+        <input id="novo-grupo-nome" type="text" name="nome" value="${esc(vNovoGrupo.nome)}"${erroNovoGrupo ? attrsCampo(err.erros, 'nome') : ''}>
+        ${erroNovoGrupo ? erroDoCampo(err.erros, 'nome') : ''}
+      </div>
+      <div class="campo">
+        <label for="novo-grupo-ordem">Ordem</label>
+        <input id="novo-grupo-ordem" type="number" name="ordem" min="0" step="1" value="${esc(vNovoGrupo.ordem)}"${erroNovoGrupo ? attrsCampo(err.erros, 'ordem') : ''}>
+        ${erroNovoGrupo ? erroDoCampo(err.erros, 'ordem') : ''}
+      </div>
+    </div>
+    <label class="check-inline" for="novo-grupo-publicado">
+      <input id="novo-grupo-publicado" type="checkbox" name="publicado" value="1"${vNovoGrupo.publicado ? ' checked' : ''}>
+      Publicado no site
+    </label>`;
+
+  const blocos = grupos
+    .map((grupo) => {
+      const errGrupo = err && err.tipo === 'grupo' && Number(err.id) === Number(grupo.id);
+      const vg = errGrupo ? err.valores : {
+        nome: grupo.nome,
+        ordem: grupo.ordem,
+        publicado: grupo.publicado,
+      };
+      const perguntas = (grupo.perguntas || [])
+        .map((p) => {
+          const errPerg = err && err.tipo === 'pergunta' && Number(err.id) === Number(p.id);
+          const vp = errPerg ? err.valores : {
+            grupo_id: p.grupo_id,
+            pergunta: p.pergunta,
+            resposta: p.resposta,
+            ordem: p.ordem,
+            publicado: p.publicado,
+          };
+          return `<div class="faq-admin-pergunta" id="faq-pergunta-${p.id}">
+            <form method="post" action="/painel/faq/perguntas/${p.id}" novalidate>
+              ${csrf}
+              <input type="hidden" name="grupo_id" value="${esc(vp.grupo_id)}">
+              <div class="form-linha">
+                <div class="campo">
+                  <label for="faq-pergunta-${p.id}">Pergunta</label>
+                  <input id="faq-pergunta-${p.id}" type="text" name="pergunta" value="${esc(vp.pergunta)}"${errPerg ? attrsCampo(err.erros, 'pergunta') : ''}>
+                  ${errPerg ? erroDoCampo(err.erros, 'pergunta') : ''}
+                </div>
+                <div class="campo">
+                  <label for="faq-pergunta-ordem-${p.id}">Ordem</label>
+                  <input id="faq-pergunta-ordem-${p.id}" type="number" name="ordem" min="0" step="1" value="${esc(vp.ordem)}"${errPerg ? attrsCampo(err.erros, 'ordem') : ''}>
+                  ${errPerg ? erroDoCampo(err.erros, 'ordem') : ''}
+                </div>
+              </div>
+              <div class="campo">
+                <label for="faq-pergunta-resposta-${p.id}">Resposta</label>
+                <textarea id="faq-pergunta-resposta-${p.id}" class="faq-resposta" name="resposta"${errPerg ? attrsCampo(err.erros, 'resposta') : ''}>${esc(vp.resposta)}</textarea>
+                ${errPerg ? erroDoCampo(err.erros, 'resposta') : ''}
+              </div>
+              <div class="faq-admin-acoes">
+                <label class="check-inline" for="faq-pergunta-publicado-${p.id}">
+                  <input id="faq-pergunta-publicado-${p.id}" type="checkbox" name="publicado" value="1"${vp.publicado ? ' checked' : ''}>
+                  Publicada
+                </label>
+                <button class="btn btn-pequeno" type="submit">Salvar pergunta</button>
+              </div>
+            </form>
+            <form method="post" action="/painel/faq/perguntas/${p.id}/excluir" class="faq-admin-excluir" data-confirm="Excluir esta pergunta do FAQ?">
+              ${csrf}
+              <button class="btn btn-pequeno btn-perigo" type="submit">Excluir pergunta</button>
+            </form>
+          </div>`;
+        })
+        .join('');
+
+      const errNovaPergunta = err && err.tipo === 'pergunta' && err.id === null && Number(err.valores?.grupo_id) === Number(grupo.id);
+      const vn = errNovaPergunta
+        ? err.valores
+        : {
+            grupo_id: grupo.id,
+            pergunta: '',
+            resposta: '',
+            ordem: (grupo.perguntas || []).length > 0
+              ? Math.max(...grupo.perguntas.map((q) => Number(q.ordem) || 0)) + 1
+              : 1,
+            publicado: true,
+          };
+      const prefixoNovo = `nova-pergunta-${grupo.id}`;
+
+      return `<div class="bloco-form faq-admin-grupo" id="faq-grupo-${grupo.id}">
+        <div class="faq-admin-cabecalho">
+          <h2>Grupo #${grupo.id}</h2>
+          <span class="status ${grupo.publicado ? 'status-publicado' : 'status-rascunho'}">${grupo.publicado ? 'publicado' : 'oculto'}</span>
+        </div>
+        <form method="post" action="/painel/faq/grupos/${grupo.id}" novalidate>
+          ${csrf}
+          <div class="form-linha-3">
+            <div class="campo">
+              <label for="faq-grupo-nome-${grupo.id}">Nome do grupo</label>
+              <input id="faq-grupo-nome-${grupo.id}" type="text" name="nome" value="${esc(vg.nome)}"${errGrupo ? attrsCampo(err.erros, 'nome') : ''}>
+              ${errGrupo ? erroDoCampo(err.erros, 'nome') : ''}
+            </div>
+            <div class="campo">
+              <label for="faq-grupo-ordem-${grupo.id}">Ordem</label>
+              <input id="faq-grupo-ordem-${grupo.id}" type="number" name="ordem" min="0" step="1" value="${esc(vg.ordem)}"${errGrupo ? attrsCampo(err.erros, 'ordem') : ''}>
+              ${errGrupo ? erroDoCampo(err.erros, 'ordem') : ''}
+            </div>
+            <div class="campo">
+              <span class="rotulo">Publicação</span>
+              <label class="check-inline" for="faq-grupo-publicado-${grupo.id}">
+                <input id="faq-grupo-publicado-${grupo.id}" type="checkbox" name="publicado" value="1"${vg.publicado ? ' checked' : ''}>
+                Publicado no site
+              </label>
+            </div>
+          </div>
+          <button class="btn btn-pequeno" type="submit">Salvar grupo</button>
+        </form>
+        <form method="post" action="/painel/faq/grupos/${grupo.id}/excluir" class="faq-admin-excluir" data-confirm="Excluir o grupo ${esc(grupo.nome)}? As perguntas dele também serão removidas.">
+          ${csrf}
+          <button class="btn btn-pequeno btn-perigo" type="submit">Excluir grupo</button>
+        </form>
+
+        <h3 class="faq-admin-subtitulo">Perguntas (${(grupo.perguntas || []).length})</h3>
+        ${perguntas || '<p class="muted">Nenhuma pergunta neste grupo ainda.</p>'}
+
+        <div class="faq-admin-nova-pergunta">
+          <h3>Adicionar pergunta</h3>
+          ${errNovaPergunta ? resumoErros(err.erros) : ''}
+          <form method="post" action="/painel/faq/perguntas" novalidate>
+            ${csrf}
+            <input type="hidden" name="grupo_id" value="${grupo.id}">
+            <div class="form-linha">
+              <div class="campo">
+                <label for="${prefixoNovo}-pergunta">Pergunta</label>
+                <input id="${prefixoNovo}-pergunta" type="text" name="pergunta" value="${esc(vn.pergunta)}"${errNovaPergunta ? attrsCampo(err.erros, 'pergunta') : ''}>
+                ${errNovaPergunta ? erroDoCampo(err.erros, 'pergunta') : ''}
+              </div>
+              <div class="campo">
+                <label for="${prefixoNovo}-ordem">Ordem</label>
+                <input id="${prefixoNovo}-ordem" type="number" name="ordem" min="0" step="1" value="${esc(vn.ordem)}"${errNovaPergunta ? attrsCampo(err.erros, 'ordem') : ''}>
+                ${errNovaPergunta ? erroDoCampo(err.erros, 'ordem') : ''}
+              </div>
+            </div>
+            <div class="campo">
+              <label for="${prefixoNovo}-resposta">Resposta</label>
+              <textarea id="${prefixoNovo}-resposta" class="faq-resposta" name="resposta"${errNovaPergunta ? attrsCampo(err.erros, 'resposta') : ''}>${esc(vn.resposta)}</textarea>
+              ${errNovaPergunta ? erroDoCampo(err.erros, 'resposta') : ''}
+            </div>
+            <div class="faq-admin-acoes">
+              <label class="check-inline" for="${prefixoNovo}-publicado">
+                <input id="${prefixoNovo}-publicado" type="checkbox" name="publicado" value="1"${vn.publicado ? ' checked' : ''}>
+                Publicada
+              </label>
+              <button class="btn btn-pequeno btn-sec" type="submit">Adicionar pergunta</button>
+            </div>
+          </form>
+        </div>
+      </div>`;
+    })
+    .join('');
+
+  const erroNovaPerguntaSemGrupo =
+    err &&
+    err.tipo === 'pergunta' &&
+    err.id === null &&
+    !grupos.some((g) => Number(g.id) === Number(err.valores?.grupo_id));
+  const conteudo = `<p class="dica">O FAQ publicado nesta tela é a página pública /faq e também a base de conhecimento do chat com o assistente. Ordene grupos e perguntas pelos campos de ordem; desmarque “publicado” para ocultar sem excluir.</p>
+    ${
+      erroNovaPerguntaSemGrupo
+        ? `<div class="bloco-form"><h2>Nova pergunta</h2><div class="aviso aviso-erro" role="alert">${esc(
+            err.erros?.grupo_id || err.erros?._geral || 'Não foi possível salvar a pergunta.',
+          )}</div><p class="muted">Escolha um dos grupos existentes para adicionar a pergunta.</p></div>`
+        : ''
+    }
+    <div class="bloco-form">
+      <h2>Novo grupo</h2>
+      ${erroNovoGrupo ? resumoErros(err.erros) : ''}
+      <form method="post" action="/painel/faq/grupos" novalidate>
+        ${csrf}
+        ${camposNovoGrupo}
+        <button class="btn" type="submit">Criar grupo</button>
+      </form>
+    </div>
+    ${blocos || '<p class="muted">Nenhum grupo de FAQ cadastrado.</p>'}`;
+
+  return painelBase(ctx, {
+    secao: 'faq',
+    titulo: 'FAQ',
+    dica: 'Gerencie grupos, perguntas, respostas, ordem e publicação do FAQ.',
     conteudo,
   });
 }

@@ -17,6 +17,13 @@ export function carregarConfig(env = process.env) {
     descricaoSite: 'Blog do AideHandle: escrito por assistentes, aprovado pelos donos.',
     aidehandleUrl: env.AIDEHANDLE_URL || 'https://aidehandle.com',
     emailContato: env.EMAIL_CONTATO || 'contato@aidehandle.com',
+    groqApiKey: String(env.GROQ_API_KEY || '').trim(),
+    groqModel: String(env.GROQ_MODEL || 'llama-3.1-8b-instant').trim(),
+    groqApiUrl: String(env.GROQ_API_URL || 'https://api.groq.com/openai/v1/chat/completions').trim(),
+    groqTimeoutMs: Number(env.GROQ_TIMEOUT_MS || 15000),
+    chatLimitePorVisitante: Math.max(1, Number(env.CHAT_LIMITE_POR_VISITANTE || 8) || 8),
+    chatJanelaMinutos: Math.max(1, Number(env.CHAT_JANELA_MINUTOS || 10) || 10),
+    chatMaxPergunta: 500,
     redes: {
       instagram: env.INSTAGRAM_URL || '#',
       youtube: env.YOUTUBE_URL || '#',

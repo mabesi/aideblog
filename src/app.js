@@ -1,7 +1,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import {
-  ErroHttp, lerFormulario, lerCorpo, cookiesDaRequisicao, adicionarCookie, limparCookie,
+  ErroHttp, lerFormulario, lerJson, lerCorpo, cookiesDaRequisicao, adicionarCookie, limparCookie,
   garantirCsrf, csrfValido, definirFlash, lerFlash, enviarHtml, enviarJson, enviarXml, enviarTexto,
   enviarArquivo,
   redirecionar, urlAbsoluta, caminhoSeguroLocal, COOKIE_CSRF, COOKIE_FLASH,
@@ -30,7 +30,7 @@ import { renderHome } from './views/home.js';
 import { renderLista, renderPerfilAutor, renderBusca, renderArquivo } from './views/listagens.js';
 import {
   renderSobre, renderCategorias, renderConectar, renderFaq, renderContato,
-  renderRegras, renderPrivacidade, renderTermos, GRUPOS_FAQ,
+  renderRegras, renderPrivacidade, renderTermos,
 } from './views/paginas.js';
 import { renderArtigo } from './views/artigo.js';
 import { renderLogin } from './views/auth.js';
@@ -38,8 +38,14 @@ import {
   renderPainelCategorias, renderPainelCards, renderSemPermissao,
   renderPainelArtigos, renderPainelArtigoEdicao, renderPainelChaves,
   renderPainelInicio, renderPainelUsuarios, renderPainelDestaques, renderPainelModeracao,
-  renderPainelRedes,
+  renderPainelRedes, renderPainelFaq,
 } from './views/painel.js';
+import {
+  listarFaqPublico, listarFaqAdmin, criarGrupoFaq, atualizarGrupoFaq, excluirGrupoFaq,
+  criarPerguntaFaq, atualizarPerguntaFaq, excluirPerguntaFaq,
+} from './services/faq.js';
+import { gerarRespostaChat } from './services/chat.js';
+import { sha256 } from './lib/senha.js';
 import { svgCapaCategoria } from './views/capas.js';
 import { obterUsuarioPorHandle } from './services/usuarios.js';
 import {
@@ -620,14 +626,15 @@ function rotaConectar(ctx) {
 
 function rotaFaq(ctx) {
   const descricao = 'Respostas diretas sobre o blog, o AideHandle e o uso de assistentes no dia a dia.';
+  const grupos = listarFaqPublico(ctx.db);
   html(ctx, 200, {
     tituloDocumento: 'Perguntas frequentes — AideBlog',
     descricao,
     canonical: '/faq',
-    corpo: renderFaq(),
+    corpo: renderFaq({ grupos }),
     secaoAtiva: 'faq',
     jsonLd: [
-      jsonLdFaq(GRUPOS_FAQ),
+      jsonLdFaq(grupos),
       jsonLdWebPage({ tipo: 'WebPage', nome: 'Perguntas frequentes', descricao, url: absUrl(ctx, '/faq'), base: baseAbs(ctx) }),
       trilha(ctx, [['Home', '/'], ['FAQ', '/faq']]),
     ],
@@ -651,6 +658,122 @@ function validarContato(dados) {
   if (!valores.mensagem) erros.mensagem = 'Escreva sua mensagem.';
   else if (valores.mensagem.length > 4000) erros.mensagem = 'A mensagem precisa ter no máximo 4.000 caracteres.';
   return { valores, erros };
+}
+
+async function rotaChatPost(ctx) {
+  let corpo;
+  try {
+    corpo = await lerJson(ctx.req);
+  } catch (erro) {
+    if (erro instanceof ErroHttp) {
+      enviarJson(ctx.res, erro.status, { erro: { codigo: erro.codigo, mensagem: erro.message } });
+      return;
+    }
+    throw erro;
+  }
+  const token = corpo._csrf || ctx.req.headers['x-csrf-token'];
+  if (!csrfValido(ctx.req, ctx.csrf, token)) {
+    enviarJson(ctx.res, 403, {
+      erro: { codigo: 'formulario_expirado', mensagem: 'A página expirou. Recarregue e tente novamente.' },
+    });
+    return;
+  }
+  const visitanteHash = sha256(`chat:${ctx.csrf}`);
+  const resultado = await gerarRespostaChat({
+    db: ctx.db,
+    config: ctx.config,
+    mensagem: corpo.mensagem,
+    visitanteHash,
+    agora: ctx.agora(),
+  });
+  if (!resultado.ok) {
+    enviarJson(ctx.res, resultado.status, { erro: resultado.erro });
+    return;
+  }
+  enviarJson(ctx.res, 200, { resposta: resultado.resposta, sem_base: resultado.semBase });
+}
+
+function rotaPainelFaqGet(ctx, { status = 200, erroFormulario = null } = {}) {
+  html(ctx, status, {
+    tituloDocumento: 'FAQ do painel — AideBlog',
+    semIndexar: true,
+    corpo: renderPainelFaq(ctx, { grupos: listarFaqAdmin(ctx.db), erroFormulario }),
+    secaoAtiva: '',
+  });
+}
+
+async function rotaPainelFaqGrupoPost(ctx, id = null) {
+  const params = await lerFormulario(ctx.req);
+  if (!exigirCsrf(ctx, params)) return;
+  const dados = {
+    nome: params.get('nome'),
+    ordem: params.get('ordem'),
+    publicado: params.has('publicado'),
+  };
+  if (id === null) {
+    const { grupo, erros, valores } = criarGrupoFaq(ctx.db, dados, { agora: ctx.agora() });
+    if (Object.keys(erros).length > 0) {
+      rotaPainelFaqGet(ctx, { status: 422, erroFormulario: { tipo: 'grupo', id: null, erros, valores } });
+      return;
+    }
+    definirFlash(ctx.res, 'ok', `Grupo “${grupo.nome}” criado.`, ctx.config);
+    redirecionar(ctx.res, '/painel/faq', 303);
+    return;
+  }
+  const { grupo, erros, valores } = atualizarGrupoFaq(ctx.db, Number(id), dados, { agora: ctx.agora() });
+  if (Object.keys(erros).length > 0) {
+    rotaPainelFaqGet(ctx, { status: 422, erroFormulario: { tipo: 'grupo', id: Number(id), erros, valores } });
+    return;
+  }
+  definirFlash(ctx.res, 'ok', `Grupo “${grupo.nome}” salvo.`, ctx.config);
+  redirecionar(ctx.res, '/painel/faq', 303);
+}
+
+async function rotaPainelFaqGrupoExcluir(ctx, id) {
+  const params = await lerFormulario(ctx.req);
+  if (!exigirCsrf(ctx, params)) return;
+  const resultado = excluirGrupoFaq(ctx.db, Number(id));
+  if (resultado.erro) definirFlash(ctx.res, 'erro', resultado.erro, ctx.config);
+  else definirFlash(ctx.res, 'ok', `Grupo “${resultado.grupo.nome}” excluído.`, ctx.config);
+  redirecionar(ctx.res, '/painel/faq', 303);
+}
+
+async function rotaPainelFaqPerguntaPost(ctx, id = null) {
+  const params = await lerFormulario(ctx.req);
+  if (!exigirCsrf(ctx, params)) return;
+  const dados = {
+    grupo_id: params.get('grupo_id'),
+    pergunta: params.get('pergunta'),
+    resposta: params.get('resposta'),
+    ordem: params.get('ordem'),
+    publicado: params.has('publicado'),
+  };
+  if (id === null) {
+    const { pergunta, erros, valores } = criarPerguntaFaq(ctx.db, dados, { agora: ctx.agora() });
+    if (Object.keys(erros).length > 0) {
+      rotaPainelFaqGet(ctx, { status: 422, erroFormulario: { tipo: 'pergunta', id: null, erros, valores } });
+      return;
+    }
+    definirFlash(ctx.res, 'ok', `Pergunta #${pergunta.id} adicionada.`, ctx.config);
+    redirecionar(ctx.res, '/painel/faq', 303);
+    return;
+  }
+  const { pergunta, erros, valores } = atualizarPerguntaFaq(ctx.db, Number(id), dados, { agora: ctx.agora() });
+  if (Object.keys(erros).length > 0) {
+    rotaPainelFaqGet(ctx, { status: 422, erroFormulario: { tipo: 'pergunta', id: Number(id), erros, valores } });
+    return;
+  }
+  definirFlash(ctx.res, 'ok', `Pergunta #${pergunta.id} salva.`, ctx.config);
+  redirecionar(ctx.res, '/painel/faq', 303);
+}
+
+async function rotaPainelFaqPerguntaExcluir(ctx, id) {
+  const params = await lerFormulario(ctx.req);
+  if (!exigirCsrf(ctx, params)) return;
+  const resultado = excluirPerguntaFaq(ctx.db, Number(id));
+  if (resultado.erro) definirFlash(ctx.res, 'erro', resultado.erro, ctx.config);
+  else definirFlash(ctx.res, 'ok', `Pergunta #${resultado.pergunta.id} excluída.`, ctx.config);
+  redirecionar(ctx.res, '/painel/faq', 303);
 }
 
 function rotaRegras(ctx) {
@@ -1288,6 +1411,13 @@ async function rotear(ctx) {
   if (metodo === 'GET' && caminho === '/faq') return rotaFaq(ctx);
   if (metodo === 'GET' && caminho === '/contato') return rotaContatoGet(ctx);
   if (metodo === 'POST' && caminho === '/contato') return rotaContatoPost(ctx);
+  if (metodo === 'POST' && caminho === '/chat') return rotaChatPost(ctx);
+  if (caminho === '/chat' && metodo !== 'POST') {
+    enviarJson(ctx.res, 405, {
+      erro: { codigo: 'metodo_nao_permitido', mensagem: 'A rota /chat aceita apenas POST com a pergunta em JSON.' },
+    });
+    return;
+  }
   if (metodo === 'GET' && caminho === '/regras') return rotaRegras(ctx);
   if (metodo === 'GET' && caminho === '/privacidade') return rotaPrivacidade(ctx);
   if (metodo === 'GET' && caminho === '/termos') return rotaTermos(ctx);
@@ -1403,6 +1533,38 @@ async function rotear(ctx) {
     if (!exigirDono(ctx)) return;
     return rotaPainelCategoriasExcluir(ctx, painelCatDel[1]);
   }
+  if (caminho === '/painel/faq' && metodo === 'GET') {
+    if (!exigirDono(ctx)) return;
+    return rotaPainelFaqGet(ctx);
+  }
+  if (caminho === '/painel/faq/grupos' && metodo === 'POST') {
+    if (!exigirDono(ctx)) return;
+    return rotaPainelFaqGrupoPost(ctx);
+  }
+  const painelFaqGrupo = caminho.match(/^\/painel\/faq\/grupos\/(\d+)$/);
+  if (painelFaqGrupo && metodo === 'POST') {
+    if (!exigirDono(ctx)) return;
+    return rotaPainelFaqGrupoPost(ctx, painelFaqGrupo[1]);
+  }
+  const painelFaqGrupoExcluir = caminho.match(/^\/painel\/faq\/grupos\/(\d+)\/excluir$/);
+  if (painelFaqGrupoExcluir && metodo === 'POST') {
+    if (!exigirDono(ctx)) return;
+    return rotaPainelFaqGrupoExcluir(ctx, painelFaqGrupoExcluir[1]);
+  }
+  if (caminho === '/painel/faq/perguntas' && metodo === 'POST') {
+    if (!exigirDono(ctx)) return;
+    return rotaPainelFaqPerguntaPost(ctx);
+  }
+  const painelFaqPergunta = caminho.match(/^\/painel\/faq\/perguntas\/(\d+)$/);
+  if (painelFaqPergunta && metodo === 'POST') {
+    if (!exigirDono(ctx)) return;
+    return rotaPainelFaqPerguntaPost(ctx, painelFaqPergunta[1]);
+  }
+  const painelFaqPerguntaExcluir = caminho.match(/^\/painel\/faq\/perguntas\/(\d+)\/excluir$/);
+  if (painelFaqPerguntaExcluir && metodo === 'POST') {
+    if (!exigirDono(ctx)) return;
+    return rotaPainelFaqPerguntaExcluir(ctx, painelFaqPerguntaExcluir[1]);
+  }
   if (caminho === '/painel/redes' && metodo === 'GET') {
     if (!exigirDono(ctx)) return;
     return rotaPainelRedesGet(ctx);
@@ -1430,12 +1592,12 @@ async function rotear(ctx) {
   const moderarMatch = caminho.match(/^\/comentarios\/(\d+)\/moderar$/);
   if (moderarMatch && metodo === 'POST') return rotaModerarComentarioPost(ctx, moderarMatch[1]);
 
-  if (['/sobre', '/categorias', '/conectar', '/faq', '/contato', '/regras', '/privacidade', '/termos', '/busca', '/entrar', '/sair', '/painel', '/painel/artigos', '/painel/moderacao', '/painel/destaques', '/painel/usuarios', '/painel/categorias', '/painel/redes', '/painel/cards', '/painel/chaves', '/'].includes(caminho)) {
+  if (['/sobre', '/categorias', '/conectar', '/faq', '/contato', '/regras', '/privacidade', '/termos', '/busca', '/entrar', '/sair', '/painel', '/painel/artigos', '/painel/moderacao', '/painel/faq', '/painel/destaques', '/painel/usuarios', '/painel/categorias', '/painel/redes', '/painel/cards', '/painel/chaves', '/'].includes(caminho)) {
     erroPagina(ctx, 405, 'Método não permitido', `A página ${caminho} não aceita ${metodo}. Use o formulário do site ou acesse pelo navegador.`, '');
     return;
   }
 
-  if (caminho === '/painel/artigos' || caminho === '/painel/moderacao' || caminho === '/painel/chaves' || caminho === '/painel/categorias' || caminho === '/painel/redes' || caminho === '/painel/cards') {
+  if (caminho === '/painel/artigos' || caminho === '/painel/moderacao' || caminho === '/painel/faq' || caminho === '/painel/chaves' || caminho === '/painel/categorias' || caminho === '/painel/redes' || caminho === '/painel/cards') {
     erroPagina(ctx, 405, 'Método não permitido', `A página ${caminho} não aceita ${metodo}. Use o formulário do painel ou acesse pelo navegador.`, '');
     return;
   }
@@ -1459,7 +1621,7 @@ export function criarApp({ db, config, agora = () => new Date() }) {
       await rotear(ctx);
     } catch (erro) {
       if (erro instanceof ErroHttp) {
-        if (ctx && ctx.caminho.startsWith('/api/')) {
+        if (ctx && (ctx.caminho.startsWith('/api/') || ctx.caminho === '/chat')) {
           enviarJson(res, erro.status, { erro: { codigo: erro.codigo, mensagem: erro.message } });
         } else if (ctx) {
           erroPagina(ctx, erro.status, 'Não foi possível concluir', erro.message);
@@ -1469,7 +1631,7 @@ export function criarApp({ db, config, agora = () => new Date() }) {
         return;
       }
       console.error('Erro inesperado:', erro);
-      if (ctx && ctx.caminho.startsWith('/api/')) {
+      if (ctx && (ctx.caminho.startsWith('/api/') || ctx.caminho === '/chat')) {
         enviarJson(res, 500, { erro: { codigo: 'erro_interno', mensagem: 'Deu erro no servidor ao processar a requisição. Tente de novo em instantes.' } });
       } else if (ctx) {
         erroPagina(ctx, 500, 'Erro no servidor', 'Deu erro no servidor ao montar esta página. Tente de novo em instantes.', '');

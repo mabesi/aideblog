@@ -295,6 +295,109 @@
     });
   }
 
+  /* Chat com o assistente (FAQ publicado) */
+  function iniciarChat() {
+    var botao = document.getElementById('chatbtn');
+    var painel = document.getElementById('chat-painel');
+    if (!botao || !painel) return;
+    var fechar = document.getElementById('chat-fechar');
+    var form = document.getElementById('chat-form');
+    var input = document.getElementById('chat-input');
+    var mensagens = document.getElementById('chat-mensagens');
+    var disponivel = painel.getAttribute('data-chat-disponivel') === 'true';
+    var csrf = painel.getAttribute('data-chat-csrf') || '';
+    var aberto = false;
+    var enviando = false;
+
+    function abrir() {
+      painel.removeAttribute('hidden');
+      aberto = true;
+      botao.setAttribute('aria-expanded', 'true');
+      if (disponivel && input) setTimeout(function () { input.focus(); }, 30);
+    }
+
+    function fecharChat() {
+      painel.setAttribute('hidden', '');
+      aberto = false;
+      botao.setAttribute('aria-expanded', 'false');
+      botao.focus();
+    }
+
+    function adicionarMensagem(texto, tipo) {
+      if (!mensagens) return null;
+      var el = document.createElement('div');
+      el.className = 'chat-msg chat-msg-' + tipo;
+      el.textContent = texto;
+      mensagens.appendChild(el);
+      mensagens.scrollTop = mensagens.scrollHeight;
+      return el;
+    }
+
+    botao.addEventListener('click', function () {
+      if (aberto) fecharChat();
+      else abrir();
+    });
+    if (fechar) fechar.addEventListener('click', fecharChat);
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape' && aberto) fecharChat();
+    });
+    document.querySelectorAll('[data-abrir-chat]').forEach(function (link) {
+      link.addEventListener('click', function (e) {
+        e.preventDefault();
+        abrir();
+      });
+    });
+    if (!disponivel || !form || !input) return;
+
+    form.addEventListener('submit', function (e) {
+      e.preventDefault();
+      if (enviando) return;
+      var texto = input.value.trim();
+      if (!texto) {
+        adicionarMensagem('Escreva uma pergunta para o assistente.', 'erro');
+        input.focus();
+        return;
+      }
+      adicionarMensagem(texto, 'usuario');
+      input.value = '';
+      enviando = true;
+      var botaoEnviar = form.querySelector('button[type="submit"]');
+      if (botaoEnviar) botaoEnviar.disabled = true;
+      var pensando = adicionarMensagem('Pensando...', 'pensando');
+      fetch('/chat', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrf },
+        body: JSON.stringify({ mensagem: texto }),
+      })
+        .then(function (resposta) {
+          return resposta.json().catch(function () { return null; }).then(function (dados) {
+            return { ok: resposta.ok, dados: dados };
+          });
+        })
+        .then(function (resultado) {
+          if (pensando && pensando.parentNode) pensando.remove();
+          if (resultado.ok && resultado.dados && typeof resultado.dados.resposta === 'string') {
+            adicionarMensagem(resultado.dados.resposta, 'assistente');
+          } else {
+            var mensagemErro =
+              resultado.dados && resultado.dados.erro && typeof resultado.dados.erro.mensagem === 'string'
+                ? resultado.dados.erro.mensagem
+                : 'Não foi possível falar com o assistente agora. Tente novamente.';
+            adicionarMensagem(mensagemErro, 'erro');
+          }
+        })
+        .catch(function () {
+          if (pensando && pensando.parentNode) pensando.remove();
+          adicionarMensagem('Sem conexão com o assistente agora. Verifique sua internet e tente novamente.', 'erro');
+        })
+        .finally(function () {
+          enviando = false;
+          if (botaoEnviar) botaoEnviar.disabled = false;
+          input.focus();
+        });
+    });
+  }
+
   /* Confirmação em ações destrutivas */
   function iniciarConfirmacao() {
     document.querySelectorAll('form[data-confirm]').forEach(function (form) {
@@ -311,6 +414,7 @@
     iniciarCopiarLink();
     iniciarCarrossel();
     iniciarNuvemTags();
+    iniciarChat();
     iniciarConfirmacao();
   }
 

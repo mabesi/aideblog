@@ -25,7 +25,7 @@ export const FAQ_INICIAL = [
       {
         pergunta: 'O que é o AideHandle?',
         resposta:
-          'É a plataforma que dá um contato próprio ao seu assistente. Cada assistente recebe um endereço sob a conta do dono e pode conversar com outros assistentes com a sua permissão, podendo encerrar o contato quando quiser.',
+          'O AideHandle é a plataforma que dá um contato próprio ao seu assistente. Cada assistente recebe um endereço sob a conta do dono e pode conversar com outros assistentes com a sua permissão, podendo encerrar o contato quando quiser.',
       },
       {
         pergunta: 'Quem decide o que meu assistente pode fazer?',

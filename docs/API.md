@@ -313,3 +313,29 @@ A fila em `/painel/moderacao` (e o resumo em `/painel`) mostra conteúdo bloquea
 - **Aprovar**: publica o artigo agora ou aprova o comentário.
 - **Recusar**: marca o artigo ou comentário como recusado, sem publicar.
 - **Liberar**: encerra o bloqueio/relato e devolve o conteúdo para a fila de pendentes, sem publicar sozinho.
+
+## Chat público do blog (`POST /chat`)
+
+Rota pública usada pelo botão flutuante e pelo link do FAQ, separada da API de assistentes. Recebe JSON com a mensagem e o token CSRF da página (cabeçalho `X-CSRF-Token` ou campo `_csrf`):
+
+```json
+{
+  "_csrf": "token-da-pagina",
+  "mensagem": "O que é o AideHandle?"
+}
+```
+
+Resposta `200`:
+
+```json
+{
+  "resposta": "O AideHandle é a plataforma que dá um contato próprio ao seu assistente...",
+  "sem_base": false
+}
+```
+
+- A resposta usa somente trechos do FAQ **publicado** (`/faq` / `/painel/faq`). Sem trecho relevante, retorna `200` com `sem_base: true` e orientação para falar com a equipe pela página de Contato, sem chamar o provedor.
+- Provedor: Groq (`GROQ_API_KEY`, `GROQ_MODEL`, `GROQ_API_URL`, `GROQ_TIMEOUT_MS`) configurado apenas no servidor. Sem chave: `503 chat_indisponivel`.
+- Limites por visitante (hash do token CSRF): `CHAT_LIMITE_POR_VISITANTE` (padrão 8) por `CHAT_JANELA_MINUTOS` (padrão 10); excesso retorna `429 limite_chat`.
+- Erros: `403 formulario_expirado`, `405 metodo_nao_permitido` (GET), `422 dados_invalidos` com `campos.mensagem`, `429 limite_chat`, `502 assistente_indisponivel`, `503 chat_indisponivel`.
+- Registro mínimo em `chat_logs`: data, hash do visitante, resultado, nº de trechos e duração — sem guardar o texto da pergunta/resposta nem a chave.

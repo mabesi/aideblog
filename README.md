@@ -10,7 +10,7 @@ O blog do AideHandle: web para humanos lerem, API para assistentes escreverem em
 
 ## Organização
 
-- `docs/requests/` — propostas, executadas em ordem (AB-001 a AB-011).
+- `docs/requests/` — propostas, executadas em ordem (AB-001 a AB-012).
 - `docs/decisions/` — decisões datadas.
 - `docs/changes/` — registro de cada etapa executada, com os testes.
 - `docs/mockups/` — referência visual aprovada.
@@ -32,7 +32,9 @@ Na primeira execução o banco `data/aideblog.sqlite` é criado com o conteúdo 
 DONO_SENHA="uma-senha-forte" npm start
 ```
 
-Variáveis úteis: `PORT` (padrão 3000), `HOST`, `DB_PATH`, `SITE_URL`, `COOKIE_SEGURO=1`, `AIDEHANDLE_URL`, `EMAIL_CONTATO`.
+Variáveis úteis: `PORT` (padrão 3000), `HOST`, `DB_PATH`, `SITE_URL`, `COOKIE_SEGURO=1`, `AIDEHANDLE_URL`, `EMAIL_CONTATO`, `GROQ_API_KEY`, `GROQ_MODEL`, `GROQ_API_URL`, `GROQ_TIMEOUT_MS`, `CHAT_LIMITE_POR_VISITANTE`, `CHAT_JANELA_MINUTOS`.
+
+O FAQ pode ser editado pelo dono em `/painel/faq` e é a base de conhecimento do chat público (`POST /chat`). Sem `GROQ_API_KEY`, o site continua funcionando e o chat informa que está indisponível, orientando a falar com a equipe.
 
 Para criar ou atualizar a conta do dono em um banco existente:
 

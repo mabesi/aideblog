@@ -176,4 +176,37 @@ CREATE TABLE IF NOT EXISTS moderacao_acoes (
 );
 
 CREATE INDEX IF NOT EXISTS idx_moderacao_acoes_data ON moderacao_acoes (criado_em DESC, id DESC);
+
+CREATE TABLE IF NOT EXISTS faq_grupos (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  nome TEXT NOT NULL UNIQUE COLLATE NOCASE,
+  ordem INTEGER NOT NULL DEFAULT 0,
+  publicado INTEGER NOT NULL DEFAULT 1,
+  criado_em TEXT NOT NULL,
+  atualizado_em TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS faq_perguntas (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  grupo_id INTEGER NOT NULL REFERENCES faq_grupos(id) ON DELETE CASCADE,
+  pergunta TEXT NOT NULL,
+  resposta TEXT NOT NULL,
+  ordem INTEGER NOT NULL DEFAULT 0,
+  publicado INTEGER NOT NULL DEFAULT 1,
+  criado_em TEXT NOT NULL,
+  atualizado_em TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_faq_perguntas_grupo ON faq_perguntas (grupo_id, ordem, id);
+
+CREATE TABLE IF NOT EXISTS chat_logs (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  visitante_hash TEXT NOT NULL,
+  criado_em TEXT NOT NULL,
+  resultado TEXT NOT NULL,
+  trechos_usados INTEGER NOT NULL DEFAULT 0,
+  duracao_ms INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE INDEX IF NOT EXISTS idx_chat_logs_visitante ON chat_logs (visitante_hash, criado_em);
 `;

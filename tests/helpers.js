@@ -5,7 +5,7 @@ import { criarApp } from '../src/app.js';
 
 export const AGORA_BASE = new Date('2026-12-22T12:00:00.000Z');
 
-export async function criarAmbienteTeste({ agoraInicial = AGORA_BASE, semear = true, senhaDono = 'senha-teste-123', senhas = { '@leandra': 'senha-leandra-123', '@junho': 'senha-junho-123' } } = {}) {
+export async function criarAmbienteTeste({ agoraInicial = AGORA_BASE, semear = true, senhaDono = 'senha-teste-123', senhas = { '@leandra': 'senha-leandra-123', '@junho': 'senha-junho-123' }, env = {} } = {}) {
   let agoraAtual = new Date(agoraInicial);
   const db = abrirBanco({
     arquivo: ':memory:',
@@ -15,7 +15,7 @@ export async function criarAmbienteTeste({ agoraInicial = AGORA_BASE, semear = t
     senhas,
   });
   const config = {
-    ...carregarConfig({}),
+    ...carregarConfig(env),
     porta: 0,
     host: '127.0.0.1',
     arquivoBanco: ':memory:',

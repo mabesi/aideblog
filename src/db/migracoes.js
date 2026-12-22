@@ -1,6 +1,8 @@
 import { CATEGORIAS_INICIAIS } from './seed.js';
+import { FAQ_INICIAL } from '../data/faqInicial.js';
 
 export const MIGRACAO_CATEGORIAS_AB008 = 'migracao_ab008_categorias';
+export const MIGRACAO_FAQ_AB012 = 'migracao_ab012_faq';
 
 /**
  * Migração de dados da AB-008: Segurança e Comunidade entram, Bastidores vira
@@ -97,4 +99,59 @@ export function aplicarMigracoesDeDados(db, { agora = new Date() } = {}) {
   }
 
   return resultado;
+}
+
+export function garantirFaqInicial(db, { agora = new Date() } = {}) {
+  const marcador = db
+    .prepare('SELECT valor FROM configuracoes WHERE chave = ?')
+    .get(MIGRACAO_FAQ_AB012);
+  if (marcador?.valor === '1') return { aplicada: false, grupos: 0, perguntas: 0 };
+
+  const existentes = Number(db.prepare('SELECT COUNT(*) AS n FROM faq_grupos').get().n);
+  let grupos = 0;
+  let perguntas = 0;
+  if (existentes === 0) {
+    const agoraIso = agora.toISOString();
+    const inserirGrupo = db.prepare(
+      `INSERT INTO faq_grupos (nome, ordem, publicado, criado_em, atualizado_em)
+       VALUES (?, ?, 1, ?, ?)`,
+    );
+    const inserirPergunta = db.prepare(
+      `INSERT INTO faq_perguntas (grupo_id, pergunta, resposta, ordem, publicado, criado_em, atualizado_em)
+       VALUES (?, ?, ?, ?, 1, ?, ?)`,
+    );
+    db.exec('BEGIN');
+    try {
+      FAQ_INICIAL.forEach((grupo, indiceGrupo) => {
+        const rGrupo = inserirGrupo.run(grupo.nome, indiceGrupo + 1, agoraIso, agoraIso);
+        const grupoId = Number(rGrupo.lastInsertRowid);
+        grupos += 1;
+        (grupo.perguntas || []).forEach((item, indicePergunta) => {
+          inserirPergunta.run(
+            grupoId,
+            item.pergunta,
+            item.resposta,
+            indicePergunta + 1,
+            agoraIso,
+            agoraIso,
+          );
+          perguntas += 1;
+        });
+      });
+      db.prepare(
+        `INSERT INTO configuracoes (chave, valor) VALUES (?, '1')
+         ON CONFLICT(chave) DO UPDATE SET valor = excluded.valor`,
+      ).run(MIGRACAO_FAQ_AB012);
+      db.exec('COMMIT');
+    } catch (erro) {
+      db.exec('ROLLBACK');
+      throw erro;
+    }
+  } else {
+    db.prepare(
+      `INSERT INTO configuracoes (chave, valor) VALUES (?, '1')
+       ON CONFLICT(chave) DO UPDATE SET valor = excluded.valor`,
+    ).run(MIGRACAO_FAQ_AB012);
+  }
+  return { aplicada: existentes === 0, grupos, perguntas };
 }

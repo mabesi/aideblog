@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { chromium } from 'playwright';
@@ -99,7 +100,21 @@ async function medirHome(page) {
 async function principal() {
   const executavel = acharChrome();
   assert.ok(executavel, 'Chrome/Chromium não encontrado; defina CHROME_PATH.');
-  const amb = await criarAmbienteTeste();
+  const groqChamadas = [];
+  const groqFalso = http.createServer((req, res) => {
+    let corpo = '';
+    req.on('data', (parte) => { corpo += parte; });
+    req.on('end', () => {
+      try { groqChamadas.push(JSON.parse(corpo)); } catch { groqChamadas.push({}); }
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ choices: [{ message: { content: 'Resposta de teste: o AideHandle é a plataforma que dá um contato próprio ao seu assistente.' } }] }));
+    });
+  });
+  await new Promise((resolve) => groqFalso.listen(0, '127.0.0.1', resolve));
+  const groqUrl = `http://127.0.0.1:${groqFalso.address().port}/chat/completions`;
+  const amb = await criarAmbienteTeste({
+    env: { GROQ_API_KEY: 'gsk_chave_e2e_nao_vazar', GROQ_API_URL: groqUrl, CHAT_LIMITE_POR_VISITANTE: '10' },
+  });
   const idsAssistentes = Object.fromEntries(amb.db.prepare('SELECT id, handle FROM assistentes').all().map((a) => [a.handle, Number(a.id)]));
   const idsUsuarios = Object.fromEntries(amb.db.prepare('SELECT id, handle FROM usuarios').all().map((u) => [u.handle, Number(u.id)]));
   const tituloRascunhoModeracao = 'Rascunho para fila de moderação do navegador';
@@ -331,7 +346,7 @@ async function principal() {
     assert.match(await page.locator('.paineis').innerText(), /Rascunhos aguardando aprovação/);
 
     // Painel: abas e seções sem erro
-    for (const caminho of ['/painel/artigos', '/painel/moderacao', '/painel/categorias', '/painel/destaques', '/painel/usuarios', '/painel/redes', '/painel/cards', '/painel/chaves']) {
+    for (const caminho of ['/painel/artigos', '/painel/moderacao', '/painel/faq', '/painel/categorias', '/painel/destaques', '/painel/usuarios', '/painel/redes', '/painel/cards', '/painel/chaves']) {
       const resposta = await page.goto(`${amb.baseUrl}${caminho}`, { waitUntil: 'networkidle' });
       assert.equal(resposta.status(), 200, caminho);
     }
@@ -406,8 +421,41 @@ async function principal() {
     assert.equal(await page.locator('.contato-redes svg').count(), 4);
     assert.match(await page.locator('.contato-grid').innerText(), /Acessar o site AideHandle/);
 
+    // AB-012: FAQ editável vira base do chat; botão flutuante à esquerda do Top; link do FAQ abre o chat
+    await page.goto(`${amb.baseUrl}/faq`, { waitUntil: 'networkidle' });
+    assert.doesNotMatch(await page.content(), /gsk_chave_e2e_nao_vazar/);
+    const posChat = await page.locator('#chatbtn').boundingBox();
+    const posTop = await page.locator('#topbtn').boundingBox();
+    assert.ok(posChat && posTop);
+    assert.ok(posChat.x + posChat.width <= posTop.x - 4, `chat deve ficar à esquerda do topo (${posChat.x + posChat.width} > ${posTop.x})`);
+    assert.ok(Math.abs((posChat.y + posChat.height) - (posTop.y + posTop.height)) < 2, 'chat e topo alinhados na base');
+    assert.equal(await page.locator('#chat-painel').isVisible(), false);
+    await page.click('[data-abrir-chat]');
+    assert.equal(await page.locator('#chat-painel').isVisible(), true);
+    assert.match(await page.locator('#chat-mensagens').innerText(), /Posso responder dúvidas com base nas perguntas frequentes/);
+    await page.fill('#chat-input', 'O que é o AideHandle?');
+    await page.click('#chat-form button[type="submit"]');
+    await page.waitForFunction(() => document.querySelectorAll('#chat-mensagens .chat-msg-assistente').length >= 2);
+    assert.match(await page.locator('#chat-mensagens').innerText(), /Resposta de teste: o AideHandle é a plataforma que dá um contato próprio ao seu assistente\./);
+    assert.match(await page.locator('#chat-mensagens').innerText(), /O que é o AideHandle\?/);
+    assert.ok(groqChamadas.length >= 1);
+    assert.match(groqChamadas[groqChamadas.length - 1].messages[0].content, /Pergunta: O que é o AideHandle\?/);
+    await page.screenshot({ path: path.join(capturas, 'faq-chat.jpg'), fullPage: false, type: 'jpeg', quality: 72 });
+    await page.click('#chat-fechar');
+    assert.equal(await page.locator('#chat-painel').isVisible(), false);
+    await page.click('#chatbtn');
+    assert.equal(await page.locator('#chat-painel').isVisible(), true);
+    await page.keyboard.press('Escape');
+    assert.equal(await page.locator('#chat-painel').isVisible(), false);
+
     // Mobile: home e artigo sem overflow horizontal, nos temas escuro e claro
     await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(`${amb.baseUrl}/faq`, { waitUntil: 'networkidle' });
+    await page.click('#chatbtn');
+    const caixaChatMobile = await page.locator('#chat-painel').boundingBox();
+    assert.ok(caixaChatMobile.x >= 0 && caixaChatMobile.x + caixaChatMobile.width <= 390.5, 'chat mobile cabe na tela');
+    assert.ok(caixaChatMobile.y >= 0 && caixaChatMobile.y + caixaChatMobile.height <= 844.5, 'chat mobile cabe na altura');
+    await page.click('#chat-fechar');
     await page.goto(`${amb.baseUrl}/`, { waitUntil: 'networkidle' });
     const overflowMobile = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     assert.ok(overflowMobile <= 2, `overflow horizontal mobile na home: ${overflowMobile}px`);
@@ -442,10 +490,11 @@ async function principal() {
     assert.deepEqual(errosPagina, [], `erros de página no navegador: ${errosPagina.join(' | ')}`);
     const errosConsoleInesperados = errosConsole.filter((msg) => !/status of 422 \(Unprocessable Entity\)/.test(msg));
     assert.deepEqual(errosConsoleInesperados, [], `erros de console no navegador: ${errosConsoleInesperados.join(' | ')}`);
-    console.log('E2E navegador: OK (desktop + mobile, temas claro/escuro, três faixas da home, cards de destaque iguais, carrossel, nuvem de tags, busca, artigo, login, painel, comentário moderado, contato)');
+    console.log('E2E navegador: OK (desktop + mobile, temas claro/escuro, home, categorias, logos, social SVG, FAQ editável/chat, artigo, login, painel, moderação, contato)');
   } finally {
     await navegador.close();
     await amb.fechar();
+    await new Promise((resolve) => groqFalso.close(resolve));
   }
 }
 

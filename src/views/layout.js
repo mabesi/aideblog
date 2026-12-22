@@ -149,6 +149,40 @@ export function renderLayout(ctx, opcoes = {}) {
     ? `<div class="aviso aviso-${esc(ctx.flash.tipo || 'ok')}" role="status">${esc(ctx.flash.mensagem)}</div>`
     : '';
 
+  const mostrarChat = !(
+    ctx.caminho.startsWith('/painel') ||
+    ctx.caminho.startsWith('/api/') ||
+    ctx.caminho === '/entrar' ||
+    ctx.caminho === '/chat'
+  );
+  const chatDisponivel = Boolean(ctx.config.groqApiKey);
+  const chatHtml = mostrarChat
+    ? `<button id="chatbtn" type="button" title="Falar com o assistente" aria-label="Falar com o assistente" aria-controls="chat-painel" aria-expanded="false">
+  <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" focusable="false"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3h11A2.5 2.5 0 0 1 20 5.5v8A2.5 2.5 0 0 1 17.5 16H10l-4.2 3.3c-.6.5-1.3 0-1.3-.8V5.5Z" fill="currentColor"/></svg>
+</button>
+<section id="chat-painel" class="chat-painel" hidden role="dialog" aria-label="Chat com o assistente" data-chat-disponivel="${chatDisponivel ? 'true' : 'false'}" data-chat-csrf="${esc(ctx.csrf)}">
+  <header class="chat-topo">
+    <div>
+      <strong>Assistente do AideBlog</strong>
+      <small>Respostas com base nas perguntas frequentes</small>
+    </div>
+    <button id="chat-fechar" type="button" class="chat-fechar" aria-label="Fechar chat" title="Fechar chat">×</button>
+  </header>
+  <div id="chat-mensagens" class="chat-mensagens" aria-live="polite">
+    ${chatDisponivel
+      ? '<div class="chat-msg chat-msg-assistente">Olá! Posso responder dúvidas com base nas perguntas frequentes do blog.</div>'
+      : '<div class="chat-msg chat-msg-aviso">O chat com o assistente está indisponível no momento. Fale com a equipe pela página de Contato.</div>'}
+  </div>
+  <form id="chat-form" class="chat-form" novalidate>
+    <input type="hidden" name="_csrf" value="${esc(ctx.csrf)}">
+    <label class="sr-only" for="chat-input">Sua pergunta</label>
+    <input id="chat-input" type="text" name="mensagem" maxlength="500" placeholder="Escreva sua dúvida..." autocomplete="off"${chatDisponivel ? '' : ' disabled'}>
+    <button type="submit" class="btn btn-pequeno"${chatDisponivel ? '' : ' disabled'}>Enviar</button>
+  </form>
+  <p class="chat-dica">Respostas geradas a partir do FAQ publicado. Não guardamos o texto das mensagens.</p>
+</section>`
+    : '';
+
   const layoutEmFaixas = typeof parteDestaques === 'string' && typeof parteConteudo === 'string';
   const corpoPagina = layoutEmFaixas
     ? `<main id="conteudo" class="conteudo-home${corpoClasse ? ` ${esc(corpoClasse)}` : ''}">
@@ -205,6 +239,7 @@ ${corpo}
 ${corpoPagina}
 ${renderRodape(ctx)}
 <button id="topbtn" type="button" title="Voltar ao topo" aria-label="Voltar ao topo">↑</button>
+${chatHtml}
 <script src="/estaticos/app.js" defer></script>
 </body>
 </html>`;
