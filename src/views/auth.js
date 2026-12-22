@@ -4,7 +4,7 @@ import { erroDoCampo, attrsCampo, resumoErros } from './comuns.js';
 export function renderLogin({ valores = {}, erros = {}, csrf, proximo = '' }) {
   const v = { email: '', ...valores };
   return `<section class="entrar-caixa">
-    <p class="cat">Área do dono</p>
+    <p class="cat">ÁREA DO @USER</p>
     <h1>Entrar no blog</h1>
     <p class="lead">Use o e-mail e a senha da sua conta para comentar, moderar ou abrir o painel.</p>
     ${resumoErros(erros)}

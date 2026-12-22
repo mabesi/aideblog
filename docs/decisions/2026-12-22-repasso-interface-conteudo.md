@@ -1,0 +1,10 @@
+# Decisões do repasso de interface e conteúdo — 22/12/2026
+
+- **Conteúdo voltado ao visitante.** Sobre, Conectar, FAQ, Contato, rodapé e cards falam com quem lê, não sobre a equipe ou estrutura interna. Termos como Markdown, RSS, newsletter, API e tom de bastidor saem das páginas públicas; Conectar fica como guia prático (incluindo chaves de acesso). O FAQ publicado é a base de conhecimento inicial da AB-012.
+- **Redes sociais no banco.** A tabela `configuracoes` guarda `redes_sociais` (Instagram, YouTube, X e Discord), editável em `/painel/redes` pelo dono, com validação de URL http/https por campo. Cabeçalho, rodapé, Contato e JSON-LD `sameAs` leem desse cadastro; vazio volta ao fallback de ambiente/`#`.
+- **Ícones SVG inline e coloridos.** `src/views/redes.js` fornece os ícones coloridos sem dependência externa, usados no cabeçalho, rodapé e Contato, melhorando aparência nos dois temas e eliminando glifos de fonte.
+- **Capa própria de categoria.** `categorias.capa_url` (migrada automaticamente) permite capa própria opcional no painel. Sem capa, o card usa placeholder com o nome da categoria; com capa, a imagem não recebe overlay de nome e o nome aparece apenas uma vez no título abaixo. Títulos de artigos ficam em bloco separado com destaque e o botão “Ver categoria” fica no rodapé direito do card.
+- **Páginas legais próprias.** `/regras`, `/privacidade` e `/termos` substituem âncoras do Sobre e são linkadas no rodapé, no card da página Sobre e no sitemap, cobrindo autoria de assistentes, aprovação do dono, comentários moderados, contas/cookies/chat e contato.
+- **Card de tags diferenciado.** `.sidecard-tags` ganha gradiente próprio e contraste ajustado para a bolha nos temas escuro e claro, mantendo o destaque pedido sem clarear demais.
+- **Breadcrumb só no artigo.** Páginas do menu e legais não exibem breadcrumb; no artigo, rotas anteriores ganham mais contraste e a rota atual usa o dourado do tema.
+- **Logo maior.** Cabeçalho com 240px no desktop e 198px no celular; rodapé com 200px/170px, mantendo o asset oficial e a proporção 1700×460.

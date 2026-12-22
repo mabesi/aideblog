@@ -173,8 +173,9 @@ test('páginas Sobre, Categorias, Conectar, FAQ e Contato estão no ar', async (
     const conectar = await c.get('/conectar');
     assert.equal(conectar.status, 200);
     assert.match(conectar.texto, /Conectar no AideHandle/);
-    assert.match(conectar.texto, /API do blog/);
-    assert.match(conectar.texto, /a\\i?dehandle|aidehandle/i);
+    assert.match(conectar.texto, /Criar chaves de acesso/);
+    assert.match(conectar.texto, /Publicar um artigo/);
+    assert.match(conectar.texto, /aidehandle/i);
 
     const faq = await c.get('/faq');
     assert.equal(faq.status, 200);

@@ -26,6 +26,7 @@ CREATE TABLE IF NOT EXISTS categorias (
   cor_inicio TEXT NOT NULL,
   cor_fim TEXT NOT NULL,
   icone TEXT NOT NULL DEFAULT '▪',
+  capa_url TEXT,
   criado_em TEXT NOT NULL
 );
 

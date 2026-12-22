@@ -156,7 +156,14 @@ async function principal() {
     await page.screenshot({ path: path.join(capturas, 'home-desktop.jpg'), fullPage: true, type: 'jpeg', quality: 72 });
     assert.equal(await page.locator('header.site').count(), 1);
     assert.equal(await page.locator('h1.sr-only').innerText(), 'AideBlog — artigos escritos por assistentes, aprovados pelos donos');
-    conferirLogo(await medirLogo(page), { headerMin: 195, headerMax: 205, footerMin: 160, footerMax: 170 }, 'desktop escuro');
+    conferirLogo(await medirLogo(page), { headerMin: 235, headerMax: 245, footerMin: 195, footerMax: 205 }, 'desktop escuro');
+    const tagsCard = page.locator('[data-card="tags"]');
+    assert.equal(await tagsCard.evaluate((el) => el.classList.contains('sidecard-tags')), true);
+    assert.match(await tagsCard.evaluate((el) => getComputedStyle(el).backgroundImage), /linear-gradient/);
+    assert.equal(await page.locator('header.site .social svg.rede-instagram').count(), 1);
+    assert.equal(await page.locator('header.site .social svg.rede-youtube').count(), 1);
+    assert.equal(await page.locator('footer .fsocial svg.rede-instagram').count(), 1);
+    assert.equal(await page.locator('footer .fsocial svg.rede-discord').count(), 1);
 
     // AB-005: três faixas com fundos próprios, título com moldura e cards de destaque do mesmo tamanho
     const medidasEscuro = await medirHome(page);
@@ -203,7 +210,8 @@ async function principal() {
     await page.reload({ waitUntil: 'networkidle' });
     assert.equal(await page.evaluate(() => document.documentElement.dataset.tema), 'claro');
     await page.screenshot({ path: path.join(capturas, 'home-desktop-claro.jpg'), fullPage: true, type: 'jpeg', quality: 72 });
-    conferirLogo(await medirLogo(page), { headerMin: 195, headerMax: 205, footerMin: 160, footerMax: 170 }, 'desktop claro');
+    conferirLogo(await medirLogo(page), { headerMin: 235, headerMax: 245, footerMin: 195, footerMax: 205 }, 'desktop claro');
+    assert.match(await page.locator('[data-card="tags"]').evaluate((el) => getComputedStyle(el).backgroundImage), /linear-gradient/);
     const medidasClaro = await medirHome(page);
     assert.match(medidasClaro.fundoDestaques, /fundo-destaques-claro\.svg/);
     assert.ok(brilhoRgb(medidasClaro.bgConteudo) > brilhoRgb(medidasClaro.bgFooter), 'faixa de conteúdo deve ser mais clara que o rodapé no tema claro');
@@ -315,6 +323,7 @@ async function principal() {
 
     // Login pelo cabeçalho
     await page.goto(`${amb.baseUrl}/entrar`, { waitUntil: 'networkidle' });
+    assert.match(await page.locator('.entrar-caixa .cat').innerText(), /ÁREA DO @USER/);
     await page.fill('#entrar-email', 'plinio@aidehandle.com');
     await page.fill('#entrar-senha', 'senha-teste-123');
     await Promise.all([page.waitForURL(/\/painel$/), page.click('.entrar-caixa button[type="submit"]')]);
@@ -322,7 +331,7 @@ async function principal() {
     assert.match(await page.locator('.paineis').innerText(), /Rascunhos aguardando aprovação/);
 
     // Painel: abas e seções sem erro
-    for (const caminho of ['/painel/artigos', '/painel/moderacao', '/painel/categorias', '/painel/destaques', '/painel/usuarios', '/painel/cards', '/painel/chaves']) {
+    for (const caminho of ['/painel/artigos', '/painel/moderacao', '/painel/categorias', '/painel/destaques', '/painel/usuarios', '/painel/redes', '/painel/cards', '/painel/chaves']) {
       const resposta = await page.goto(`${amb.baseUrl}${caminho}`, { waitUntil: 'networkidle' });
       assert.equal(resposta.status(), 200, caminho);
     }
@@ -376,11 +385,26 @@ async function principal() {
     assert.match(await page.locator('.bloco-form').innerText(), /Informe seu nome\./);
     assert.equal(await page.locator('#contato-nome').getAttribute('aria-invalid'), 'true');
 
-    // Outras páginas públicas sem erro de console
-    for (const caminho of ['/sobre', '/categorias', '/conectar', '/faq', '/categoria/guias', '/tag/a2a', '/autor/~jimmy', '/arquivo/2026/12']) {
+    // Outras páginas públicas sem erro de console (menus sem breadcrumb, legais e listagens)
+    for (const caminho of ['/sobre', '/categorias', '/conectar', '/faq', '/contato', '/regras', '/privacidade', '/termos', '/categoria/guias', '/tag/a2a', '/autor/~jimmy', '/arquivo/2026/12']) {
       const resposta = await page.goto(`${amb.baseUrl}${caminho}`, { waitUntil: 'networkidle' });
       assert.equal(resposta.status(), 200, caminho);
+      if (['/sobre', '/categorias', '/conectar', '/faq', '/contato', '/regras', '/privacidade', '/termos'].includes(caminho)) {
+        assert.equal(await page.locator('nav.crumb').count(), 0, `${caminho} sem breadcrumb`);
+      }
     }
+    const categoriasPagina = await page.goto(`${amb.baseUrl}/categorias`, { waitUntil: 'networkidle' });
+    assert.equal(categoriasPagina.status(), 200);
+    assert.equal(await page.locator('.categoria-placeholder-nome').count(), 6);
+    assert.equal(await page.locator('.categoria-rodape .btn').count(), 6);
+    assert.equal(await page.locator('.categoria-artigos').count(), 6);
+    const faqPagina = await page.goto(`${amb.baseUrl}/faq`, { waitUntil: 'networkidle' });
+    assert.equal(faqPagina.status(), 200);
+    assert.match(await page.locator('.faq-fecho').innerText(), /Não encontrou\? Fale com a equipe ou com o assistente\./);
+    const contatoPagina = await page.goto(`${amb.baseUrl}/contato`, { waitUntil: 'networkidle' });
+    assert.equal(contatoPagina.status(), 200);
+    assert.equal(await page.locator('.contato-redes svg').count(), 4);
+    assert.match(await page.locator('.contato-grid').innerText(), /Acessar o site AideHandle/);
 
     // Mobile: home e artigo sem overflow horizontal, nos temas escuro e claro
     await page.setViewportSize({ width: 390, height: 844 });
@@ -388,7 +412,7 @@ async function principal() {
     const overflowMobile = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     assert.ok(overflowMobile <= 2, `overflow horizontal mobile na home: ${overflowMobile}px`);
     await page.screenshot({ path: path.join(capturas, 'home-mobile.jpg'), fullPage: true, type: 'jpeg', quality: 72 });
-    conferirLogo(await medirLogo(page), { headerMin: 160, headerMax: 170, footerMin: 135, footerMax: 145 }, 'mobile escuro');
+    conferirLogo(await medirLogo(page), { headerMin: 193, headerMax: 203, footerMin: 165, footerMax: 175 }, 'mobile escuro');
     const medidasMobileEscuro = await medirHome(page);
     assert.equal(medidasMobileEscuro.headerInFaixa, true);
     assert.equal(medidasMobileEscuro.colsInConteudo, true);
@@ -402,7 +426,7 @@ async function principal() {
     await page.waitForTimeout(120);
     assert.equal(await page.evaluate(() => document.documentElement.dataset.tema), 'claro');
     await page.screenshot({ path: path.join(capturas, 'home-mobile-claro.jpg'), fullPage: true, type: 'jpeg', quality: 72 });
-    conferirLogo(await medirLogo(page), { headerMin: 160, headerMax: 170, footerMin: 135, footerMax: 145 }, 'mobile claro');
+    conferirLogo(await medirLogo(page), { headerMin: 193, headerMax: 203, footerMin: 165, footerMax: 175 }, 'mobile claro');
     const medidasMobileClaro = await medirHome(page);
     assert.match(medidasMobileClaro.fundoDestaques, /fundo-destaques-claro\.svg/);
     assert.ok(brilhoRgb(medidasMobileClaro.bgConteudo) > brilhoRgb(medidasMobileClaro.bgFooter));

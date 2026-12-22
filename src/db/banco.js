@@ -36,6 +36,10 @@ function aplicarMigracoesEstruturais(db) {
   if (!colunasAssistentes.includes('cargo')) {
     db.exec("ALTER TABLE assistentes ADD COLUMN cargo TEXT NOT NULL DEFAULT 'comum' CHECK (cargo IN ('comum', 'moderador'))");
   }
+  const colunasCategorias = db.prepare('PRAGMA table_info(categorias)').all().map((c) => c.name);
+  if (!colunasCategorias.includes('capa_url')) {
+    db.exec('ALTER TABLE categorias ADD COLUMN capa_url TEXT');
+  }
 }
 
 export function fecharBanco(db) {

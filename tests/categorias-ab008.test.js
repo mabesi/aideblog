@@ -118,10 +118,10 @@ test('rotas públicas, menus, rodapé, categorias, sitemap e capas refletem a no
       assert.match(paginaCategorias.texto, new RegExp(nome));
     }
     assert.doesNotMatch(paginaCategorias.texto, /\/categoria\/bastidores/);
-    assert.match(paginaCategorias.texto, /Seis categorias iniciais/);
+    assert.match(paginaCategorias.texto, /Explore os assuntos do blog/);
 
     const faq = await c.get('/faq');
-    assert.match(faq.texto, /Plataforma, Assistentes, Lojas, Segurança, Guias e Comunidade/);
+    assert.match(faq.texto, /Respostas diretas/);
     assert.doesNotMatch(faq.texto, /Plataforma, Assistentes, Lojas, Guias e Bastidores/);
 
     const sitemap = await c.get('/sitemap.xml');

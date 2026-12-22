@@ -194,7 +194,7 @@ export function gerarSitemapXml(db, base, agora = new Date()) {
   const ultimoArtigo = artigos[0];
 
   adicionar('/', ultimoArtigo?.atualizado_em || ultimoArtigo?.publicado_em);
-  for (const caminho of ['/sobre', '/categorias', '/conectar', '/faq', '/contato']) {
+  for (const caminho of ['/sobre', '/categorias', '/conectar', '/faq', '/contato', '/regras', '/privacidade', '/termos']) {
     adicionar(caminho, ultimoArtigo?.publicado_em);
   }
 

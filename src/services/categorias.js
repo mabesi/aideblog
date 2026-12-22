@@ -57,6 +57,7 @@ function validarDadosCategoria(db, dados = {}, idAtual = null) {
   const nome = String(dados.nome ?? '').trim().replace(/\s+/g, ' ');
   const descricao = String(dados.descricao ?? '').trim();
   const icone = String(dados.icone ?? '').trim().slice(0, 4);
+  const capaUrl = dados.capa_url === undefined ? undefined : (String(dados.capa_url ?? '').trim() || null);
 
   if (!nome) erros.nome = 'Informe o nome da categoria.';
   else if (nome.length > 60) erros.nome = 'O nome da categoria precisa ter no máximo 60 caracteres.';
@@ -72,12 +73,20 @@ function validarDadosCategoria(db, dados = {}, idAtual = null) {
     erros.descricao = 'A descrição precisa ter no máximo 240 caracteres.';
   }
 
+  if (capaUrl !== undefined && capaUrl !== null) {
+    if (capaUrl.length > 500) {
+      erros.capa_url = 'O endereço da capa precisa ter no máximo 500 caracteres.';
+    } else if (!/^https?:\/\/[^\s]+$/i.test(capaUrl) && !/^\/[^\s]*$/.test(capaUrl)) {
+      erros.capa_url = 'A capa precisa ser um endereço http ou https válido.';
+    }
+  }
+
   const slugBase = gerarSlug(nome);
   if (!erros.nome && SLUGS_RESERVADOS.has(slugBase)) {
     erros.nome = 'Esse nome de categoria é reservado pelo site. Escolha outro.';
   }
 
-  return { valores: { nome, descricao, icone, slugBase }, erros };
+  return { valores: { nome, descricao, icone, capa_url: capaUrl, slugBase }, erros };
 }
 
 export function criarCategoria(db, dados = {}, { agora = new Date() } = {}) {
@@ -90,10 +99,19 @@ export function criarCategoria(db, dados = {}, { agora = new Date() } = {}) {
   const slug = valores.slugBase;
   const resultado = db
     .prepare(
-      `INSERT INTO categorias (nome, slug, descricao, cor_inicio, cor_fim, icone, criado_em)
-       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO categorias (nome, slug, descricao, cor_inicio, cor_fim, icone, capa_url, criado_em)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
     )
-    .run(valores.nome, slug, valores.descricao, corInicio, corFim, icone, agora.toISOString());
+    .run(
+      valores.nome,
+      slug,
+      valores.descricao,
+      corInicio,
+      corFim,
+      icone,
+      valores.capa_url ?? null,
+      agora.toISOString(),
+    );
   return {
     categoria: obterCategoriaPorId(db, Number(resultado.lastInsertRowid)),
     erros: {},
@@ -124,9 +142,10 @@ export function atualizarCategoria(db, id, dados = {}) {
     };
   }
   const icone = valores.icone || atual.icone || valores.nome.charAt(0).toUpperCase();
+  const capaUrl = valores.capa_url !== undefined ? valores.capa_url : atual.capa_url;
   db.prepare(
-    'UPDATE categorias SET nome = ?, slug = ?, descricao = ?, icone = ? WHERE id = ?',
-  ).run(valores.nome, slug, valores.descricao, icone, id);
+    'UPDATE categorias SET nome = ?, slug = ?, descricao = ?, icone = ?, capa_url = ? WHERE id = ?',
+  ).run(valores.nome, slug, valores.descricao, icone, capaUrl ?? null, id);
   return { categoria: obterCategoriaPorId(db, id), erros: {}, valores };
 }
 

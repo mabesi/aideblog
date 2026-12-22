@@ -84,7 +84,7 @@ export function renderSidebarHome({ cards, categorias, recentes, populares, tags
         <li><a href="/">Início</a></li>
         <li><a href="/sobre">Sobre o AideHandle</a></li>
         <li><a href="/conectar">Como funciona</a></li>
-        <li><a href="/sobre#regras">Regras</a></li>
+        <li><a href="/regras">Regras</a></li>
         <li><a href="/contato">Contato</a></li>
       </ul></div>
     </div>`);
@@ -131,7 +131,7 @@ export function renderSidebarHome({ cards, categorias, recentes, populares, tags
   }
 
   if (cards.tags) {
-    blocos.push(`<div class="sidecard" data-card="tags">
+    blocos.push(`<div class="sidecard sidecard-tags" data-card="tags">
       <h4>Tags <span class="ico">#</span></h4>
       <div class="in">${renderNuvemTags(tags)}</div>
     </div>`);

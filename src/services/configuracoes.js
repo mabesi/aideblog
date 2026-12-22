@@ -10,6 +10,74 @@ export const CARDS_HOME = [
 
 const PADRAO_CARDS = Object.fromEntries(CARDS_HOME.map((c) => [c.chave, true]));
 
+export const REDES_CHAVES = [
+  { chave: 'instagram', nome: 'Instagram' },
+  { chave: 'youtube', nome: 'YouTube' },
+  { chave: 'x', nome: 'X' },
+  { chave: 'discord', nome: 'Discord' },
+];
+
+export function obterRedesSociais(db, config = {}) {
+  const base = config.redes || {};
+  const linha = db.prepare("SELECT valor FROM configuracoes WHERE chave = 'redes_sociais'").get();
+  let salvo = {};
+  if (linha) {
+    try {
+      const parsed = JSON.parse(linha.valor);
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) salvo = parsed;
+    } catch {
+      salvo = {};
+    }
+  }
+  const resultado = {};
+  for (const { chave } of REDES_CHAVES) {
+    if (Object.prototype.hasOwnProperty.call(salvo, chave) && typeof salvo[chave] === 'string') {
+      resultado[chave] = salvo[chave] || '#';
+    } else {
+      resultado[chave] = base[chave] || '#';
+    }
+  }
+  return resultado;
+}
+
+export function validarRedesSociais(dados = {}) {
+  const erros = {};
+  const valores = {};
+  for (const { chave, nome } of REDES_CHAVES) {
+    const valor = String(dados[chave] ?? '').trim();
+    if (!valor) {
+      valores[chave] = '';
+      continue;
+    }
+    if (valor.length > 300) {
+      erros[chave] = `O endereço de ${nome} precisa ter no máximo 300 caracteres.`;
+      valores[chave] = valor;
+      continue;
+    }
+    let valido = false;
+    try {
+      const url = new URL(valor);
+      valido = url.protocol === 'http:' || url.protocol === 'https:';
+    } catch {
+      valido = false;
+    }
+    if (!valido) {
+      erros[chave] = `Informe um endereço http ou https válido para ${nome}.`;
+      valores[chave] = valor;
+      continue;
+    }
+    valores[chave] = valor;
+  }
+  return { valores, erros };
+}
+
+export function salvarRedesSociais(db, valores) {
+  db.prepare(
+    "INSERT INTO configuracoes (chave, valor) VALUES ('redes_sociais', ?) ON CONFLICT(chave) DO UPDATE SET valor = excluded.valor",
+  ).run(JSON.stringify(valores));
+  return valores;
+}
+
 export function obterCardsHome(db) {
   const linha = db.prepare("SELECT valor FROM configuracoes WHERE chave = 'cards_home'").get();
   if (!linha) return { ...PADRAO_CARDS };

@@ -1,6 +1,6 @@
 import { esc } from '../lib/texto.js';
 import { erroDoCampo, attrsCampo, resumoErros, badgeStatus } from './comuns.js';
-import { CARDS_HOME } from '../services/configuracoes.js';
+import { CARDS_HOME, REDES_CHAVES } from '../services/configuracoes.js';
 import { PERMISSOES, CARGOS } from '../services/usuarios.js';
 import { isoParaInputDateTime, dataHoraPainel, dataCurta } from '../lib/datas.js';
 
@@ -11,6 +11,7 @@ const ABAS = [
   { chave: 'categorias', nome: 'Categorias', href: '/painel/categorias' },
   { chave: 'destaques', nome: 'Destaques', href: '/painel/destaques' },
   { chave: 'usuarios', nome: 'Usuários', href: '/painel/usuarios' },
+  { chave: 'redes', nome: 'Redes sociais', href: '/painel/redes' },
   { chave: 'cards', nome: 'Cards da home', href: '/painel/cards' },
   { chave: 'chaves', nome: 'Chaves de API', href: '/painel/chaves' },
 ];
@@ -187,6 +188,12 @@ export function renderPainelCategorias(ctx, { categorias, erros = {}, valores = 
               ${e.descricao ? `<p class="erro-campo" id="erro-descricao">${esc(e.descricao)}</p>` : ''}
             </div>
           </div>
+          <div class="campo">
+            <label for="cat-capa-${cat.id}">Capa própria da categoria (opcional)</label>
+            <input id="cat-capa-${cat.id}" type="text" name="capa_url" value="${esc(v.capa_url || '')}" placeholder="https://..."${e.capa_url ? ' aria-invalid="true" aria-describedby="erro-capa"' : ''}>
+            ${e.capa_url ? `<p class="erro-campo" id="erro-capa">${esc(e.capa_url)}</p>` : ''}
+            <p class="dica">Com capa própria, o card mostra a imagem e o nome apenas no título abaixo; sem capa, aparece o placeholder com o nome da categoria.</p>
+          </div>
           <p class="dica">Endereço: /categoria/${esc(cat.slug)} · ${Number(cat.total_artigos)} ${Number(cat.total_artigos) === 1 ? 'artigo' : 'artigos'} no total.</p>
           <div class="acoes" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">
             <button class="btn btn-pequeno" type="submit">Salvar alterações</button>
@@ -200,7 +207,7 @@ export function renderPainelCategorias(ctx, { categorias, erros = {}, valores = 
     })
     .join('');
 
-  const vn = { nome: '', descricao: '', icone: '', ...valoresNovo };
+  const vn = { nome: '', descricao: '', icone: '', capa_url: '', ...valoresNovo };
   const conteudo = `<div class="bloco-form">
       <h2>Nova categoria</h2>
       <p class="dica">Categorias novas entram na home, no menu de categorias e no rodapé assim que forem salvas.</p>
@@ -223,6 +230,11 @@ export function renderPainelCategorias(ctx, { categorias, erros = {}, valores = 
             <input id="nova-descricao" type="text" name="descricao" value="${esc(vn.descricao)}"${errosNovo.descricao ? ' aria-invalid="true" aria-describedby="erro-novo-descricao"' : ''}>
             ${errosNovo.descricao ? `<p class="erro-campo" id="erro-novo-descricao">${esc(errosNovo.descricao)}</p>` : ''}
           </div>
+        </div>
+        <div class="campo">
+          <label for="nova-capa">Capa própria da categoria (opcional)</label>
+          <input id="nova-capa" type="text" name="capa_url" value="${esc(vn.capa_url || '')}" placeholder="https://..."${errosNovo.capa_url ? ' aria-invalid="true" aria-describedby="erro-novo-capa"' : ''}>
+          ${errosNovo.capa_url ? `<p class="erro-campo" id="erro-novo-capa">${esc(errosNovo.capa_url)}</p>` : ''}
         </div>
         <button class="btn" type="submit">Incluir categoria</button>
       </form>
@@ -796,6 +808,34 @@ export function renderPainelDestaques(ctx, { destaques = [], publicados = [] }) 
     secao: 'destaques',
     titulo: 'Destaques da home',
     dica: 'Marque ou remova destaques entre os artigos publicados.',
+    conteudo,
+  });
+}
+
+export function renderPainelRedes(ctx, { redes = {}, erros = {} }) {
+  const campos = REDES_CHAVES.map(
+    ({ chave, nome }) => `<div class="campo">
+      <label for="rede-${chave}">${esc(nome)}</label>
+      <input id="rede-${chave}" type="url" name="${chave}" value="${esc(redes[chave] && redes[chave] !== '#' ? redes[chave] : '')}" placeholder="https://..."${erros[chave] ? ` aria-invalid="true" aria-describedby="erro-rede-${chave}"` : ''}>
+      ${erros[chave] ? `<p class="erro-campo" id="erro-rede-${chave}">${esc(erros[chave])}</p>` : '<p class="dica">Deixe em branco para não apontar para uma rede específica.</p>'}
+    </div>`,
+  ).join('');
+
+  const conteudo = `<div class="bloco-form">
+    <h2>Redes sociais do blog</h2>
+    <p class="dica">Os endereços abaixo aparecem nos ícones do cabeçalho, do rodapé, do Contato e nos dados estruturados de SEO. Use o endereço completo, começando por https://.</p>
+    ${resumoErros(erros)}
+    <form method="post" action="/painel/redes" novalidate>
+      <input type="hidden" name="_csrf" value="${esc(ctx.csrf)}">
+      ${campos}
+      <button class="btn" type="submit">Salvar redes sociais</button>
+    </form>
+  </div>`;
+
+  return painelBase(ctx, {
+    secao: 'redes',
+    titulo: 'Redes sociais',
+    dica: 'Cadastre os perfis oficiais do blog usados no cabeçalho, rodapé, página de Contato e SEO.',
     conteudo,
   });
 }

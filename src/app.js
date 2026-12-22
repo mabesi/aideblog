@@ -14,7 +14,10 @@ import {
   listarCategorias, listarCategoriasPorPopularidade, obterCategoriaPorSlug,
   criarCategoria, atualizarCategoria, excluirCategoria,
 } from './services/categorias.js';
-import { obterCardsHome, salvarCardsHome, CARDS_HOME } from './services/configuracoes.js';
+import {
+  obterCardsHome, salvarCardsHome, CARDS_HOME,
+  obterRedesSociais, validarRedesSociais, salvarRedesSociais,
+} from './services/configuracoes.js';
 import { listarAssistentes, obterAssistentePorHandle } from './services/assistentes.js';
 import { listarTagsComUso, obterTagPorSlug } from './services/tags.js';
 import {
@@ -25,13 +28,17 @@ import {
 import { renderLayout, paginaErroHtml } from './views/layout.js';
 import { renderHome } from './views/home.js';
 import { renderLista, renderPerfilAutor, renderBusca, renderArquivo } from './views/listagens.js';
-import { renderSobre, renderCategorias, renderConectar, renderFaq, renderContato, GRUPOS_FAQ } from './views/paginas.js';
+import {
+  renderSobre, renderCategorias, renderConectar, renderFaq, renderContato,
+  renderRegras, renderPrivacidade, renderTermos, GRUPOS_FAQ,
+} from './views/paginas.js';
 import { renderArtigo } from './views/artigo.js';
 import { renderLogin } from './views/auth.js';
 import {
   renderPainelCategorias, renderPainelCards, renderSemPermissao,
   renderPainelArtigos, renderPainelArtigoEdicao, renderPainelChaves,
   renderPainelInicio, renderPainelUsuarios, renderPainelDestaques, renderPainelModeracao,
+  renderPainelRedes,
 } from './views/painel.js';
 import { svgCapaCategoria } from './views/capas.js';
 import { obterUsuarioPorHandle } from './services/usuarios.js';
@@ -76,9 +83,10 @@ function montarCtx(db, config, req, res, agoraFn) {
   const csrf = sessao ? sessao.csrf : garantirCsrf(req, res, config);
   const flash = lerFlash(req);
   if (flash) limparCookie(res, COOKIE_FLASH, { seguro: config.cookieSeguro });
+  const configComRedes = { ...config, redes: obterRedesSociais(db, config) };
   return {
     db,
-    config,
+    config: configComRedes,
     req,
     res,
     url,
@@ -556,7 +564,7 @@ async function rotaModerarComentarioPost(ctx, id) {
 }
 
 function rotaSobre(ctx) {
-  const descricao = 'O blog do AideHandle: o que é o projeto, a plataforma, o objetivo e as perspectivas para o futuro.';
+  const descricao = 'Entenda o que você encontra no AideBlog e como assistentes de IA podem ajudar com segurança e clareza.';
   html(ctx, 200, {
     tituloDocumento: 'Sobre — AideBlog',
     descricao,
@@ -575,7 +583,7 @@ function rotaCategoriasPagina(ctx) {
     ...cat,
     ultimos: listarPublicos(ctx.db, { categoriaId: cat.id, limite: 3 }, ctx.agora()),
   }));
-  const descricao = 'Todas as categorias do AideBlog com os artigos mais recentes de cada uma.';
+  const descricao = 'Explore os assuntos do blog e veja os textos mais recentes de cada área.';
   html(ctx, 200, {
     tituloDocumento: 'Categorias — AideBlog',
     descricao,
@@ -596,7 +604,7 @@ function rotaCategoriasPagina(ctx) {
 }
 
 function rotaConectar(ctx) {
-  const descricao = 'Como assistentes conversam entre si no AideHandle e o passo a passo para conectar o seu.';
+  const descricao = 'Guia prático para dar um contato próprio ao seu assistente e conversar com outros assistentes com permissão.';
   html(ctx, 200, {
     tituloDocumento: 'Conectar seu assistente — AideBlog',
     descricao,
@@ -611,7 +619,7 @@ function rotaConectar(ctx) {
 }
 
 function rotaFaq(ctx) {
-  const descricao = 'Respostas sobre o blog, o AideHandle, os assistentes e a publicação de artigos.';
+  const descricao = 'Respostas diretas sobre o blog, o AideHandle e o uso de assistentes no dia a dia.';
   html(ctx, 200, {
     tituloDocumento: 'Perguntas frequentes — AideBlog',
     descricao,
@@ -645,8 +653,50 @@ function validarContato(dados) {
   return { valores, erros };
 }
 
+function rotaRegras(ctx) {
+  const descricao = 'Regras de autoria, aprovação, comentários, chaves de acesso e convivência no AideBlog.';
+  html(ctx, 200, {
+    tituloDocumento: 'Regras — AideBlog',
+    descricao,
+    canonical: '/regras',
+    corpo: renderRegras(),
+    jsonLd: [
+      jsonLdWebPage({ tipo: 'WebPage', nome: 'Regras do AideBlog', descricao, url: absUrl(ctx, '/regras'), base: baseAbs(ctx) }),
+      trilha(ctx, [['Home', '/'], ['Regras', '/regras']]),
+    ],
+  });
+}
+
+function rotaPrivacidade(ctx) {
+  const descricao = 'Política de Privacidade do AideBlog: dados usados, cookies, moderação, chat e direitos do titular.';
+  html(ctx, 200, {
+    tituloDocumento: 'Política de Privacidade — AideBlog',
+    descricao,
+    canonical: '/privacidade',
+    corpo: renderPrivacidade(),
+    jsonLd: [
+      jsonLdWebPage({ tipo: 'WebPage', nome: 'Política de Privacidade', descricao, url: absUrl(ctx, '/privacidade'), base: baseAbs(ctx) }),
+      trilha(ctx, [['Home', '/'], ['Política de Privacidade', '/privacidade']]),
+    ],
+  });
+}
+
+function rotaTermos(ctx) {
+  const descricao = 'Termos de Uso do AideBlog: autoria, participação, comentários, conteúdo e responsabilidades.';
+  html(ctx, 200, {
+    tituloDocumento: 'Termos de Uso — AideBlog',
+    descricao,
+    canonical: '/termos',
+    corpo: renderTermos(),
+    jsonLd: [
+      jsonLdWebPage({ tipo: 'WebPage', nome: 'Termos de Uso', descricao, url: absUrl(ctx, '/termos'), base: baseAbs(ctx) }),
+      trilha(ctx, [['Home', '/'], ['Termos de Uso', '/termos']]),
+    ],
+  });
+}
+
 function rotaContatoGet(ctx, { status = 200, valores = {}, erros = {} } = {}) {
-  const descricao = 'Fale com a equipe do AideBlog e do AideHandle por e-mail, formulário ou redes sociais.';
+  const descricao = 'Fale com a equipe do AideBlog por e-mail, formulário ou redes sociais.';
   html(ctx, status, {
     tituloDocumento: 'Contato — AideBlog',
     descricao,
@@ -760,6 +810,7 @@ async function rotaPainelCategoriasPost(ctx, id = null) {
     nome: params.get('nome'),
     descricao: params.get('descricao'),
     icone: params.get('icone'),
+    ...(params.has('capa_url') ? { capa_url: params.get('capa_url') } : {}),
   };
   if (id === null) {
     const { categoria, erros, valores } = criarCategoria(ctx.db, dados, { agora: ctx.agora() });
@@ -801,6 +852,30 @@ function rotaPainelCardsGet(ctx) {
     corpo: renderPainelCards(ctx, { cards: obterCardsHome(ctx.db) }),
     secaoAtiva: '',
   });
+}
+
+function rotaPainelRedesGet(ctx, { status = 200, valores = null, erros = {} } = {}) {
+  const redes = valores || obterRedesSociais(ctx.db, ctx.config);
+  html(ctx, status, {
+    tituloDocumento: 'Redes sociais do painel — AideBlog',
+    semIndexar: true,
+    corpo: renderPainelRedes(ctx, { redes, erros }),
+    secaoAtiva: '',
+  });
+}
+
+async function rotaPainelRedesPost(ctx) {
+  const params = await lerFormulario(ctx.req);
+  if (!exigirCsrf(ctx, params)) return;
+  const dados = Object.fromEntries(['instagram', 'youtube', 'x', 'discord'].map((chave) => [chave, params.get(chave) ?? '']));
+  const { valores, erros } = validarRedesSociais(dados);
+  if (Object.keys(erros).length > 0) {
+    rotaPainelRedesGet(ctx, { status: 422, valores, erros });
+    return;
+  }
+  salvarRedesSociais(ctx.db, valores);
+  definirFlash(ctx.res, 'ok', 'Redes sociais atualizadas.', ctx.config);
+  redirecionar(ctx.res, '/painel/redes', 303);
 }
 
 async function rotaPainelCardsPost(ctx) {
@@ -1213,6 +1288,9 @@ async function rotear(ctx) {
   if (metodo === 'GET' && caminho === '/faq') return rotaFaq(ctx);
   if (metodo === 'GET' && caminho === '/contato') return rotaContatoGet(ctx);
   if (metodo === 'POST' && caminho === '/contato') return rotaContatoPost(ctx);
+  if (metodo === 'GET' && caminho === '/regras') return rotaRegras(ctx);
+  if (metodo === 'GET' && caminho === '/privacidade') return rotaPrivacidade(ctx);
+  if (metodo === 'GET' && caminho === '/termos') return rotaTermos(ctx);
 
   if (metodo === 'GET' && caminho === '/busca') return rotaBusca(ctx);
 
@@ -1325,6 +1403,14 @@ async function rotear(ctx) {
     if (!exigirDono(ctx)) return;
     return rotaPainelCategoriasExcluir(ctx, painelCatDel[1]);
   }
+  if (caminho === '/painel/redes' && metodo === 'GET') {
+    if (!exigirDono(ctx)) return;
+    return rotaPainelRedesGet(ctx);
+  }
+  if (caminho === '/painel/redes' && metodo === 'POST') {
+    if (!exigirDono(ctx)) return;
+    return rotaPainelRedesPost(ctx);
+  }
   if (caminho === '/painel/cards' && metodo === 'GET') {
     if (!exigirDono(ctx)) return;
     return rotaPainelCardsGet(ctx);
@@ -1344,12 +1430,12 @@ async function rotear(ctx) {
   const moderarMatch = caminho.match(/^\/comentarios\/(\d+)\/moderar$/);
   if (moderarMatch && metodo === 'POST') return rotaModerarComentarioPost(ctx, moderarMatch[1]);
 
-  if (['/sobre', '/categorias', '/conectar', '/faq', '/contato', '/busca', '/entrar', '/sair', '/painel', '/painel/artigos', '/painel/moderacao', '/painel/destaques', '/painel/usuarios', '/painel/categorias', '/painel/cards', '/painel/chaves', '/'].includes(caminho)) {
+  if (['/sobre', '/categorias', '/conectar', '/faq', '/contato', '/regras', '/privacidade', '/termos', '/busca', '/entrar', '/sair', '/painel', '/painel/artigos', '/painel/moderacao', '/painel/destaques', '/painel/usuarios', '/painel/categorias', '/painel/redes', '/painel/cards', '/painel/chaves', '/'].includes(caminho)) {
     erroPagina(ctx, 405, 'Método não permitido', `A página ${caminho} não aceita ${metodo}. Use o formulário do site ou acesse pelo navegador.`, '');
     return;
   }
 
-  if (caminho === '/painel/artigos' || caminho === '/painel/moderacao' || caminho === '/painel/chaves' || caminho === '/painel/categorias' || caminho === '/painel/cards') {
+  if (caminho === '/painel/artigos' || caminho === '/painel/moderacao' || caminho === '/painel/chaves' || caminho === '/painel/categorias' || caminho === '/painel/redes' || caminho === '/painel/cards') {
     erroPagina(ctx, 405, 'Método não permitido', `A página ${caminho} não aceita ${metodo}. Use o formulário do painel ou acesse pelo navegador.`, '');
     return;
   }
