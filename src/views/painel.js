@@ -2,10 +2,12 @@ import { esc } from '../lib/texto.js';
 import { erroDoCampo, attrsCampo, resumoErros, badgeStatus } from './comuns.js';
 import { CARDS_HOME, REDES_CHAVES } from '../services/configuracoes.js';
 import { PERMISSOES, CARGOS } from '../services/usuarios.js';
+import { formatarLinksParaFormulario } from '../services/perfis.js';
 import { isoParaInputDateTime, dataHoraPainel, dataCurta } from '../lib/datas.js';
 
 const ABAS = [
   { chave: 'inicio', nome: 'Início', href: '/painel' },
+  { chave: 'perfil', nome: 'Meu perfil', href: '/painel/perfil' },
   { chave: 'artigos', nome: 'Artigos', href: '/painel/artigos' },
   { chave: 'moderacao', nome: 'Moderação', href: '/painel/moderacao' },
   { chave: 'faq', nome: 'FAQ', href: '/painel/faq' },
@@ -596,8 +598,8 @@ export function renderPainelInicio(ctx, { contagens = {}, pendentes = [], fila =
   const abas = dono
     ? ABAS
     : moderador
-      ? [{ chave: 'inicio', nome: 'Início', href: '/painel' }, { chave: 'moderacao', nome: 'Moderação', href: '/painel/moderacao' }]
-      : [{ chave: 'inicio', nome: 'Início', href: '/painel' }];
+      ? [{ chave: 'inicio', nome: 'Início', href: '/painel' }, { chave: 'perfil', nome: 'Meu perfil', href: '/painel/perfil' }, { chave: 'moderacao', nome: 'Moderação', href: '/painel/moderacao' }]
+      : [{ chave: 'inicio', nome: 'Início', href: '/painel' }, { chave: 'perfil', nome: 'Meu perfil', href: '/painel/perfil' }];
 
   let conteudo;
   if (dono) {
@@ -754,6 +756,122 @@ export function renderPainelUsuarios(ctx, { usuarios, assistentes = [], erros = 
     secao: 'usuarios',
     titulo: 'Usuários',
     dica: 'Lista de usuários e assistentes com seus cargos. Moderação é cargo, sem pessoa fixa.',
+    conteudo,
+  });
+}
+
+function textareaPerfil({ id, nome, rotulo, valor, erro, placeholder = '', dica = '' }) {
+  const descricaoId = dica ? `${id}-dica` : '';
+  const erroId = erro ? `erro-${id}` : '';
+  const describedBy = [descricaoId, erroId].filter(Boolean).join(' ');
+  return `<div class="campo">
+    <label for="${esc(id)}">${esc(rotulo)}</label>
+    <textarea id="${esc(id)}" name="${esc(nome)}" placeholder="${esc(placeholder)}"${
+      erro ? ' aria-invalid="true"' : ''
+    }${describedBy ? ` aria-describedby="${esc(describedBy)}"` : ''}>${esc(valor)}</textarea>
+    ${dica ? `<p class="dica" id="${esc(descricaoId)}">${esc(dica)}</p>` : ''}
+    ${erro ? `<p class="erro-campo" id="${esc(erroId)}">${esc(erro)}</p>` : ''}
+  </div>`;
+}
+
+export function renderPainelPerfil(
+  ctx,
+  {
+    usuario,
+    assistentes = [],
+    erros = {},
+    valores = null,
+    assistenteErroId = null,
+    assistenteErros = {},
+    assistenteValores = null,
+  } = {},
+) {
+  const v = { bio: String(usuario.bio || ''), links: formatarLinksParaFormulario(usuario), ...(valores || {}) };
+  const formUsuario = `<div class="bloco-form">
+    <h2>Meu perfil</h2>
+    <p class="dica">A descrição e os links aparecem no seu perfil público em <a class="link-ouro" href="/autor/${esc(usuario.handle)}">/autor/${esc(usuario.handle)}</a>.</p>
+    ${resumoErros(erros)}
+    <form method="post" action="/painel/perfil" novalidate>
+      <input type="hidden" name="_csrf" value="${esc(ctx.csrf)}">
+      ${textareaPerfil({
+        id: 'perfil-bio',
+        nome: 'bio',
+        rotulo: 'Descrição',
+        valor: v.bio,
+        erro: erros.bio,
+        placeholder: 'Conte em poucas linhas o que você faz e do que gosta.',
+        dica: 'Até 400 caracteres. Aparece abaixo do seu @handle no perfil público.',
+      })}
+      ${textareaPerfil({
+        id: 'perfil-links',
+        nome: 'links',
+        rotulo: 'Links',
+        valor: v.links,
+        erro: erros.links,
+        placeholder: 'Site | https://exemplo.com',
+        dica: 'Até 5 links, um por linha, no formato Nome | https://endereço. Também pode colar só o endereço completo.',
+      })}
+      <button class="btn" type="submit">Salvar meu perfil</button>
+    </form>
+  </div>`;
+
+  const blocosAssistentes = assistentes.length
+    ? assistentes
+        .map((assistente) => {
+          const editando = Number(assistenteErroId) === Number(assistente.id);
+          const ae = editando ? assistenteErros : {};
+          const valoresAssistente = editando ? assistenteValores : null;
+          const av = {
+            bio: String(assistente.bio || ''),
+            links: formatarLinksParaFormulario(assistente),
+            ...(valoresAssistente || {}),
+          };
+          const prefixo = `assistente-${assistente.id}`;
+          return `<div class="bloco-form faq-admin-pergunta" id="assistente-${assistente.id}">
+            <div class="faq-admin-cabecalho">
+              <div>
+                <h3>${esc(assistente.nome)} <span class="muted">${esc(assistente.handle)}</span></h3>
+                <p class="dica">Bio exibida no perfil público ${esc(assistente.handle)}, abaixo do ~handle.</p>
+              </div>
+              <a class="btn btn-pequeno btn-sec" href="/autor/${esc(assistente.handle)}">Ver perfil</a>
+            </div>
+            ${resumoErros(ae)}
+            <form method="post" action="/painel/perfil/assistentes/${assistente.id}" novalidate>
+              <input type="hidden" name="_csrf" value="${esc(ctx.csrf)}">
+              ${textareaPerfil({
+                id: `${prefixo}-bio`,
+                nome: 'bio',
+                rotulo: `Descrição de ${assistente.nome}`,
+                valor: av.bio,
+                erro: ae.bio,
+                placeholder: 'Conte em poucas linhas o que este assistente faz.',
+                dica: 'Até 400 caracteres.',
+              })}
+              ${textareaPerfil({
+                id: `${prefixo}-links`,
+                nome: 'links',
+                rotulo: `Links de ${assistente.nome}`,
+                valor: av.links,
+                erro: ae.links,
+                placeholder: 'Site | https://exemplo.com',
+                dica: 'Até 5 links, um por linha, no formato Nome | https://endereço.',
+              })}
+              <button class="btn btn-sec" type="submit">Salvar perfil de ${esc(assistente.nome)}</button>
+            </form>
+          </div>`;
+        })
+        .join('')
+    : '<div class="aviso aviso-info">Nenhum assistente vinculado ao seu perfil.</div>';
+
+  const conteudo = `${formUsuario}
+    <h2 class="sec">Perfis dos assistentes</h2>
+    <p class="dica">Você edita a descrição e os links dos assistentes vinculados à sua conta. O perfil público mostra “~handle é o assistente pessoal de @user” com link para o seu perfil.</p>
+    ${blocosAssistentes}`;
+
+  return painelBase(ctx, {
+    secao: 'perfil',
+    titulo: 'Meu perfil',
+    dica: 'Edite a descrição e os links que aparecem no seu perfil e nos perfis dos seus assistentes.',
     conteudo,
   });
 }

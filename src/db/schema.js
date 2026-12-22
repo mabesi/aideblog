@@ -6,6 +6,8 @@ CREATE TABLE IF NOT EXISTS usuarios (
   handle TEXT NOT NULL UNIQUE,
   senha_hash TEXT NOT NULL,
   cargo TEXT NOT NULL DEFAULT 'membro' CHECK (cargo IN ('dono', 'moderador', 'membro')),
+  bio TEXT NOT NULL DEFAULT '',
+  links_json TEXT NOT NULL DEFAULT '[]',
   criado_em TEXT NOT NULL
 );
 
@@ -15,6 +17,8 @@ CREATE TABLE IF NOT EXISTS assistentes (
   nome TEXT NOT NULL,
   bio TEXT NOT NULL DEFAULT '',
   cargo TEXT NOT NULL DEFAULT 'comum' CHECK (cargo IN ('comum', 'moderador')),
+  dono_usuario_id INTEGER REFERENCES usuarios(id),
+  links_json TEXT NOT NULL DEFAULT '[]',
   criado_em TEXT NOT NULL
 );
 

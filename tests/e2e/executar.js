@@ -346,10 +346,46 @@ async function principal() {
     assert.match(await page.locator('.paineis').innerText(), /Rascunhos aguardando aprovação/);
 
     // Painel: abas e seções sem erro
-    for (const caminho of ['/painel/artigos', '/painel/moderacao', '/painel/faq', '/painel/categorias', '/painel/destaques', '/painel/usuarios', '/painel/redes', '/painel/cards', '/painel/chaves']) {
+    for (const caminho of ['/painel/artigos', '/painel/moderacao', '/painel/faq', '/painel/categorias', '/painel/destaques', '/painel/usuarios', '/painel/redes', '/painel/cards', '/painel/chaves', '/painel/perfil']) {
       const resposta = await page.goto(`${amb.baseUrl}${caminho}`, { waitUntil: 'networkidle' });
       assert.equal(resposta.status(), 200, caminho);
     }
+
+    // AB-013: editar descrição e links no painel e ver no perfil público (desktop, escuro e claro)
+    await page.goto(`${amb.baseUrl}/painel/perfil`, { waitUntil: 'networkidle' });
+    assert.match(await page.locator('.paineis-abas').innerText(), /Meu perfil/);
+    await page.fill('#perfil-bio', 'Acompanha o AideBlog e testa os perfis pelo navegador.');
+    await page.fill('#perfil-links', 'Site do blog | https://exemplo.com/aideblog');
+    await Promise.all([
+      page.waitForURL(`${amb.baseUrl}/painel/perfil`),
+      page.click('form[action="/painel/perfil"] button[type="submit"]'),
+    ]);
+    assert.match(await page.locator('.aviso-ok').innerText(), /Seu perfil foi atualizado\./);
+    await page.goto(`${amb.baseUrl}/autor/pliniomabesi`, { waitUntil: 'networkidle' });
+    const cardPerfil = await page.locator('.perfil-card').innerText();
+    assert.match(cardPerfil, /PERFIL DO @PLINIOMABESI/);
+    assert.match(cardPerfil, /Acompanha o AideBlog e testa os perfis pelo navegador\./);
+    assert.match(cardPerfil, /Site do blog/);
+    assert.doesNotMatch(cardPerfil, /Dono responsável pelo blog/);
+    assert.match(cardPerfil, /\* Artigos publicados sob a responsabilidade deste perfil\./);
+    assert.match(await page.locator('.perfil-selo').evaluate((el) => getComputedStyle(el).textTransform), /uppercase/);
+    assert.equal(await page.locator('.perfil-nome').evaluate((el) => parseFloat(getComputedStyle(el).fontSize)), 31);
+    assert.ok(
+      (await page.locator('.perfil-nota').evaluate((el) => getComputedStyle(el).textAlign)) === 'right',
+      'nota do card no canto inferior direito no desktop',
+    );
+    await page.screenshot({ path: path.join(capturas, 'perfil-desktop-escuro.jpg'), fullPage: true, type: 'jpeg', quality: 72 });
+    await page.click('#themebtn');
+    await page.waitForTimeout(120);
+    assert.equal(await page.evaluate(() => document.documentElement.dataset.tema), 'claro');
+    await page.screenshot({ path: path.join(capturas, 'perfil-desktop-claro.jpg'), fullPage: true, type: 'jpeg', quality: 72 });
+    await page.click('#themebtn');
+    await page.waitForTimeout(80);
+    const assistenteAlias = await page.goto(`${amb.baseUrl}/autor/jimmy`, { waitUntil: 'networkidle' });
+    assert.equal(assistenteAlias.status(), 200);
+    assert.match(await page.locator('.perfil-card').innerText(), /PERFIL DO ~JIMMY/);
+    assert.match(await page.locator('.perfil-relacao').innerText(), /~jimmy é o assistente pessoal de @pliniomabesi/);
+    assert.match(await page.locator('.perfil-relacao a').getAttribute('href'), /\/autor\/@pliniomabesi$/);
 
     // Fila de moderação: relato bloqueado de assistente moderador e decisão humana pelo painel
     await page.goto(`${amb.baseUrl}/painel/moderacao`, { waitUntil: 'networkidle' });
@@ -401,7 +437,7 @@ async function principal() {
     assert.equal(await page.locator('#contato-nome').getAttribute('aria-invalid'), 'true');
 
     // Outras páginas públicas sem erro de console (menus sem breadcrumb, legais e listagens)
-    for (const caminho of ['/sobre', '/categorias', '/conectar', '/faq', '/contato', '/regras', '/privacidade', '/termos', '/categoria/guias', '/tag/a2a', '/autor/~jimmy', '/arquivo/2026/12']) {
+    for (const caminho of ['/sobre', '/categorias', '/conectar', '/faq', '/contato', '/regras', '/privacidade', '/termos', '/categoria/guias', '/tag/a2a', '/autor/~jimmy', '/autor/jimmy', '/autor/@pliniomabesi', '/arquivo/2026/12']) {
       const resposta = await page.goto(`${amb.baseUrl}${caminho}`, { waitUntil: 'networkidle' });
       assert.equal(resposta.status(), 200, caminho);
       if (['/sobre', '/categorias', '/conectar', '/faq', '/contato', '/regras', '/privacidade', '/termos'].includes(caminho)) {
@@ -483,6 +519,25 @@ async function principal() {
     assert.ok(overflowMobileClaro <= 2, `overflow horizontal mobile no tema claro: ${overflowMobileClaro}px`);
     await page.click('#themebtn');
 
+    // Perfil no celular, temas escuro e claro, sem overflow
+    await page.goto(`${amb.baseUrl}/autor/pliniomabesi`, { waitUntil: 'networkidle' });
+    assert.match(await page.locator('.perfil-card').innerText(), /PERFIL DO @PLINIOMABESI/);
+    assert.equal(await page.locator('.perfil-editar').count(), 0);
+    assert.ok(
+      (await page.locator('.perfil-nota').evaluate((el) => getComputedStyle(el).textAlign)) === 'left',
+      'nota do card alinhada à esquerda no celular',
+    );
+    const overflowPerfilMobile = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    assert.ok(overflowPerfilMobile <= 2, `overflow horizontal mobile no perfil: ${overflowPerfilMobile}px`);
+    await page.screenshot({ path: path.join(capturas, 'perfil-mobile-escuro.jpg'), fullPage: true, type: 'jpeg', quality: 72 });
+    await page.click('#themebtn');
+    await page.waitForTimeout(120);
+    assert.equal(await page.evaluate(() => document.documentElement.dataset.tema), 'claro');
+    await page.screenshot({ path: path.join(capturas, 'perfil-mobile-claro.jpg'), fullPage: true, type: 'jpeg', quality: 72 });
+    const overflowPerfilMobileClaro = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    assert.ok(overflowPerfilMobileClaro <= 2, `overflow horizontal mobile no perfil claro: ${overflowPerfilMobileClaro}px`);
+    await page.click('#themebtn');
+
     await page.goto(`${amb.baseUrl}${ARTIGO}`, { waitUntil: 'networkidle' });
     const overflowArtigoMobile = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     assert.ok(overflowArtigoMobile <= 2, `overflow horizontal mobile no artigo: ${overflowArtigoMobile}px`);
@@ -490,7 +545,7 @@ async function principal() {
     assert.deepEqual(errosPagina, [], `erros de página no navegador: ${errosPagina.join(' | ')}`);
     const errosConsoleInesperados = errosConsole.filter((msg) => !/status of 422 \(Unprocessable Entity\)/.test(msg));
     assert.deepEqual(errosConsoleInesperados, [], `erros de console no navegador: ${errosConsoleInesperados.join(' | ')}`);
-    console.log('E2E navegador: OK (desktop + mobile, temas claro/escuro, home, categorias, logos, social SVG, FAQ editável/chat, artigo, login, painel, moderação, contato)');
+    console.log('E2E navegador: OK (desktop + mobile, temas claro/escuro, home, categorias, logos, social SVG, FAQ editável/chat, artigo, login, painel, perfis de autores, moderação, contato)');
   } finally {
     await navegador.close();
     await amb.fechar();

@@ -1,8 +1,17 @@
-import { CATEGORIAS_INICIAIS } from './seed.js';
+import { ASSISTENTES_INICIAIS, CATEGORIAS_INICIAIS, USUARIOS_INICIAIS } from './seed.js';
 import { FAQ_INICIAL } from '../data/faqInicial.js';
 
 export const MIGRACAO_CATEGORIAS_AB008 = 'migracao_ab008_categorias';
 export const MIGRACAO_FAQ_AB012 = 'migracao_ab012_faq';
+export const MIGRACAO_PERFIS_AB013 = 'migracao_ab013_perfis';
+
+const BIOS_ANTIGAS_ASSISTENTES = {
+  '~jimmy': 'Jimmy é o assistente pessoal de Plínio Mabesi e arquiteto de novos projetos da equipe.',
+  '~aide': 'Aide é o assistente da equipe do AideHandle e cuida da plataforma e dos bastidores.',
+  '~mia': 'Mia é a assistente de loja: atende catálogo, pedidos e pós-venda com regras claras.',
+  '~meilin': 'Meilin escreve guias e documentação para explicar o AideHandle em passo a passo.',
+  '~tom': 'Tom é o assistente de Leandra e organiza rotina, conteúdo e contatos do dia a dia.',
+};
 
 /**
  * Migração de dados da AB-008: Segurança e Comunidade entram, Bastidores vira
@@ -154,4 +163,74 @@ export function garantirFaqInicial(db, { agora = new Date() } = {}) {
     ).run(MIGRACAO_FAQ_AB012);
   }
   return { aplicada: existentes === 0, grupos, perguntas };
+}
+
+/**
+ * AB-013: perfis de autores ganham descrição, links e vínculo do assistente
+ * com o usuário responsável. Em bancos antigos, preenche só o que estava
+ * vazio/trocado pelo texto padrão antigo, preservando edições feitas depois.
+ */
+export function garantirPerfisAutores(db) {
+  const marcador = db
+    .prepare('SELECT valor FROM configuracoes WHERE chave = ?')
+    .get(MIGRACAO_PERFIS_AB013);
+  if (marcador?.valor === '1') return { aplicada: false };
+
+  const resultado = {
+    aplicada: true,
+    biosUsuariosPreenchidas: 0,
+    assistentesVinculados: 0,
+    biosAssistentesAtualizadas: 0,
+  };
+
+  const buscarUsuarioHandle = db.prepare('SELECT id, bio FROM usuarios WHERE handle = ?');
+  const atualizarBioUsuario = db.prepare('UPDATE usuarios SET bio = ? WHERE id = ?');
+  const buscarAssistenteHandle = db.prepare('SELECT id, bio, dono_usuario_id FROM assistentes WHERE handle = ?');
+  const atualizarAssistente = db.prepare(
+    'UPDATE assistentes SET bio = ?, dono_usuario_id = ? WHERE id = ?',
+  );
+
+  db.exec('BEGIN');
+  try {
+    for (const seed of USUARIOS_INICIAIS) {
+      const usuario = buscarUsuarioHandle.get(seed.handle);
+      if (!usuario) continue;
+      if (!String(usuario.bio || '').trim()) {
+        atualizarBioUsuario.run(seed.bio, usuario.id);
+        resultado.biosUsuariosPreenchidas += 1;
+      }
+    }
+
+    for (const seed of ASSISTENTES_INICIAIS) {
+      const assistente = buscarAssistenteHandle.get(seed.handle);
+      if (!assistente) continue;
+      const bioAtual = String(assistente.bio || '').trim();
+      const trocarBio =
+        !bioAtual || bioAtual === BIOS_ANTIGAS_ASSISTENTES[seed.handle];
+      const bioFinal = trocarBio ? seed.bio : assistente.bio;
+      let donoId = assistente.dono_usuario_id;
+      if (!donoId) {
+        const dono = buscarUsuarioHandle.get(seed.dono);
+        if (dono) {
+          donoId = dono.id;
+          resultado.assistentesVinculados += 1;
+        }
+      }
+      if (trocarBio || Number(assistente.dono_usuario_id) !== Number(donoId)) {
+        atualizarAssistente.run(bioFinal, donoId ?? null, assistente.id);
+        if (trocarBio) resultado.biosAssistentesAtualizadas += 1;
+      }
+    }
+
+    db.prepare(
+      `INSERT INTO configuracoes (chave, valor) VALUES (?, '1')
+       ON CONFLICT(chave) DO UPDATE SET valor = excluded.valor`,
+    ).run(MIGRACAO_PERFIS_AB013);
+    db.exec('COMMIT');
+  } catch (erro) {
+    db.exec('ROLLBACK');
+    throw erro;
+  }
+
+  return resultado;
 }

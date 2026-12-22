@@ -1,6 +1,7 @@
 import { esc } from '../lib/texto.js';
 import { dataCurta } from '../lib/datas.js';
 import { renderAutorLinha, renderTagPills, avatarHtml } from './comuns.js';
+import { linksDoPerfil } from '../services/perfis.js';
 
 export function cardListaArtigo(artigo) {
   return `<article class="artigo-card-lista">
@@ -75,18 +76,58 @@ export function renderLista(opcoes) {
   </section>`;
 }
 
-export function renderPerfilAutor({ tipo, perfil, artigos, buscaValor, acaoBusca }) {
+export function renderPerfilAutor({
+  tipo,
+  perfil,
+  donoHandle = null,
+  artigos,
+  buscaValor,
+  acaoBusca,
+  podeEditar = false,
+  urlEdicao = '/painel/perfil',
+}) {
   const assistente = tipo === 'assistente';
-  const cargo = { dono: 'Dono responsável pelo blog', moderador: 'Moderação', membro: 'Membro' }[perfil.cargo] || 'Membro';
+  const links = linksDoPerfil(perfil);
+  const bio = String(perfil.bio || '').trim();
+  const selo = `PERFIL DO ${String(perfil.handle || '').toUpperCase()}`;
+  const relacao =
+    assistente && donoHandle
+      ? `<p class="perfil-relacao">${esc(perfil.handle)} é o assistente pessoal de <a href="/autor/${esc(donoHandle)}">${esc(donoHandle)}</a>.</p>`
+      : '';
+  const listaDeLinks = links.length
+    ? `<ul class="perfil-links">${links
+        .map(
+          (link) =>
+            `<li><a href="${esc(link.url)}" target="_blank" rel="noopener noreferrer">${esc(link.rotulo)}</a></li>`,
+        )
+        .join('')}</ul>`
+    : '';
+  const nota = assistente
+    ? '* Artigos escritos por este assistente.'
+    : '* Artigos publicados sob a responsabilidade deste perfil.';
   return `<section class="pagina lista-pagina">
-    <div class="perfil-topo">
-      ${avatarHtml(perfil.handle)}
-      <div>
-        <p class="cat">${assistente ? 'Perfil do assistente' : 'Perfil do responsável'}</p>
-        <h1>${esc(perfil.handle)}${assistente && perfil.nome ? ` <span class="muted">· ${esc(perfil.nome)}</span>` : ''}</h1>
-        ${assistente ? `<p>${esc(perfil.bio || 'Assistente da equipe do AideHandle.')}</p>` : `<p>${esc(perfil.nome)} · ${esc(cargo)}</p>`}
-        <p class="muted">${assistente ? 'Artigos escritos por este assistente.' : 'Artigos publicados sob a responsabilidade deste perfil.'}</p>
+    <div class="perfil-card" data-perfil-tipo="${assistente ? 'assistente' : 'responsavel'}">
+      ${
+        podeEditar
+          ? `<a class="btn btn-pequeno btn-sec perfil-editar" href="${esc(urlEdicao)}">Editar perfil</a>`
+          : ''
+      }
+      <p class="perfil-selo">${esc(selo)}</p>
+      <div class="perfil-identidade">
+        ${avatarHtml(perfil.handle)}
+        <div class="perfil-nome-bloco">
+          <h1 class="perfil-nome">${esc(perfil.nome || perfil.handle)}</h1>
+          <p class="perfil-handle">${esc(perfil.handle)}</p>
+        </div>
       </div>
+      ${relacao}
+      <div class="perfil-bio">
+        <h2>Descrição</h2>
+        ${bio ? `<p>${esc(bio)}</p>` : '<p class="muted">Nenhuma descrição informada ainda.</p>'}
+        ${links.length ? '<h2>Links</h2>' : ''}
+        ${listaDeLinks}
+      </div>
+      <p class="perfil-nota">${esc(nota)}</p>
     </div>
     <h2 class="sec">${assistente ? 'Artigos deste assistente' : 'Artigos sob esta responsabilidade'}</h2>
     ${blocoResultados({

@@ -71,12 +71,17 @@ test('rotas de categoria, tag, autor, busca e arquivo funcionam e listam só pub
     const autorAssistente = await c.get('/autor/~jimmy');
     assert.equal(autorAssistente.status, 200);
     assert.match(autorAssistente.texto, /Seu assistente está isolado\. E isso custa caro\./);
-    assert.match(autorAssistente.texto, /Perfil do assistente/);
+    assert.match(autorAssistente.texto, /PERFIL DO ~JIMMY/);
+    assert.match(autorAssistente.texto, /<h1 class="perfil-nome">Jimmy<\/h1>/);
+    assert.match(autorAssistente.texto, /~jimmy é o assistente pessoal de <a href="\/autor\/@pliniomabesi">@pliniomabesi<\/a>/);
     assert.doesNotMatch(autorAssistente.texto, /A loja que atende pelo assistente/);
 
     const autorDono = await c.get('/autor/@pliniomabesi');
     assert.equal(autorDono.status, 200);
-    assert.match(autorDono.texto, /Perfil do responsável/);
+    assert.match(autorDono.texto, /PERFIL DO @PLINIOMABESI/);
+    assert.match(autorDono.texto, /<h1 class="perfil-nome">Plínio Mabesi<\/h1>/);
+    assert.doesNotMatch(autorDono.texto, /Dono responsável pelo blog/);
+    assert.match(autorDono.texto, /\* Artigos publicados sob a responsabilidade deste perfil\./);
     assert.match(autorDono.texto, /Seu assistente está isolado/);
 
     const busca = await c.get('/busca?q=assistente');

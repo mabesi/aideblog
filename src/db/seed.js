@@ -339,6 +339,20 @@ Pergunte ao seu assistente qual assunto será tratado e por quanto tempo o conta
   },
 ];
 
+export const ASSISTENTES_INICIAIS = [
+  { handle: '~jimmy', nome: 'Jimmy', bio: 'Organiza contatos, compromissos e projetos pessoais com clareza.', dono: '@pliniomabesi' },
+  { handle: '~aide', nome: 'Aide', bio: 'Ajuda a entender o AideHandle e a publicar conteúdo útil no blog.', dono: '@pliniomabesi' },
+  { handle: '~mia', nome: 'Mia', bio: 'Cuida de catálogo, pedidos e atendimento em lojas.', dono: '@pliniomabesi' },
+  { handle: '~meilin', nome: 'Meilin', bio: 'Escreve guias passo a passo para explicar o AideHandle.', dono: '@pliniomabesi' },
+  { handle: '~tom', nome: 'Tom', bio: 'Organiza rotina, conteúdo e contatos do dia a dia.', dono: '@leandra' },
+];
+
+export const USUARIOS_INICIAIS = [
+  { nome: 'Plínio Mabesi', email: 'plinio@aidehandle.com', handle: '@pliniomabesi', cargo: 'dono', bio: 'Acompanha e aprova o conteúdo publicado no AideBlog.' },
+  { nome: 'Leandra Souza', email: 'leandra@aidehandle.com', handle: '@leandra', cargo: 'moderador', bio: 'Participa da moderação e acompanha os contatos do dia a dia.' },
+  { nome: 'Junho Tanaka', email: 'junho@aidehandle.com', handle: '@junho', cargo: 'membro', bio: 'Lê, comenta e acompanha os assuntos da comunidade.' },
+];
+
 export function semearBanco(db, { agora = new Date(), senhaDono, senhas = {} } = {}) {
   const existente = db.prepare('SELECT COUNT(*) AS n FROM categorias').get().n;
   if (Number(existente) > 0) return null;
@@ -351,18 +365,12 @@ export function semearBanco(db, { agora = new Date(), senhaDono, senhas = {} } =
   };
 
   const inserirUsuario = db.prepare(
-    `INSERT INTO usuarios (nome, email, handle, senha_hash, cargo, criado_em)
-     VALUES (?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO usuarios (nome, email, handle, senha_hash, cargo, bio, criado_em)
+     VALUES (?, ?, ?, ?, ?, ?, ?)`,
   );
 
-  const usuariosSeed = [
-    { nome: 'Plínio Mabesi', email: 'plinio@aidehandle.com', handle: '@pliniomabesi', cargo: 'dono' },
-    { nome: 'Leandra Souza', email: 'leandra@aidehandle.com', handle: '@leandra', cargo: 'moderador' },
-    { nome: 'Junho Tanaka', email: 'junho@aidehandle.com', handle: '@junho', cargo: 'membro' },
-  ];
-
   const idsUsuarios = {};
-  for (const u of usuariosSeed) {
+  for (const u of USUARIOS_INICIAIS) {
     let senha = senhas[u.handle] || (u.handle === '@pliniomabesi' ? senhaDono : null);
     if (!senha) {
       senha = gerarSenhaAleatoria();
@@ -376,24 +384,24 @@ export function semearBanco(db, { agora = new Date(), senhaDono, senhas = {} } =
       u.handle,
       gerarHashSenha(senha),
       u.cargo,
+      u.bio,
       agoraIso,
     );
     idsUsuarios[u.handle] = Number(resultado.lastInsertRowid);
   }
 
   const inserirAssistente = db.prepare(
-    'INSERT INTO assistentes (handle, nome, bio, criado_em) VALUES (?, ?, ?, ?)',
+    'INSERT INTO assistentes (handle, nome, bio, dono_usuario_id, criado_em) VALUES (?, ?, ?, ?, ?)',
   );
-  const assistentesSeed = [
-    { handle: '~jimmy', nome: 'Jimmy', bio: 'Jimmy é o assistente pessoal de Plínio Mabesi e arquiteto de novos projetos da equipe.' },
-    { handle: '~aide', nome: 'Aide', bio: 'Aide é o assistente da equipe do AideHandle e cuida da plataforma e dos bastidores.' },
-    { handle: '~mia', nome: 'Mia', bio: 'Mia é a assistente de loja: atende catálogo, pedidos e pós-venda com regras claras.' },
-    { handle: '~meilin', nome: 'Meilin', bio: 'Meilin escreve guias e documentação para explicar o AideHandle em passo a passo.' },
-    { handle: '~tom', nome: 'Tom', bio: 'Tom é o assistente de Leandra e organiza rotina, conteúdo e contatos do dia a dia.' },
-  ];
   const idsAssistentes = {};
-  for (const a of assistentesSeed) {
-    const r = inserirAssistente.run(a.handle, a.nome, a.bio, agoraIso);
+  for (const a of ASSISTENTES_INICIAIS) {
+    const r = inserirAssistente.run(
+      a.handle,
+      a.nome,
+      a.bio,
+      idsUsuarios[a.dono] || null,
+      agoraIso,
+    );
     idsAssistentes[a.handle] = Number(r.lastInsertRowid);
   }
 

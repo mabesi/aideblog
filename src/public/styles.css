@@ -445,10 +445,23 @@ table.tabela textarea{width:100%;min-height:70px;padding:8px;border-radius:8px;b
 .artigo-card-lista p{color:var(--mut);margin:6px 0;font-size:15px}
 .lista-paginacao{display:flex;gap:10px;justify-content:center;margin:26px 0}
 .erro-pagina{padding:60px 0}
-.perfil-topo{display:flex;gap:18px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:22px;margin-bottom:24px}
-.perfil-topo .avatar{width:70px;height:70px;font-size:28px}
-.perfil-topo h1{margin:0 0 4px;font-size:28px}
-.perfil-topo p{margin:4px 0;color:var(--mut)}
+.perfil-card{position:relative;display:flex;flex-direction:column;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:22px 24px 16px;margin-bottom:24px}
+.perfil-card .perfil-selo{align-self:flex-start;margin:-6px 0 12px;padding:3px 9px;border:1px solid var(--line2);border-radius:999px;background:var(--panel);color:var(--dim);font-size:10px;font-weight:800;letter-spacing:1.6px;line-height:1.4;text-transform:uppercase}
+.perfil-card .perfil-identidade{display:flex;align-items:center;gap:16px;padding-right:120px}
+.perfil-card .perfil-identidade .avatar{width:70px;height:70px;font-size:28px;flex:none}
+.perfil-card .perfil-nome{margin:0;font-size:31px;line-height:1.1;letter-spacing:-.4px}
+.perfil-card .perfil-handle{margin:4px 0 0;color:var(--dim);font-size:14px;font-weight:600;line-height:1.4;letter-spacing:.2px}
+.perfil-card .perfil-relacao{margin:14px 0 0;color:var(--mut);font-size:15px;line-height:1.5}
+.perfil-card .perfil-relacao a{color:var(--ouro-escuro);font-weight:700}
+.perfil-card .perfil-bio{margin-top:16px;padding-top:14px;border-top:1px solid var(--line)}
+.perfil-card .perfil-bio h2{margin:0 0 4px;color:var(--dim);font-size:11px;line-height:1.4;text-transform:uppercase;letter-spacing:1.5px}
+.perfil-card .perfil-bio h2 + p{margin:0}
+.perfil-card .perfil-bio p{color:var(--mut);font-size:15px;line-height:1.55;white-space:pre-line}
+.perfil-card .perfil-links{list-style:none;margin:12px 0 0;padding:0;display:flex;flex-wrap:wrap;gap:8px}
+.perfil-card .perfil-links a{display:inline-flex;align-items:center;max-width:100%;padding:7px 11px;border:1px solid var(--line2);border-radius:10px;background:var(--panel);color:var(--txt);font-size:13.5px;font-weight:700;text-decoration:none;overflow-wrap:anywhere}
+.perfil-card .perfil-links a:hover{border-color:var(--ouro)}
+.perfil-card .perfil-nota{margin:18px 0 0;text-align:right;color:var(--dim);font-size:12px;font-style:italic;line-height:1.4;opacity:.9}
+.perfil-card .perfil-editar{position:absolute;top:16px;right:18px}
 .entrar-caixa{max-width:460px;margin:30px auto 60px;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:28px}
 .entrar-caixa h1{margin:0 0 6px;font-size:28px}
 .entrar-caixa .lead{font-size:16px;margin:0 0 18px}
@@ -553,6 +566,13 @@ footer:before{content:"";position:absolute;inset:0 0 auto;height:4px;background:
   .footin{grid-template-columns:1fr;gap:22px}
   .meta{align-items:flex-start}
   .painel-topo h1{font-size:25px}
+  .perfil-card{padding:18px 16px 14px}
+  .perfil-card .perfil-identidade{padding-right:0;flex-wrap:wrap;gap:12px}
+  .perfil-card .perfil-identidade .avatar{width:58px;height:58px;font-size:24px}
+  .perfil-card .perfil-nome{font-size:25px}
+  .perfil-card .perfil-editar{position:static;align-self:flex-start;order:-1;margin:0 0 8px}
+  .perfil-card .perfil-selo{margin:-4px 0 10px}
+  .perfil-card .perfil-nota{text-align:left;margin-top:16px}
   .faixa-cta{padding:20px}
   .chat-painel{right:12px;bottom:78px;width:calc(100vw - 24px);height:min(460px,calc(100vh - 100px))}
   .chat-topo{padding:12px 13px}

@@ -3,7 +3,7 @@ import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { SCHEMA_SQL } from './schema.js';
 import { semearBanco } from './seed.js';
-import { aplicarMigracoesDeDados, garantirFaqInicial } from './migracoes.js';
+import { aplicarMigracoesDeDados, garantirFaqInicial, garantirPerfisAutores } from './migracoes.js';
 
 export function abrirBanco({
   arquivo = ':memory:',
@@ -28,6 +28,7 @@ export function abrirBanco({
   }
   db.infoMigracaoCategorias = aplicarMigracoesDeDados(db, { agora });
   db.infoFaqInicial = garantirFaqInicial(db, { agora });
+  db.infoPerfisAutores = garantirPerfisAutores(db);
   db.infoSeed = info;
   return db;
 }
@@ -37,9 +38,22 @@ function aplicarMigracoesEstruturais(db) {
   if (!colunasAssistentes.includes('cargo')) {
     db.exec("ALTER TABLE assistentes ADD COLUMN cargo TEXT NOT NULL DEFAULT 'comum' CHECK (cargo IN ('comum', 'moderador'))");
   }
+  if (!colunasAssistentes.includes('dono_usuario_id')) {
+    db.exec('ALTER TABLE assistentes ADD COLUMN dono_usuario_id INTEGER REFERENCES usuarios(id)');
+  }
+  if (!colunasAssistentes.includes('links_json')) {
+    db.exec("ALTER TABLE assistentes ADD COLUMN links_json TEXT NOT NULL DEFAULT '[]'");
+  }
   const colunasCategorias = db.prepare('PRAGMA table_info(categorias)').all().map((c) => c.name);
   if (!colunasCategorias.includes('capa_url')) {
     db.exec('ALTER TABLE categorias ADD COLUMN capa_url TEXT');
+  }
+  const colunasUsuarios = db.prepare('PRAGMA table_info(usuarios)').all().map((c) => c.name);
+  if (!colunasUsuarios.includes('bio')) {
+    db.exec("ALTER TABLE usuarios ADD COLUMN bio TEXT NOT NULL DEFAULT ''");
+  }
+  if (!colunasUsuarios.includes('links_json')) {
+    db.exec("ALTER TABLE usuarios ADD COLUMN links_json TEXT NOT NULL DEFAULT '[]'");
   }
 }
 
