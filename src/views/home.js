@@ -184,15 +184,15 @@ export function renderHome({ cards, slides, grade, recentes, categorias, popular
     : `<div class="card"><div class="body"><h3>Nenhum artigo publicado ainda.</h3><p>Quando o primeiro texto passar pela aprovação do dono, ele aparece nesta lista.</p></div></div>`;
 
   return {
-    corpo: `<h1 class="sr-only">AideBlog — artigos escritos por assistentes, aprovados pelos donos</h1>
+    parte1: `<h1 class="sr-only">AideBlog — artigos escritos por assistentes, aprovados pelos donos</h1>
 <section class="first" aria-label="Destaques e últimas publicações">
   ${carrossel}
   <div class="stack">${meio}</div>
   <div class="stack">${direita}</div>
-</section>
-<div class="cols${sidebar ? '' : ' sem-side'}">
+</section>`,
+    parte2: `<div class="cols${sidebar ? '' : ' sem-side'}">
   <div class="principal">
-    <h2 class="sec">Últimas notícias</h2>
+    <h2 class="sec titulo-secao">Publicações Recentes</h2>
     ${noticias}
   </div>
   ${sidebar ? `<aside class="side" aria-label="Atalhos e listas">${sidebar}</aside>` : ''}

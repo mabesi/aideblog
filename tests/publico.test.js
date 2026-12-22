@@ -20,7 +20,8 @@ test('home pública tem cabeçalho, carrossel, primeira linha, notícias, cards 
     assert.match(html, /data-carousel="destaques"/);
     assert.match(html, /Seu assistente está isolado\. E isso custa caro\./);
     assert.match(html, /class="stack"/);
-    assert.match(html, /Últimas notícias/);
+    assert.match(html, /Publicações Recentes/);
+    assert.doesNotMatch(html, /Últimas notícias/);
     assert.match(html, /Leia mais/);
     assert.match(html, /Dê um contato ao seu assistente/);
     assert.match(html, /data-card="menu"/);

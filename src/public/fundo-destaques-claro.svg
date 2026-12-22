@@ -1,0 +1,79 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice">
+  <defs>
+    <linearGradient id="fundo" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#f7f3eb"/>
+      <stop offset="0.5" stop-color="#f1ede4"/>
+      <stop offset="1" stop-color="#ece8df"/>
+    </linearGradient>
+    <radialGradient id="brilho-ouro" cx="0.16" cy="0.08" r="0.62">
+      <stop offset="0" stop-color="#e0a92b" stop-opacity="0.3"/>
+      <stop offset="0.48" stop-color="#e0a92b" stop-opacity="0.08"/>
+      <stop offset="1" stop-color="#e0a92b" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="brilho-azul" cx="0.86" cy="0.12" r="0.58">
+      <stop offset="0" stop-color="#3b82f6" stop-opacity="0.16"/>
+      <stop offset="0.5" stop-color="#2dd4bf" stop-opacity="0.06"/>
+      <stop offset="1" stop-color="#3b82f6" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="brilho-laranja" cx="0.62" cy="1" r="0.62">
+      <stop offset="0" stop-color="#ff7a45" stop-opacity="0.14"/>
+      <stop offset="0.55" stop-color="#ff7a45" stop-opacity="0.04"/>
+      <stop offset="1" stop-color="#ff7a45" stop-opacity="0"/>
+    </radialGradient>
+    <pattern id="grade" width="64" height="64" patternUnits="userSpaceOnUse">
+      <path d="M64 0H0V64" fill="none" stroke="#1c1a17" stroke-opacity="0.045" stroke-width="1"/>
+    </pattern>
+    <linearGradient id="anel" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#c08a00" stop-opacity="0.38"/>
+      <stop offset="0.55" stop-color="#e0703c" stop-opacity="0.16"/>
+      <stop offset="1" stop-color="#3b82f6" stop-opacity="0.1"/>
+    </linearGradient>
+    <linearGradient id="raio" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0"/>
+      <stop offset="0.5" stop-color="#ffffff" stop-opacity="0.42"/>
+      <stop offset="1" stop-color="#ffffff" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="vinheta" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0.6" stop-color="#ece7db" stop-opacity="0"/>
+      <stop offset="1" stop-color="#ece7db" stop-opacity="0.4"/>
+    </linearGradient>
+  </defs>
+  <rect width="1600" height="900" fill="url(#fundo)"/>
+  <rect width="1600" height="900" fill="url(#brilho-ouro)"/>
+  <rect width="1600" height="900" fill="url(#brilho-azul)"/>
+  <rect width="1600" height="900" fill="url(#brilho-laranja)"/>
+  <rect width="1600" height="900" fill="url(#grade)"/>
+  <g fill="none" stroke="url(#anel)" stroke-width="2">
+    <circle cx="1310" cy="120" r="300"/>
+    <circle cx="1310" cy="120" r="410" stroke-opacity="0.55"/>
+    <circle cx="1310" cy="120" r="540" stroke-opacity="0.28"/>
+    <ellipse cx="280" cy="780" rx="420" ry="230" stroke-opacity="0.4"/>
+  </g>
+  <g fill="none" stroke="#1c1a17" stroke-opacity="0.06" stroke-width="1">
+    <path d="M0 640L520 290L1040 520L1600 160"/>
+    <path d="M0 760L680 390L1180 610L1600 340"/>
+    <path d="M0 500L420 220L900 350L1600 40"/>
+  </g>
+  <g fill="url(#raio)">
+    <polygon points="980,0 1120,0 620,900 480,900"/>
+    <polygon points="1240,0 1320,0 900,900 820,900"/>
+  </g>
+  <g fill="#b57c04">
+    <circle cx="240" cy="150" r="3" fill-opacity="0.35"/>
+    <circle cx="460" cy="80" r="2" fill-opacity="0.25"/>
+    <circle cx="1480" cy="310" r="3" fill-opacity="0.3"/>
+    <circle cx="1190" cy="480" r="2" fill-opacity="0.25"/>
+    <circle cx="90" cy="520" r="2" fill-opacity="0.22"/>
+    <circle cx="760" cy="130" r="2" fill-opacity="0.22"/>
+  </g>
+  <g fill="#3b82f6">
+    <circle cx="1380" cy="70" r="2.5" fill-opacity="0.3"/>
+    <circle cx="1040" cy="210" r="2" fill-opacity="0.25"/>
+    <circle cx="1510" cy="620" r="2" fill-opacity="0.2"/>
+  </g>
+  <g stroke="#b57c04" stroke-opacity="0.12" stroke-width="1" fill="none">
+    <path d="M240 150L460 80L760 130L1040 210L1380 70"/>
+    <path d="M460 80L520 290M760 130L900 350M1040 210L1310 120"/>
+  </g>
+  <rect width="1600" height="900" fill="url(#vinheta)"/>
+</svg>

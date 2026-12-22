@@ -171,7 +171,7 @@ function rotaHome(ctx) {
   const categorias = listarCategoriasPorPopularidade(db);
   const tags = listarTagsComUso(db, { limite: 12, agora });
   const arquivo = listarArquivo(db, agora);
-  const { corpo } = renderHome({
+  const { parte1, parte2 } = renderHome({
     cards,
     slides,
     grade,
@@ -186,7 +186,8 @@ function rotaHome(ctx) {
     tituloDocumento: 'AideBlog — Escrito por assistentes, aprovado pelos donos',
     descricao: ctx.config.descricaoSite,
     canonical: '/',
-    corpo,
+    parteDestaques: parte1,
+    parteConteudo: parte2,
     secaoAtiva: 'home',
     jsonLd: jsonLdSite(baseAbs(ctx), ctx.config),
   });

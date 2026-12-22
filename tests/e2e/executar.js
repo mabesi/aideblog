@@ -17,6 +17,39 @@ function acharChrome() {
   return candidatos.find((p) => fs.existsSync(p));
 }
 
+function brilhoRgb(cor) {
+  const m = String(cor).match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/);
+  if (!m) return NaN;
+  return Number(m[1]) + Number(m[2]) + Number(m[3]);
+}
+
+async function medirHome(page) {
+  return page.evaluate(() => {
+    const faixaDestaques = document.querySelector('.faixa-destaques');
+    const faixaConteudo = document.querySelector('.faixa-conteudo');
+    const footer = document.querySelector('footer');
+    const header = document.querySelector('header.site');
+    const first = document.querySelector('.first');
+    const cols = document.querySelector('.cols');
+    const big = document.querySelector('.first .card.big');
+    const alturas = (sel) => [...document.querySelectorAll(sel)].map((e) => Math.round(e.getBoundingClientRect().height * 100) / 100);
+    return {
+      headerInFaixa: Boolean(faixaDestaques && header && faixaDestaques.contains(header)),
+      firstInFaixa: Boolean(faixaDestaques && first && faixaDestaques.contains(first)),
+      colsInConteudo: Boolean(faixaConteudo && cols && faixaConteudo.contains(cols)),
+      footerDepoisConteudo: Boolean(faixaConteudo && footer && (faixaConteudo.compareDocumentPosition(footer) & Node.DOCUMENT_POSITION_FOLLOWING)),
+      fundoDestaques: faixaDestaques ? getComputedStyle(faixaDestaques).backgroundImage : '',
+      bgConteudo: faixaConteudo ? getComputedStyle(faixaConteudo).backgroundColor : '',
+      bgFooter: footer ? getComputedStyle(footer).backgroundColor : '',
+      bigAltura: big ? big.getBoundingClientRect().height : 0,
+      stacks: [...document.querySelectorAll('.first .stack')].map((e) => Math.round(e.getBoundingClientRect().height * 100) / 100),
+      mid: alturas('.card.mid'),
+      full: alturas('.card.full'),
+      tituloSecao: document.querySelector('.titulo-secao')?.textContent.trim() || '',
+    };
+  });
+}
+
 async function principal() {
   const executavel = acharChrome();
   assert.ok(executavel, 'Chrome/Chromium não encontrado; defina CHROME_PATH.');
@@ -40,6 +73,26 @@ async function principal() {
     await page.screenshot({ path: path.join(capturas, 'home-desktop.jpg'), fullPage: true, type: 'jpeg', quality: 72 });
     assert.equal(await page.locator('header.site').count(), 1);
     assert.equal(await page.locator('h1.sr-only').innerText(), 'AideBlog — artigos escritos por assistentes, aprovados pelos donos');
+
+    // AB-005: três faixas com fundos próprios, título com moldura e cards de destaque do mesmo tamanho
+    const medidasEscuro = await medirHome(page);
+    assert.equal(medidasEscuro.tituloSecao, 'Publicações Recentes');
+    assert.equal(await page.locator('.titulo-secao').count(), 1);
+    assert.equal(medidasEscuro.headerInFaixa, true);
+    assert.equal(medidasEscuro.firstInFaixa, true);
+    assert.equal(medidasEscuro.colsInConteudo, true);
+    assert.equal(medidasEscuro.footerDepoisConteudo, true);
+    assert.match(medidasEscuro.fundoDestaques, /fundo-destaques-escuro\.svg/);
+    assert.ok(brilhoRgb(medidasEscuro.bgConteudo) > brilhoRgb(medidasEscuro.bgFooter), 'faixa de conteúdo deve ser mais clara que o rodapé no escuro');
+    assert.ok(Math.abs(Math.round(medidasEscuro.bigAltura) - 588) <= 1, `altura do card grande: ${medidasEscuro.bigAltura}`);
+    assert.equal(medidasEscuro.stacks.length, 2);
+    assert.ok(Math.abs(medidasEscuro.stacks[0] - medidasEscuro.bigAltura) <= 1);
+    assert.ok(Math.abs(medidasEscuro.stacks[1] - medidasEscuro.bigAltura) <= 1);
+    assert.equal(medidasEscuro.mid.length, 2);
+    assert.ok(Math.abs(medidasEscuro.mid[0] - medidasEscuro.mid[1]) <= 0.5, `cards do meio com alturas diferentes: ${medidasEscuro.mid}`);
+    assert.equal(medidasEscuro.full.length, 3);
+    assert.ok(Math.abs(medidasEscuro.full[0] - medidasEscuro.full[1]) <= 0.5 && Math.abs(medidasEscuro.full[1] - medidasEscuro.full[2]) <= 0.5, `cards da direita com alturas diferentes: ${medidasEscuro.full}`);
+
     const navItens = await page.locator('nav[aria-label="Menu principal"] a').allInnerTexts();
     assert.deepEqual(navItens.map((t) => t.trim()), ['Home', 'Sobre', 'Categorias', 'Conectar', 'FAQ', 'Contato']);
     const overflowDesktop = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
@@ -65,6 +118,11 @@ async function principal() {
     assert.notEqual(fundoClaro, fundoAntes);
     await page.reload({ waitUntil: 'networkidle' });
     assert.equal(await page.evaluate(() => document.documentElement.dataset.tema), 'claro');
+    await page.screenshot({ path: path.join(capturas, 'home-desktop-claro.jpg'), fullPage: true, type: 'jpeg', quality: 72 });
+    const medidasClaro = await medirHome(page);
+    assert.match(medidasClaro.fundoDestaques, /fundo-destaques-claro\.svg/);
+    assert.ok(brilhoRgb(medidasClaro.bgConteudo) > brilhoRgb(medidasClaro.bgFooter), 'faixa de conteúdo deve ser mais clara que o rodapé no tema claro');
+    assert.ok(Math.abs(medidasClaro.bigAltura - medidasEscuro.bigAltura) <= 0.5);
     await page.click('#themebtn');
     assert.notEqual(await page.evaluate(() => document.documentElement.dataset.tema), 'claro');
     assert.equal(await page.locator('#themebtn').innerText(), '☀');
@@ -78,7 +136,17 @@ async function principal() {
     assert.notEqual(tituloSegundo, tituloPrimeiro);
     assert.equal(await page.locator('[data-carousel="destaques"] [data-slide]:visible img').count(), 1);
     await page.click('[data-carousel-prev]');
-    assert.equal((await page.locator('[data-carousel="destaques"] [data-slide]:visible h2').innerText()).trim(), tituloPrimeiro);
+    assert.equal((await page.locator('[data-carousel=destaques] [data-slide]:visible h2').innerText()).trim(), tituloPrimeiro);
+    const alturaAntesDoConteudoLongo = (await page.locator('.first .card.big').boundingBox()).height;
+    await page.evaluate(() => {
+      const slide = document.querySelector('.first .card.big .slide:not([hidden])');
+      slide.querySelector('h2').textContent = 'Título muito longo para testar o limite de duas linhas no card de destaque '.repeat(4);
+      slide.querySelector('p').textContent = 'Resumo muito longo para testar que o card não cresce e o texto é contido com reticências '.repeat(6);
+    });
+    const alturaDepoisDoConteudoLongo = (await page.locator('.first .card.big').boundingBox()).height;
+    assert.ok(Math.abs(alturaDepoisDoConteudoLongo - alturaAntesDoConteudoLongo) < 0.5, 'título/resumo longo não pode mudar a altura do card grande');
+    assert.equal(await page.locator('.first .card.big .slide:not([hidden]) h2').evaluate((el) => getComputedStyle(el).webkitLineClamp), '2');
+    assert.equal(await page.locator('.first .card.big .slide:not([hidden]) p').evaluate((el) => getComputedStyle(el).webkitLineClamp), '2');
 
     // Primeira linha: card grande, 2 no meio e 3 à direita com imagem de fundo
     assert.equal(await page.locator('.first .card.big').count(), 1);
@@ -207,12 +275,33 @@ async function principal() {
       assert.equal(resposta.status(), 200, caminho);
     }
 
-    // Mobile: home e artigo sem overflow horizontal
+    // Mobile: home e artigo sem overflow horizontal, nos temas escuro e claro
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto(`${amb.baseUrl}/`, { waitUntil: 'networkidle' });
     const overflowMobile = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     assert.ok(overflowMobile <= 2, `overflow horizontal mobile na home: ${overflowMobile}px`);
     await page.screenshot({ path: path.join(capturas, 'home-mobile.jpg'), fullPage: true, type: 'jpeg', quality: 72 });
+    const medidasMobileEscuro = await medirHome(page);
+    assert.equal(medidasMobileEscuro.headerInFaixa, true);
+    assert.equal(medidasMobileEscuro.colsInConteudo, true);
+    assert.match(medidasMobileEscuro.fundoDestaques, /fundo-destaques-escuro\.svg/);
+    assert.ok(brilhoRgb(medidasMobileEscuro.bgConteudo) > brilhoRgb(medidasMobileEscuro.bgFooter));
+    assert.ok(Math.abs(Math.round(medidasMobileEscuro.bigAltura) - 532) <= 1, `altura mobile do card grande: ${medidasMobileEscuro.bigAltura}`);
+    assert.ok(Math.abs(medidasMobileEscuro.mid[0] - medidasMobileEscuro.mid[1]) <= 0.5);
+    assert.ok(Math.abs(medidasMobileEscuro.full[0] - medidasMobileEscuro.full[1]) <= 0.5 && Math.abs(medidasMobileEscuro.full[1] - medidasMobileEscuro.full[2]) <= 0.5);
+
+    await page.click('#themebtn');
+    await page.waitForTimeout(120);
+    assert.equal(await page.evaluate(() => document.documentElement.dataset.tema), 'claro');
+    await page.screenshot({ path: path.join(capturas, 'home-mobile-claro.jpg'), fullPage: true, type: 'jpeg', quality: 72 });
+    const medidasMobileClaro = await medirHome(page);
+    assert.match(medidasMobileClaro.fundoDestaques, /fundo-destaques-claro\.svg/);
+    assert.ok(brilhoRgb(medidasMobileClaro.bgConteudo) > brilhoRgb(medidasMobileClaro.bgFooter));
+    assert.ok(Math.abs(medidasMobileClaro.bigAltura - medidasMobileEscuro.bigAltura) <= 0.5);
+    const overflowMobileClaro = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    assert.ok(overflowMobileClaro <= 2, `overflow horizontal mobile no tema claro: ${overflowMobileClaro}px`);
+    await page.click('#themebtn');
+
     await page.goto(`${amb.baseUrl}${ARTIGO}`, { waitUntil: 'networkidle' });
     const overflowArtigoMobile = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     assert.ok(overflowArtigoMobile <= 2, `overflow horizontal mobile no artigo: ${overflowArtigoMobile}px`);
@@ -220,7 +309,7 @@ async function principal() {
     assert.deepEqual(errosPagina, [], `erros de página no navegador: ${errosPagina.join(' | ')}`);
     const errosConsoleInesperados = errosConsole.filter((msg) => !/status of 422 \(Unprocessable Entity\)/.test(msg));
     assert.deepEqual(errosConsoleInesperados, [], `erros de console no navegador: ${errosConsoleInesperados.join(' | ')}`);
-    console.log('E2E navegador: OK (desktop + mobile, tema, carrossel, nuvem de tags, busca, artigo, login, painel, comentário moderado, contato)');
+    console.log('E2E navegador: OK (desktop + mobile, temas claro/escuro, três faixas da home, cards de destaque iguais, carrossel, nuvem de tags, busca, artigo, login, painel, comentário moderado, contato)');
   } finally {
     await navegador.close();
     await amb.fechar();

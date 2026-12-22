@@ -138,6 +138,8 @@ export function renderLayout(ctx, opcoes = {}) {
     corpoClasse = '',
     semIndexar = false,
     metaExtra = '',
+    parteDestaques = null,
+    parteConteudo = null,
   } = opcoes;
 
   const base = urlAbsoluta(ctx.req, ctx.config, '/');
@@ -156,6 +158,30 @@ export function renderLayout(ctx, opcoes = {}) {
   const flash = ctx.flash
     ? `<div class="aviso aviso-${esc(ctx.flash.tipo || 'ok')}" role="status">${esc(ctx.flash.mensagem)}</div>`
     : '';
+
+  const layoutEmFaixas = typeof parteDestaques === 'string' && typeof parteConteudo === 'string';
+  const corpoPagina = layoutEmFaixas
+    ? `<main id="conteudo" class="conteudo-home${corpoClasse ? ` ${esc(corpoClasse)}` : ''}">
+  <div class="faixa faixa-destaques">
+    <div class="wrap">
+      ${renderCabecalho(ctx, secaoAtiva)}
+      ${flash}
+      ${parteDestaques}
+    </div>
+  </div>
+  <div class="faixa faixa-conteudo">
+    <div class="wrap">
+      ${parteConteudo}
+    </div>
+  </div>
+</main>`
+    : `<div class="wrap">
+${renderCabecalho(ctx, secaoAtiva)}
+${flash}
+<main id="conteudo" class="${esc(corpoClasse)}">
+${corpo}
+</main>
+</div>`;
 
   return `<!doctype html>
 <html lang="pt-BR">
@@ -184,15 +210,9 @@ export function renderLayout(ctx, opcoes = {}) {
   <script src="/estaticos/tema.js"></script>
   ${scriptsLd}
 </head>
-<body>
+<body${layoutEmFaixas ? ' class="pagina-home"' : ''}>
 <a class="pular" href="#conteudo">Pular para o conteúdo</a>
-<div class="wrap">
-${renderCabecalho(ctx, secaoAtiva)}
-${flash}
-<main id="conteudo" class="${esc(corpoClasse)}">
-${corpo}
-</main>
-</div>
+${corpoPagina}
 ${renderRodape(ctx)}
 <button id="topbtn" type="button" title="Voltar ao topo" aria-label="Voltar ao topo">↑</button>
 <script src="/estaticos/app.js" defer></script>
