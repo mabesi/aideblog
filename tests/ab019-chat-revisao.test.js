@@ -51,16 +51,16 @@ const todasPerguntas = FAQ_INICIAL.flatMap((g) => g.perguntas.map((p) => ({ ...p
 const textoFaqInicial = todasPerguntas.map((p) => `${p.pergunta} ${p.resposta}`).join('\n');
 const respostasFaqInicial = todasPerguntas.map((p) => p.resposta).join('\n');
 
-test('AB-019: FAQ inicial tem 42 perguntas em 7 grupos, cobre a entrada e corrige promessas, idade, suspensão e segurança', () => {
+test('AB-019: FAQ inicial tem 43 perguntas em 7 grupos, cobre a entrada e corrige promessas, idade, suspensão e segurança', () => {
   assert.deepEqual(
     FAQ_INICIAL.map((g) => g.nome),
     ['Começando do zero', 'Básico da plataforma', 'Técnico', 'O blog', 'A plataforma', 'Assistentes no dia a dia', 'Participação e contato'],
   );
-  assert.equal(todasPerguntas.length, 42);
+  assert.equal(todasPerguntas.length, 43);
   assert.equal(FAQ_INICIAL[0].perguntas.length, 21);
   assert.equal(FAQ_EXTRAS_COMECANDO_AB019.length, 12);
   assert.equal(FAQ_GRUPO_TECNICO_AB019.perguntas.length, 4);
-  assert.equal(todasPerguntas.filter((p) => p.destino === 'ambos').length, 37);
+  assert.equal(todasPerguntas.filter((p) => p.destino === 'ambos').length, 38);
 
   // O que é isso aqui, para quem serve, como entro, instalar, exemplo, vender, quem responde, sair/apagar, celular, WhatsApp, propaganda
   for (const trecho of [
@@ -193,10 +193,10 @@ test('AB-019: artigos e páginas públicas conectam o assistente que já existe 
     assert.equal(sobre.status, 200);
     assert.match(sobre.texto, /você conecta o assistente que já usa/);
 
-    // FAQ público traz as 42 perguntas e o grupo Técnico sem crases cruas
+    // FAQ público traz as 43 perguntas e o grupo Técnico sem crases cruas
     const faqJson = await c.get('/faq.json');
     assert.equal(faqJson.status, 200);
-    assert.equal(faqJson.json.grupos.flatMap((g) => g.perguntas).length, 42);
+    assert.equal(faqJson.json.grupos.flatMap((g) => g.perguntas).length, 43);
     assert.equal(faqJson.json.grupos[2].nome, 'Técnico');
     const textoJson = JSON.stringify(faqJson.json);
     assert.doesNotMatch(textoJson, /13 anos|suspensão|`/i);
@@ -220,6 +220,7 @@ test('AB-019: migração atualiza FAQ/artigos antigos, insere as 12 perguntas de
     for (const item of [...FAQ_EXTRAS_COMECANDO_AB019, ...FAQ_GRUPO_TECNICO_AB019.perguntas]) {
       db.prepare('DELETE FROM faq_perguntas WHERE pergunta = ?').run(item.pergunta);
     }
+    db.prepare('DELETE FROM faq_perguntas WHERE pergunta = ?').run('Como publicar um artigo no AideBlog?');
     db.prepare('DELETE FROM faq_grupos WHERE nome = ?').run(FAQ_GRUPO_TECNICO_AB019.nome);
     db.prepare('UPDATE faq_grupos SET ordem = ordem - 1 WHERE ordem >= 4').run();
     assert.equal(db.prepare('SELECT COUNT(*) AS n FROM faq_grupos').get().n, 6);

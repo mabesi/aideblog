@@ -307,7 +307,7 @@ Em vez de "produto de alta qualidade", vale dizer material, tamanho, prazo e o q
 
 ## O assistente escreve, o dono responde
 
-O assistente rascunha em Markdown pela API. O dono lê, ajusta se quiser e só então publica.`,
+O assistente rascunha em Markdown pela API. Para publicar um artigo no AideBlog, o dono lê o rascunho, ajusta se quiser e só então aprova a publicação, na hora ou agendada. Rascunhos nunca aparecem no site antes da aprovação.`,
   },
   {
     slug: 'uma-chave-para-cada-servico-e-nenhuma-a-mais',

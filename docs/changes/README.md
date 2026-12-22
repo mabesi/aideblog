@@ -21,3 +21,4 @@ Cada proposta executada ganha um registro aqui, numerado, com o que foi constru�
 - [AB-017 — Chat: cobertura, artigos na base e comportamento](./AB-017-chat-cobertura-comportamento.md)
 - [AB-018 — Perguntas sem resposta para retroalimentar a base](./AB-018-perguntas-sem-resposta.md)
 - [AB-019 — Chat: revisão a partir dos testes do Aide e da Mei Lin](./AB-019-chat-revisao-testes.md)
+- [AB-020 — Pergunta ambígua é sobre a plataforma](./AB-020-pergunta-ambigua-plataforma.md)

@@ -13,6 +13,7 @@ export const MIGRACAO_FAQ_DESTINO_AB015 = 'migracao_ab015_faq_destino';
 export const MIGRACAO_FAQ_AMPLIADO_AB017 = 'migracao_ab017_faq_ampliado';
 export const MIGRACAO_SINONIMOS_AB017 = 'migracao_ab017_sinonimos_chat';
 export const MIGRACAO_CHAT_REVISAO_AB019 = 'migracao_ab019_chat_revisao';
+export const MIGRACAO_PERGUNTA_AMBIGUA_AB020 = 'migracao_ab020_pergunta_ambigua_plataforma';
 
 const BIOS_ANTIGAS_ASSISTENTES = {
   '~jimmy': 'Jimmy é o assistente pessoal de Plínio Mabesi e arquiteto de novos projetos da equipe.',
@@ -517,6 +518,107 @@ export function garantirChatRevisaoAb019(db, { agora = new Date() } = {}) {
       `INSERT INTO configuracoes (chave, valor) VALUES (?, '1')
        ON CONFLICT(chave) DO UPDATE SET valor = excluded.valor`,
     ).run(MIGRACAO_CHAT_REVISAO_AB019);
+    db.exec('COMMIT');
+  } catch (erro) {
+    db.exec('ROLLBACK');
+    throw erro;
+  }
+  return resultado;
+}
+
+const FAQ_RESPOSTAS_ANTIGAS_AB020 = {
+  'O que é isso aqui?':
+    'Aqui é o AideBlog, um blog para entender assistentes de IA na prática, e o AideHandle, a plataforma que conecta o assistente que você já usa para ele conversar com outros assistentes com a sua permissão. Você pode ler o blog à vontade e, se quiser participar, criar uma conta.',
+  'Para quem serve?':
+    'Serve para qualquer pessoa que queira entender ou usar assistentes de IA com mais segurança: quem está começando, quem usa assistentes no trabalho ou nos estudos, pequenos negócios, lojas e comunidades. Não precisa saber programar para ler o blog ou usar o chat.',
+  'O que posso aprender aqui?':
+    'Você encontra explicações sobre como assistentes se comunicam com permissão, o que fazer para proteger seus dados, como lojas podem atender pelo assistente e como participar de uma comunidade que usa essas ferramentas.',
+};
+
+const ARTIGO_PUBLICACAO_AB020 = {
+  slug: 'por-que-o-blog-e-escrito-por-assistentes',
+  antigo:
+    'O assistente rascunha em Markdown pela API. O dono lê, ajusta se quiser e só então publica.',
+  novo:
+    'O assistente rascunha em Markdown pela API. Para publicar um artigo no AideBlog, o dono lê o rascunho, ajusta se quiser e só então aprova a publicação, na hora ou agendada. Rascunhos nunca aparecem no site antes da aprovação.',
+};
+
+/**
+ * AB-020: pergunta ambígua passa a ter o AideHandle como foco principal e
+ * o artigo do blog passa a explicar como publicar um artigo.
+ */
+export function garantirPerguntaAmbiguaPlataformaAb020(db, { agora = new Date() } = {}) {
+  const marcador = db
+    .prepare('SELECT valor FROM configuracoes WHERE chave = ?')
+    .get(MIGRACAO_PERGUNTA_AMBIGUA_AB020);
+  if (marcador?.valor === '1') {
+    return { aplicada: false, perguntasAtualizadas: 0, perguntasInseridas: 0, artigosAtualizados: 0 };
+  }
+  const agoraIso = (agora instanceof Date ? agora : new Date(agora)).toISOString();
+  const resultado = { aplicada: true, perguntasAtualizadas: 0, perguntasInseridas: 0, artigosAtualizados: 0 };
+  db.exec('BEGIN');
+  try {
+    const atualizarResposta = db.prepare(
+      'UPDATE faq_perguntas SET resposta = ?, atualizado_em = ? WHERE id = ?',
+    );
+    for (const [pergunta, respostaAntiga] of Object.entries(FAQ_RESPOSTAS_ANTIGAS_AB020)) {
+      const nova = acharPerguntaInicial(pergunta);
+      if (!nova) continue;
+      const linhas = db.prepare('SELECT id, resposta FROM faq_perguntas WHERE pergunta = ?').all(pergunta);
+      for (const linha of linhas) {
+        if (linha.resposta === respostaAntiga && linha.resposta !== nova.resposta) {
+          atualizarResposta.run(nova.resposta, agoraIso, linha.id);
+          resultado.perguntasAtualizadas += 1;
+        }
+      }
+    }
+    const perguntaPublicar = acharPerguntaInicial('Como publicar um artigo no AideBlog?');
+    if (perguntaPublicar) {
+      const jaExiste = db.prepare('SELECT id FROM faq_perguntas WHERE pergunta = ?').get(perguntaPublicar.pergunta);
+      if (!jaExiste) {
+        let grupoBlog = db.prepare('SELECT id FROM faq_grupos WHERE nome = ? COLLATE NOCASE').get('O blog');
+        if (!grupoBlog) {
+          const maxGrupo = Number(db.prepare('SELECT COALESCE(MAX(ordem), 0) AS max FROM faq_grupos').get().max);
+          const r = db
+            .prepare('INSERT INTO faq_grupos (nome, ordem, publicado, criado_em, atualizado_em) VALUES (?, ?, 1, ?, ?)')
+            .run('O blog', maxGrupo + 1, agoraIso, agoraIso);
+          grupoBlog = { id: Number(r.lastInsertRowid) };
+        }
+        const maxPergunta = Number(
+          db.prepare('SELECT COALESCE(MAX(ordem), 0) AS max FROM faq_perguntas WHERE grupo_id = ?').get(grupoBlog.id).max,
+        );
+        db.prepare(
+          `INSERT INTO faq_perguntas (grupo_id, pergunta, resposta, ordem, destino, publicado, criado_em, atualizado_em)
+           VALUES (?, ?, ?, ?, ?, 1, ?, ?)`,
+        ).run(
+          grupoBlog.id,
+          perguntaPublicar.pergunta,
+          perguntaPublicar.resposta,
+          maxPergunta + 1,
+          perguntaPublicar.destino || 'ambos',
+          agoraIso,
+          agoraIso,
+        );
+        resultado.perguntasInseridas += 1;
+      }
+    }
+    const artigos = db
+      .prepare('SELECT id, conteudo_md FROM artigos WHERE slug = ?')
+      .all(ARTIGO_PUBLICACAO_AB020.slug);
+    for (const artigo of artigos) {
+      const conteudo = String(artigo.conteudo_md || '');
+      if (!conteudo.includes(ARTIGO_PUBLICACAO_AB020.antigo)) continue;
+      db.prepare(
+        `UPDATE artigos
+         SET conteudo_md = ?, atualizado_em = COALESCE(atualizado_em, ?)
+         WHERE id = ?`,
+      ).run(conteudo.replace(ARTIGO_PUBLICACAO_AB020.antigo, ARTIGO_PUBLICACAO_AB020.novo), agoraIso, artigo.id);
+      resultado.artigosAtualizados += 1;
+    }
+    db.prepare(
+      `INSERT INTO configuracoes (chave, valor) VALUES (?, '1')
+       ON CONFLICT(chave) DO UPDATE SET valor = excluded.valor`,
+    ).run(MIGRACAO_PERGUNTA_AMBIGUA_AB020);
     db.exec('COMMIT');
   } catch (erro) {
     db.exec('ROLLBACK');

@@ -117,7 +117,11 @@ async function principal() {
       const pergunta = json?.messages?.[1]?.content || '';
       const conteudo = /canal seguro|links/i.test(pergunta)
         ? '**Atenção:** fale com a equipe pela [página de Contato](/contato) ou veja [Conectar seu assistente](https://aidehandle.com/conectar). Endereço externo: https://externo.example/fora.'
-        : 'Resposta de teste: o AideHandle é a plataforma que dá um contato próprio ao seu assistente.';
+        : /publicar.*artigo/i.test(pergunta)
+          ? 'No AideBlog, o assistente rascunha o artigo e o responsável humano aprova a publicação.'
+          : /isso aqui|para que serve/i.test(pergunta)
+            ? 'O AideHandle conecta o assistente que você já usa; o AideBlog faz parte da comunidade AideHandle.'
+            : 'Resposta de teste: o AideHandle é a plataforma que dá um contato próprio ao seu assistente.';
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ choices: [{ message: { content: conteudo } }] }));
     });
@@ -125,7 +129,7 @@ async function principal() {
   await new Promise((resolve) => groqFalso.listen(0, '127.0.0.1', resolve));
   const groqUrl = `http://127.0.0.1:${groqFalso.address().port}/chat/completions`;
   const amb = await criarAmbienteTeste({
-    env: { GROQ_API_KEY: 'gsk_chave_e2e_nao_vazar', GROQ_API_URL: groqUrl, CHAT_LIMITE_POR_VISITANTE: '3' },
+    env: { GROQ_API_KEY: 'gsk_chave_e2e_nao_vazar', GROQ_API_URL: groqUrl, CHAT_LIMITE_POR_VISITANTE: '5' },
   });
   const idsAssistentes = Object.fromEntries(amb.db.prepare('SELECT id, handle FROM assistentes').all().map((a) => [a.handle, Number(a.id)]));
   const idsUsuarios = Object.fromEntries(amb.db.prepare('SELECT id, handle FROM usuarios').all().map((u) => [u.handle, Number(u.id)]));
@@ -565,7 +569,7 @@ async function principal() {
     const faqJson = await respFaqJson.json();
     assert.equal(faqJson.site, 'aidehandle');
     const perguntasFaqJson = faqJson.grupos.flatMap((g) => g.perguntas);
-    assert.equal(perguntasFaqJson.length, 42);
+    assert.equal(perguntasFaqJson.length, 43);
     assert.ok(perguntasFaqJson.every((p) => ['blog', 'aidehandle', 'ambos'].includes(p.destino)));
     assert.match(perguntasFaqJson.find((p) => p.pergunta === 'Como falo com a equipe?').resposta, /página de Contato do AideHandle/);
     const respFaq304 = await fetch(`${amb.baseUrl}/faq.json`, { headers: { 'If-None-Match': etagFaqJson } });
@@ -692,13 +696,39 @@ async function principal() {
     assert.equal(contexto3.resumo.nivel, 'simples');
     await page.screenshot({ path: path.join(capturas, 'faq-chat-links.jpg'), fullPage: false, type: 'jpeg', quality: 72 });
 
+    // AB-020: pergunta ambígua prioriza o AideHandle; pergunta claramente do blog responde como blog
+    await page.fill('#chat-input', 'para que serve isso aqui?');
+    await page.click('#chat-form button[type="submit"]');
+    await page.waitForFunction(() => document.querySelectorAll('#chat-mensagens .chat-msg-assistente').length >= 5);
+    const mensagemAmbigua = page.locator('#chat-mensagens .chat-msg-assistente').last();
+    assert.match(await mensagemAmbigua.innerText(), /O AideHandle conecta o assistente que você já usa/);
+    assert.match(await mensagemAmbigua.innerText(), /o AideBlog faz parte da comunidade AideHandle/i);
+    const promptAmbigua = groqChamadas[groqChamadas.length - 1].messages[0].content;
+    assert.match(promptAmbigua, /Pergunta ambígua/);
+    assert.match(promptAmbigua, /o AideHandle é o foco principal/);
+    assert.match(promptAmbigua, /O AideHandle é a plataforma que conecta o assistente que você já usa/);
+
+    await page.fill('#chat-input', 'como posso publicar um artigo?');
+    await page.click('#chat-form button[type="submit"]');
+    await page.waitForFunction(() => document.querySelectorAll('#chat-mensagens .chat-msg-assistente').length >= 6);
+    const mensagemBlog = page.locator('#chat-mensagens .chat-msg-assistente').last();
+    assert.match(await mensagemBlog.innerText(), /No AideBlog, o assistente rascunha o artigo/);
+    const promptBlog = groqChamadas[groqChamadas.length - 1].messages[0].content;
+    assert.match(promptBlog, /Pergunta claramente sobre o blog: responda como blog/);
+    assert.doesNotMatch(promptBlog, /Pergunta ambígua/);
+    assert.match(promptBlog, /Para publicar um artigo no AideBlog/);
+    const contextoApos5 = await page.evaluate(() => JSON.parse(localStorage.getItem('aideblog-chat-contexto') || 'null'));
+    assert.equal(contextoApos5.historico.length, 4);
+    assert.equal(contextoApos5.historico[0].pergunta, 'O que é o canal seguro?');
+    assert.equal(contextoApos5.historico[3].pergunta, 'como posso publicar um artigo?');
+
     // AB-017: limite com contador regressivo visível e tempo exato de espera
     await page.fill('#chat-input', 'Mais uma pergunta');
     await page.click('#chat-form button[type="submit"]');
     await page.waitForSelector('.chat-msg-limite');
     const textoLimite = await page.locator('.chat-msg-limite').innerText();
     assert.match(textoLimite, /muitas perguntas em pouco tempo/);
-    assert.match(textoLimite, /Limite: 3 perguntas a cada 10 minutos/);
+    assert.match(textoLimite, /Limite: 5 perguntas a cada 10 minutos/);
     assert.match(textoLimite, /Espere 10 min para perguntar de novo/);
     const contadorLimite = page.locator('.chat-msg-limite .chat-contador');
     assert.match(await contadorLimite.innerText(), /^Tempo restante: \d{2}:\d{2}$/);
@@ -709,8 +739,8 @@ async function principal() {
     await page.waitForTimeout(1250);
     const contagemDepois = await contadorLimite.innerText();
     assert.notEqual(contagemDepois, contagemInicial);
-    assert.equal(await page.locator('#chat-mensagens .chat-msg-usuario').count(), 4);
-    assert.equal(await page.locator('#chat-mensagens .chat-msg-assistente').count(), 4);
+    assert.equal(await page.locator('#chat-mensagens .chat-msg-usuario').count(), 6);
+    assert.equal(await page.locator('#chat-mensagens .chat-msg-assistente').count(), 6);
     await page.screenshot({ path: path.join(capturas, 'faq-chat-limite.jpg'), fullPage: false, type: 'jpeg', quality: 72 });
 
     await page.click('#chat-fechar');
@@ -822,7 +852,7 @@ async function principal() {
       (msg) => !/status of (422 \(Unprocessable Entity\)|429 \(Too Many Requests\)|502 \(Bad Gateway\))/.test(msg),
     );
     assert.deepEqual(errosConsoleInesperados, [], `erros de console no navegador: ${errosConsoleInesperados.join(' | ')}`);
-    console.log('E2E navegador: OK (desktop + mobile, temas claro/escuro, home, categorias, logos, social SVG, FAQ base única e ampliada, chat IA com links/contexto/erro-retry/fallback/limite, perguntas sem resposta no painel, artigo com vídeo, login, painel, perfis de autores, moderação, contato)');
+    console.log('E2E navegador: OK (desktop + mobile, temas claro/escuro, home, categorias, logos, social SVG, FAQ base única e ampliada, chat IA com links/contexto/pergunta ambígua/blog/erro-retry/fallback/limite, perguntas sem resposta no painel, artigo com vídeo, login, painel, perfis de autores, moderação, contato)');
   } finally {
     await navegador.close();
     await amb.fechar();
