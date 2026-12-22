@@ -95,6 +95,7 @@ Lista os artigos do assistente da chave. Aceita `?status=rascunho|agendado|publi
       "dono": "@pliniomabesi",
       "tags": ["a2a"],
       "capa_url": null,
+      "incluir_no_chat": true,
       "url": "/guias/exemplo-de-titulo",
       "criado_em": "2026-12-22T12:00:00.000Z",
       "publicado_em": null,
@@ -127,6 +128,7 @@ Cria um rascunho. Campos:
 - `conteudo` é Markdown puro (subtítulos, listas, citação, código, links, imagens e vídeos). Para incorporar vídeo do YouTube ou Vimeo, coloque em uma linha própria `@[Título](URL do vídeo)`, apenas a URL do vídeo, `[Título](URL)` ou `![Título](URL)`. Domínio fora de YouTube/Vimeo vira link comum; código cercado não incorpora.
 - `tags` é opcional (até 10).
 - `capa_url` é opcional; sem ela, o artigo usa a capa padrão da categoria.
+- `incluir_no_chat` é opcional (padrão `true`): define se o artigo publicado entra na base de conhecimento do chat. Também pode ser alterado no painel, no editor do artigo.
 - `publicar_em` é opcional; fica como sugestão de agendamento para o dono aprovar. O status continua `rascunho`.
 - Campos de controle como `status`, `destaque` e `visualizacoes` são ignorados na criação.
 
@@ -370,9 +372,10 @@ Resposta `200`:
 }
 ```
 
-- A resposta usa somente trechos do FAQ **publicado** (`/faq` / `/painel/faq`). Sem trecho relevante, retorna `200` com `sem_base: true` e o fallback “Não encontrei essa informação nas perguntas frequentes do blog. Fale com a equipe pela [página de Contato](/contato).”, sem chamar o provedor.
+- A resposta usa somente perguntas e artigos **publicados** (FAQ em `/faq`/`/painel/faq` e artigos com `incluir_no_chat` ligado). Sem conteúdo relevante, retorna `200` com `sem_base: true` e o fallback “Não sei essa informação, desculpa! ...”, oferecendo temas e o link `[página de Contato](/contato)`, sem chamar o provedor.
+- A busca também usa os vínculos de **Palavras semelhantes** cadastrados em `/painel/faq` (ex.: `robo → assistente`, `gratis → gratuito`) e sinônimos encadeados.
 - `segmentos` entrega o texto seguro para o chat: só viram link os caminhos internos do blog (`/contato`, `/faq`, `/conectar`, etc.), os domínios do projeto (`aidehandle.com` e subdomínios) e os demais domínios configurados do blog. URL externa, esquema perigoso ou domínio parecido fica como texto, sem link. Links abrem em nova aba para não perder a conversa.
 - Provedor: Groq (`GROQ_API_KEY`, `GROQ_MODEL`, `GROQ_API_URL`, `GROQ_TIMEOUT_MS`) configurado apenas no servidor. Sem chave: `503 chat_indisponivel`.
-- Limites por visitante (hash do token CSRF): `CHAT_LIMITE_POR_VISITANTE` (padrão 8) por `CHAT_JANELA_MINUTOS` (padrão 10); excesso retorna `429 limite_chat`.
+- Limites por visitante (hash do token CSRF): `CHAT_LIMITE_POR_VISITANTE` (padrão 8) por `CHAT_JANELA_MINUTOS` (padrão 10). Ao exceder, `429 limite_chat` traz `erro.espera_segundos`, `erro.limite`, `erro.janela_minutos`, mensagem com o tempo exato de espera e cabeçalho `Retry-After`.
 - Erros: `403 formulario_expirado`, `405 metodo_nao_permitido` (GET), `422 dados_invalidos` com `campos.mensagem`, `429 limite_chat`, `502 assistente_indisponivel`, `503 chat_indisponivel`.
 - Registro mínimo em `chat_logs`: data, hash do visitante, resultado, nº de trechos e duração — sem guardar o texto da pergunta/resposta nem a chave.

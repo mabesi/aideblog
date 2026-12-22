@@ -1,3 +1,5 @@
+import { mapaSinonimosChat } from './sinonimos.js';
+
 function iso(agora) {
   return (agora instanceof Date ? agora : new Date(agora)).toISOString();
 }
@@ -7,6 +9,15 @@ export const NOMES_SITES_FAQ = Object.freeze({
   blog: 'AideBlog',
   aidehandle: 'AideHandle',
 });
+
+function anexarSinonimos(grupos, db) {
+  Object.defineProperty(grupos, 'sinonimos', {
+    value: mapaSinonimosChat(db),
+    enumerable: false,
+    configurable: true,
+  });
+  return grupos;
+}
 
 export function normalizarDestinoFaq(valor, { padrao = 'ambos' } = {}) {
   if (valor === undefined || valor === null) return padrao;
@@ -40,7 +51,7 @@ export function listarFaqPublico(db, { destino = null, site = 'blog' } = {}) {
   const perguntasStmt = db.prepare(
     'SELECT id, grupo_id, pergunta, resposta, ordem, destino FROM faq_perguntas WHERE grupo_id = ? AND publicado = 1 ORDER BY ordem ASC, id ASC',
   );
-  return grupos
+  const resultado = grupos
     .map((grupo) => ({
       ...grupo,
       perguntas: perguntasStmt
@@ -56,6 +67,7 @@ export function listarFaqPublico(db, { destino = null, site = 'blog' } = {}) {
         .filter((item) => !permitidos || permitidos.has(item.destino)),
     }))
     .filter((grupo) => grupo.perguntas.length > 0);
+  return anexarSinonimos(resultado, db);
 }
 
 function normalizarDestinoExistente(valor) {

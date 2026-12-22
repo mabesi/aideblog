@@ -157,20 +157,25 @@ export function renderLayout(ctx, opcoes = {}) {
   );
   const chatDisponivel = Boolean(ctx.config.groqApiKey);
   const chatHtml = mostrarChat
-    ? `<button id="chatbtn" type="button" title="Falar com o assistente" aria-label="Falar com o assistente" aria-controls="chat-painel" aria-expanded="false">
+    ? `<button id="chatbtn" type="button" title="Falar com a assistente de IA" aria-label="Falar com a assistente de IA" aria-controls="chat-painel" aria-expanded="false">
   <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" focusable="false"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3h11A2.5 2.5 0 0 1 20 5.5v8A2.5 2.5 0 0 1 17.5 16H10l-4.2 3.3c-.6.5-1.3 0-1.3-.8V5.5Z" fill="currentColor"/></svg>
 </button>
-<section id="chat-painel" class="chat-painel" hidden role="dialog" aria-label="Chat com o assistente" data-chat-disponivel="${chatDisponivel ? 'true' : 'false'}" data-chat-csrf="${esc(ctx.csrf)}">
+<section id="chat-painel" class="chat-painel" hidden role="dialog" aria-label="Chat com a assistente de IA do AideBlog" data-chat-disponivel="${chatDisponivel ? 'true' : 'false'}" data-chat-csrf="${esc(ctx.csrf)}">
   <header class="chat-topo">
-    <div>
-      <strong>Assistente do AideBlog</strong>
-      <small>Respostas com base nas perguntas frequentes</small>
+    <div class="chat-identidade">
+      <span class="chat-avatar" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><path d="M12 2.5l1.8 5.2 5.2 1.8-5.2 1.8L12 16.5l-1.8-5.2L5 9.5l5.2-1.8L12 2.5Zm6.2 10.8l.9 2.6 2.6.9-2.6.9-.9 2.6-.9-2.6-2.6-.9 2.6-.9.9-2.6Z" fill="currentColor"/></svg>
+      </span>
+      <div>
+        <strong>Assistente de IA do AideBlog</strong>
+        <small>Pergunte sobre o blog e o AideHandle</small>
+      </div>
     </div>
     <button id="chat-fechar" type="button" class="chat-fechar" aria-label="Fechar chat" title="Fechar chat">×</button>
   </header>
-  <div id="chat-mensagens" class="chat-mensagens" aria-live="polite">
+  <div id="chat-mensagens" class="chat-mensagens" role="log" aria-live="polite" aria-relevant="additions text">
     ${chatDisponivel
-      ? '<div class="chat-msg chat-msg-assistente">Olá! Posso responder dúvidas com base nas perguntas frequentes do blog.</div>'
+      ? '<div class="chat-msg chat-msg-assistente">Oi! Sou a assistente de IA do AideBlog. Pode perguntar sobre o blog, o AideHandle e o uso de assistentes no dia a dia — eu explico com calma.</div>'
       : '<div class="chat-msg chat-msg-aviso">O chat com o assistente está indisponível no momento. Fale com a equipe pela página de Contato.</div>'}
   </div>
   <form id="chat-form" class="chat-form" novalidate>
@@ -179,7 +184,7 @@ export function renderLayout(ctx, opcoes = {}) {
     <input id="chat-input" type="text" name="mensagem" maxlength="500" placeholder="Escreva sua dúvida..." autocomplete="off"${chatDisponivel ? '' : ' disabled'}>
     <button type="submit" class="btn btn-pequeno"${chatDisponivel ? '' : ' disabled'}>Enviar</button>
   </form>
-  <p class="chat-dica">Respostas geradas a partir do FAQ publicado. Não guardamos o texto das mensagens.</p>
+  <p class="chat-dica">Respostas geradas por IA; não guardamos o texto das mensagens.</p>
 </section>`
     : '';
 

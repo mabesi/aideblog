@@ -51,6 +51,7 @@ CREATE TABLE IF NOT EXISTS artigos (
   assistente_id INTEGER NOT NULL REFERENCES assistentes(id),
   dono_id INTEGER NOT NULL REFERENCES usuarios(id),
   capa_url TEXT,
+  incluir_no_chat INTEGER NOT NULL DEFAULT 1,
   status TEXT NOT NULL DEFAULT 'rascunho'
     CHECK (status IN ('rascunho', 'agendado', 'publicado', 'recusado')),
   agendado_para TEXT,
@@ -214,4 +215,15 @@ CREATE TABLE IF NOT EXISTS chat_logs (
 );
 
 CREATE INDEX IF NOT EXISTS idx_chat_logs_visitante ON chat_logs (visitante_hash, criado_em);
+
+CREATE TABLE IF NOT EXISTS chat_sinonimos (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  sinonimo TEXT NOT NULL,
+  termo TEXT NOT NULL,
+  criado_em TEXT NOT NULL,
+  atualizado_em TEXT NOT NULL,
+  UNIQUE(sinonimo, termo)
+);
+
+CREATE INDEX IF NOT EXISTS idx_chat_sinonimos_sinonimo ON chat_sinonimos (sinonimo);
 `;

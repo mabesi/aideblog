@@ -402,6 +402,7 @@ export function renderPainelArtigoEdicao(ctx, { artigo, categorias, assistentes,
     dono_id: artigo.dono_id,
     tags: artigo.tags.map((t) => t.nome).join(', '),
     capa_url: artigo.capa_url || '',
+    incluir_no_chat: artigo.incluir_no_chat !== false && Number(artigo.incluir_no_chat) !== 0,
     conteudo: artigo.conteudo_md,
   };
   const optsCategorias = categorias
@@ -471,6 +472,13 @@ export function renderPainelArtigoEdicao(ctx, { artigo, categorias, assistentes,
           <textarea id="ed-conteudo" name="conteudo" class="editor-markdown"${attrsCampo(erros, 'conteudo')}>${esc(v.conteudo)}</textarea>
           ${erroDoCampo(erros, 'conteudo')}
           <p class="dica">Subtítulos com ##, citação com &gt;, código entre crases triplas, imagens com ![descrição](endereço) e vídeos do YouTube ou Vimeo em linha própria com a URL do vídeo ou @[Título](endereço). Domínio fora dessa lista vira link comum.</p>
+        </div>
+        <div class="campo">
+          <label class="check-inline" for="ed-incluir-chat">
+            <input id="ed-incluir-chat" type="checkbox" name="incluir_no_chat" value="1"${v.incluir_no_chat ? ' checked' : ''}>
+            Usar este artigo para responder no chat
+          </label>
+          <p class="dica">Desmarque para manter este artigo fora da base de conhecimento do chat. Só artigos publicados entram, e o visitante nunca vê o texto interno do painel.</p>
         </div>
         <div style="display:flex;gap:10px;flex-wrap:wrap">
           <button class="btn" type="submit">Salvar artigo</button>
@@ -972,7 +980,7 @@ function opcoesDestinoFaq(selecionado) {
   ).join('');
 }
 
-export function renderPainelFaq(ctx, { grupos = [], erroFormulario = null }) {
+export function renderPainelFaq(ctx, { grupos = [], sinonimos = [], erroFormulario = null }) {
   const err = erroFormulario || null;
   const csrf = `<input type="hidden" name="_csrf" value="${esc(ctx.csrf)}">`;
   const proximaOrdemGrupo =
@@ -1152,6 +1160,63 @@ export function renderPainelFaq(ctx, { grupos = [], erroFormulario = null }) {
     })
     .join('');
 
+  const vincs = sinonimos
+    .map((item) => {
+      const errSin = err && err.tipo === 'sinonimo' && Number(err.id) === Number(item.id);
+      const vs = errSin ? err.valores : { sinonimo: item.sinonimo, termo: item.termo };
+      return `<div class="faq-admin-pergunta" id="faq-sinonimo-${item.id}">
+        <form method="post" action="/painel/faq/sinonimos/${item.id}" novalidate>
+          ${csrf}
+          <div class="form-linha">
+            <div class="campo">
+              <label for="faq-sinonimo-${item.id}">Palavra do visitante</label>
+              <input id="faq-sinonimo-${item.id}" type="text" name="sinonimo" value="${esc(vs.sinonimo || '')}"${errSin ? attrsCampo(err.erros, 'sinonimo') : ''}>
+              ${errSin ? erroDoCampo(err.erros, 'sinonimo') : ''}
+            </div>
+            <div class="campo">
+              <label for="faq-sinonimo-termo-${item.id}">Termo da base</label>
+              <input id="faq-sinonimo-termo-${item.id}" type="text" name="termo" value="${esc(vs.termo || '')}"${errSin ? attrsCampo(err.erros, 'termo') : ''}>
+              ${errSin ? erroDoCampo(err.erros, 'termo') : ''}
+            </div>
+          </div>
+          ${errSin && err.erros?._geral ? `<p class="aviso aviso-erro" role="alert">${esc(err.erros._geral)}</p>` : ''}
+          <div class="faq-admin-acoes">
+            <span class="muted">“${esc(item.sinonimo)}” → “${esc(item.termo)}”</span>
+            <button class="btn btn-pequeno btn-sec" type="submit">Salvar vínculo</button>
+          </div>
+        </form>
+        <form method="post" action="/painel/faq/sinonimos/${item.id}/excluir" class="faq-admin-excluir" data-confirm="Excluir o vínculo “${esc(item.sinonimo)}” → “${esc(item.termo)}”?">
+          ${csrf}
+          <button class="btn btn-pequeno btn-perigo" type="submit">Excluir vínculo</button>
+        </form>
+      </div>`;
+    })
+    .join('');
+  const errNovoSinonimo = err && err.tipo === 'sinonimo' && err.id === null;
+  const vnSinonimo = errNovoSinonimo ? err.valores : { sinonimo: '', termo: '' };
+  const blocoSinonimos = `<h2 class="sec" id="faq-sinonimos">Palavras semelhantes</h2>
+    <div class="bloco-form">
+      <p class="dica">Cadastre o jeito que o visitante costuma falar e aponte para o termo usado na base do chat. Exemplos: “robo” → “assistente”, “gratis” → “gratuito”, “bagunca” → “moderacao”, “sala” → “salas”. Assim a busca encontra o termo da base sem precisar repetir o sinônimo em cada resposta.</p>
+      <form method="post" action="/painel/faq/sinonimos" novalidate>
+        ${csrf}
+        <div class="form-linha">
+          <div class="campo">
+            <label for="novo-sinonimo">Palavra do visitante (sinônimo)</label>
+            <input id="novo-sinonimo" type="text" name="sinonimo" value="${esc(vnSinonimo.sinonimo || '')}" placeholder="robo"${errNovoSinonimo ? attrsCampo(err.erros, 'sinonimo') : ''}>
+            ${errNovoSinonimo ? erroDoCampo(err.erros, 'sinonimo') : ''}
+          </div>
+          <div class="campo">
+            <label for="novo-sinonimo-termo">Termo da base</label>
+            <input id="novo-sinonimo-termo" type="text" name="termo" value="${esc(vnSinonimo.termo || '')}" placeholder="assistente"${errNovoSinonimo ? attrsCampo(err.erros, 'termo') : ''}>
+            ${errNovoSinonimo ? erroDoCampo(err.erros, 'termo') : ''}
+          </div>
+        </div>
+        ${errNovoSinonimo && err.erros?._geral ? `<p class="aviso aviso-erro" role="alert">${esc(err.erros._geral)}</p>` : ''}
+        <button class="btn btn-sec" type="submit">Adicionar vínculo</button>
+      </form>
+      <div class="faq-admin-lista-sinonimos">${vincs || '<p class="muted">Nenhuma palavra semelhante cadastrada ainda.</p>'}</div>
+    </div>`;
+
   const erroNovaPerguntaSemGrupo =
     err &&
     err.tipo === 'pergunta' &&
@@ -1174,7 +1239,8 @@ export function renderPainelFaq(ctx, { grupos = [], erroFormulario = null }) {
         <button class="btn" type="submit">Criar grupo</button>
       </form>
     </div>
-    ${blocos || '<p class="muted">Nenhum grupo de FAQ cadastrado.</p>'}`;
+    ${blocos || '<p class="muted">Nenhum grupo de FAQ cadastrado.</p>'}
+    ${blocoSinonimos}`;
 
   return painelBase(ctx, {
     secao: 'faq',

@@ -183,7 +183,9 @@ test('chat HTTP devolve segmentos com links permitidos e o "não sei" aponta par
     const linksFallback = semBase.json.segmentos.filter((s) => s.tipo === 'link');
     assert.deepEqual(linksFallback, [{ tipo: 'link', texto: 'página de Contato', url: '/contato' }]);
     const textoFallback = semBase.json.segmentos.filter((s) => s.tipo === 'texto').map((s) => s.texto).join('');
-    assert.match(textoFallback, /Não encontrei essa informação nas perguntas frequentes do blog\. Fale com a equipe pela /);
+    assert.match(textoFallback, /Não sei essa informação, desculpa!/);
+    assert.match(textoFallback, /o que é a IA e o AideHandle/);
+    assert.match(textoFallback, /Se preferir, fale com a equipe pela /);
     assert.doesNotMatch(textoFallback, /\/contato|\[|\]|\(/);
     assert.doesNotMatch(JSON.stringify(semBase.json.segmentos), /gsk_teste_segredo_nao_vazar/);
     assert.ok(!JSON.stringify(semBase.json.segmentos).includes('a href'));

@@ -46,6 +46,9 @@ import {
   criarPerguntaFaq, atualizarPerguntaFaq, excluirPerguntaFaq,
 } from './services/faq.js';
 import { gerarRespostaChat } from './services/chat.js';
+import {
+  listarSinonimosChat, criarSinonimoChat, atualizarSinonimoChat, excluirSinonimoChat,
+} from './services/sinonimos.js';
 import { sha256 } from './lib/senha.js';
 import { extrairVideosDoMarkdown } from './lib/video.js';
 import { svgCapaCategoria } from './views/capas.js';
@@ -751,7 +754,9 @@ async function rotaChatPost(ctx) {
     origemAtual: urlAbsoluta(ctx.req, ctx.config, '/'),
   });
   if (!resultado.ok) {
-    enviarJson(ctx.res, resultado.status, { erro: resultado.erro });
+    const extras = {};
+    if (resultado.erro?.espera_segundos) extras['Retry-After'] = String(resultado.erro.espera_segundos);
+    enviarJson(ctx.res, resultado.status, { erro: resultado.erro }, extras);
     return;
   }
   enviarJson(ctx.res, 200, {
@@ -765,7 +770,11 @@ function rotaPainelFaqGet(ctx, { status = 200, erroFormulario = null } = {}) {
   html(ctx, status, {
     tituloDocumento: 'FAQ do painel — AideBlog',
     semIndexar: true,
-    corpo: renderPainelFaq(ctx, { grupos: listarFaqAdmin(ctx.db), erroFormulario }),
+    corpo: renderPainelFaq(ctx, {
+      grupos: listarFaqAdmin(ctx.db),
+      sinonimos: listarSinonimosChat(ctx.db),
+      erroFormulario,
+    }),
     secaoAtiva: '',
   });
 }
@@ -843,6 +852,44 @@ async function rotaPainelFaqPerguntaExcluir(ctx, id) {
   if (resultado.erro) definirFlash(ctx.res, 'erro', resultado.erro, ctx.config);
   else definirFlash(ctx.res, 'ok', `Pergunta #${resultado.pergunta.id} excluída.`, ctx.config);
   redirecionar(ctx.res, '/painel/faq', 303);
+}
+
+async function rotaPainelFaqSinonimoPost(ctx, id = null) {
+  const params = await lerFormulario(ctx.req);
+  if (!exigirCsrf(ctx, params)) return;
+  const dados = { sinonimo: params.get('sinonimo'), termo: params.get('termo') };
+  if (id === null) {
+    const { sinonimo, erros, valores } = criarSinonimoChat(ctx.db, dados, { agora: ctx.agora() });
+    if (Object.keys(erros).length > 0) {
+      rotaPainelFaqGet(ctx, {
+        status: 422,
+        erroFormulario: { tipo: 'sinonimo', id: null, erros, valores },
+      });
+      return;
+    }
+    definirFlash(ctx.res, 'ok', `Vínculo “${sinonimo.sinonimo}” → “${sinonimo.termo}” adicionado.`, ctx.config);
+    redirecionar(ctx.res, '/painel/faq#faq-sinonimos', 303);
+    return;
+  }
+  const { sinonimo, erros, valores } = atualizarSinonimoChat(ctx.db, Number(id), dados, { agora: ctx.agora() });
+  if (Object.keys(erros).length > 0) {
+    rotaPainelFaqGet(ctx, {
+      status: 422,
+      erroFormulario: { tipo: 'sinonimo', id: Number(id), erros, valores },
+    });
+    return;
+  }
+  definirFlash(ctx.res, 'ok', `Vínculo “${sinonimo.sinonimo}” → “${sinonimo.termo}” salvo.`, ctx.config);
+  redirecionar(ctx.res, '/painel/faq#faq-sinonimos', 303);
+}
+
+async function rotaPainelFaqSinonimoExcluir(ctx, id) {
+  const params = await lerFormulario(ctx.req);
+  if (!exigirCsrf(ctx, params)) return;
+  const resultado = excluirSinonimoChat(ctx.db, Number(id));
+  if (resultado.erro) definirFlash(ctx.res, 'erro', resultado.erro, ctx.config);
+  else definirFlash(ctx.res, 'ok', `Vínculo “${resultado.sinonimo.sinonimo}” → “${resultado.sinonimo.termo}” excluído.`, ctx.config);
+  redirecionar(ctx.res, '/painel/faq#faq-sinonimos', 303);
 }
 
 function rotaRegras(ctx) {
@@ -1177,6 +1224,7 @@ async function rotaPainelArtigoEdicaoPost(ctx, id) {
     dono_id: params.get('dono_id'),
     tags: params.get('tags'),
     capa_url: params.get('capa_url'),
+    incluir_no_chat: params.has('incluir_no_chat'),
   };
   const resultado = atualizarArtigo(ctx.db, artigo.id, dados, { agora: ctx.agora() });
   if (Object.keys(resultado.erros).length > 0) {
@@ -1731,6 +1779,20 @@ async function rotear(ctx) {
   if (painelFaqPerguntaExcluir && metodo === 'POST') {
     if (!exigirDono(ctx)) return;
     return rotaPainelFaqPerguntaExcluir(ctx, painelFaqPerguntaExcluir[1]);
+  }
+  if (caminho === '/painel/faq/sinonimos' && metodo === 'POST') {
+    if (!exigirDono(ctx)) return;
+    return rotaPainelFaqSinonimoPost(ctx);
+  }
+  const painelFaqSinonimo = caminho.match(/^\/painel\/faq\/sinonimos\/(\d+)$/);
+  if (painelFaqSinonimo && metodo === 'POST') {
+    if (!exigirDono(ctx)) return;
+    return rotaPainelFaqSinonimoPost(ctx, painelFaqSinonimo[1]);
+  }
+  const painelFaqSinonimoExcluir = caminho.match(/^\/painel\/faq\/sinonimos\/(\d+)\/excluir$/);
+  if (painelFaqSinonimoExcluir && metodo === 'POST') {
+    if (!exigirDono(ctx)) return;
+    return rotaPainelFaqSinonimoExcluir(ctx, painelFaqSinonimoExcluir[1]);
   }
   if (caminho === '/painel/redes' && metodo === 'GET') {
     if (!exigirDono(ctx)) return;

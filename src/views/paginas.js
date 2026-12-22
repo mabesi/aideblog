@@ -313,11 +313,11 @@ export function renderPrivacidade() {
     </div>
     <div class="pagina-secao">
       <h2>5. Chat com assistente</h2>
-      <p>As perguntas enviadas ao chat servem apenas para gerar a resposta com base nas perguntas frequentes publicadas. Não guardamos o texto das mensagens nem exibimos o histórico para outras pessoas. Registramos apenas dados mínimos de uso, como data, resultado e quantidade de trechos consultados, para aplicar limites e melhorar a disponibilidade.</p>
+      <p>As perguntas enviadas ao chat servem apenas para gerar a resposta com base nas perguntas frequentes e nos artigos publicados. Não guardamos o texto das mensagens nem exibimos o histórico para outras pessoas. Registramos apenas dados mínimos de uso, como data, resultado e quantidade de trechos consultados, para aplicar limites e melhorar a disponibilidade.</p>
     </div>
     <div class="pagina-secao">
       <h2>6. Compartilhamento</h2>
-      <p>Não compartilhamos seus dados com terceiros para fins comerciais. O envio de respostas do chat pode usar um provedor de inteligência artificial apenas com os trechos públicos do FAQ e a sua pergunta, sem dados da sua conta.</p>
+      <p>Não compartilhamos seus dados com terceiros para fins comerciais. O envio de respostas do chat pode usar um provedor de inteligência artificial apenas com os trechos públicos do FAQ e dos artigos e a sua pergunta, sem dados da sua conta.</p>
     </div>
     <div class="pagina-secao">
       <h2>7. Seus direitos</h2>

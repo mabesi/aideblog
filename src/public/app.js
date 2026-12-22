@@ -316,7 +316,7 @@
     });
   }
 
-  /* Chat com o assistente (FAQ publicado) */
+  /* Chat com a assistente de IA do AideBlog */
   function iniciarChat() {
     var botao = document.getElementById('chatbtn');
     var painel = document.getElementById('chat-painel');
@@ -329,6 +329,9 @@
     var csrf = painel.getAttribute('data-chat-csrf') || '';
     var aberto = false;
     var enviando = false;
+    var bloqueadoAte = 0;
+    var intervaloContagem = null;
+    var botaoEnviar = form ? form.querySelector('button[type="submit"]') : null;
 
     function abrir() {
       painel.removeAttribute('hidden');
@@ -376,6 +379,126 @@
       return el;
     }
 
+    function textoContagem(segundos) {
+      var m = Math.floor(segundos / 60);
+      var s = segundos % 60;
+      return (m < 10 ? '0' : '') + m + ':' + (s < 10 ? '0' : '') + s;
+    }
+
+    function mostrarErroComRetry(mensagem, pergunta) {
+      if (!mensagens) return;
+      var el = document.createElement('div');
+      el.className = 'chat-msg chat-msg-erro';
+      var texto = document.createElement('span');
+      texto.className = 'chat-erro-texto';
+      texto.textContent = mensagem;
+      el.appendChild(texto);
+      var tentar = document.createElement('button');
+      tentar.type = 'button';
+      tentar.className = 'chat-retry';
+      tentar.textContent = 'Tentar de novo';
+      tentar.addEventListener('click', function () {
+        if (enviando) return;
+        tentar.disabled = true;
+        enviarPergunta(pergunta, { mostrarUsuario: false, erroEl: el });
+      });
+      el.appendChild(tentar);
+      mensagens.appendChild(el);
+      mensagens.scrollTop = mensagens.scrollHeight;
+    }
+
+    function mostrarLimite(erro) {
+      if (!mensagens) return;
+      var espera = Math.max(1, Math.round(Number(erro.espera_segundos) || 60));
+      var el = document.createElement('div');
+      el.className = 'chat-msg chat-msg-erro chat-msg-limite';
+      var texto = document.createElement('span');
+      texto.className = 'chat-erro-texto';
+      texto.textContent =
+        typeof erro.mensagem === 'string' && erro.mensagem
+          ? erro.mensagem
+          : 'Você atingiu o limite de perguntas. Espere um pouco para perguntar de novo.';
+      el.appendChild(texto);
+      var contador = document.createElement('span');
+      contador.className = 'chat-contador';
+      contador.setAttribute('aria-hidden', 'true');
+      el.appendChild(contador);
+      mensagens.appendChild(el);
+      mensagens.scrollTop = mensagens.scrollHeight;
+      var fim = Date.now() + espera * 1000;
+      bloqueadoAte = fim;
+      if (input) input.disabled = true;
+      if (botaoEnviar) botaoEnviar.disabled = true;
+      if (intervaloContagem) clearInterval(intervaloContagem);
+      function atualizarContador() {
+        var restante = Math.max(0, Math.ceil((fim - Date.now()) / 1000));
+        if (restante <= 0) {
+          contador.textContent = 'Pode perguntar de novo agora.';
+          clearInterval(intervaloContagem);
+          intervaloContagem = null;
+          bloqueadoAte = 0;
+          if (input) {
+            input.disabled = false;
+            input.focus();
+          }
+          if (botaoEnviar) botaoEnviar.disabled = false;
+          return;
+        }
+        contador.textContent = 'Tempo restante: ' + textoContagem(restante);
+      }
+      atualizarContador();
+      intervaloContagem = setInterval(atualizarContador, 1000);
+    }
+
+    function enviarPergunta(texto, opcoes) {
+      var cfg = opcoes || {};
+      if (enviando) return;
+      if (bloqueadoAte && Date.now() < bloqueadoAte) return;
+      if (cfg.erroEl && cfg.erroEl.parentNode) cfg.erroEl.remove();
+      if (cfg.mostrarUsuario !== false) adicionarMensagem(texto, 'usuario');
+      enviando = true;
+      if (botaoEnviar) botaoEnviar.disabled = true;
+      var pensando = adicionarMensagem('Pensando...', 'pensando');
+      function finalizar() {
+        if (pensando && pensando.parentNode) pensando.remove();
+        enviando = false;
+        if (botaoEnviar && !(bloqueadoAte && Date.now() < bloqueadoAte)) botaoEnviar.disabled = false;
+        if (input && !input.disabled) input.focus();
+      }
+      fetch('/chat', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrf },
+        body: JSON.stringify({ mensagem: texto }),
+      })
+        .then(function (resposta) {
+          return resposta.json().catch(function () { return null; }).then(function (dados) {
+            return { ok: resposta.ok, dados: dados };
+          });
+        })
+        .then(function (resultado) {
+          if (pensando && pensando.parentNode) pensando.remove();
+          if (resultado.ok && resultado.dados && typeof resultado.dados.resposta === 'string') {
+            adicionarMensagem(resultado.dados.resposta, 'assistente', resultado.dados.segmentos);
+            return;
+          }
+          var erro = (resultado.dados && resultado.dados.erro) || {};
+          if (erro.codigo === 'limite_chat' || typeof erro.espera_segundos === 'number') {
+            mostrarLimite(erro);
+            return;
+          }
+          var mensagemErro =
+            typeof erro.mensagem === 'string' && erro.mensagem
+              ? erro.mensagem
+              : 'Não foi possível falar com o assistente agora. Tente novamente.';
+          mostrarErroComRetry(mensagemErro, texto);
+        })
+        .catch(function () {
+          if (pensando && pensando.parentNode) pensando.remove();
+          mostrarErroComRetry('Sem conexão com o assistente agora. Verifique sua internet e tente novamente.', texto);
+        })
+        .finally(finalizar);
+    }
+
     botao.addEventListener('click', function () {
       if (aberto) fecharChat();
       else abrir();
@@ -395,49 +518,15 @@
     form.addEventListener('submit', function (e) {
       e.preventDefault();
       if (enviando) return;
+      if (bloqueadoAte && Date.now() < bloqueadoAte) return;
       var texto = input.value.trim();
       if (!texto) {
         adicionarMensagem('Escreva uma pergunta para o assistente.', 'erro');
         input.focus();
         return;
       }
-      adicionarMensagem(texto, 'usuario');
       input.value = '';
-      enviando = true;
-      var botaoEnviar = form.querySelector('button[type="submit"]');
-      if (botaoEnviar) botaoEnviar.disabled = true;
-      var pensando = adicionarMensagem('Pensando...', 'pensando');
-      fetch('/chat', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrf },
-        body: JSON.stringify({ mensagem: texto }),
-      })
-        .then(function (resposta) {
-          return resposta.json().catch(function () { return null; }).then(function (dados) {
-            return { ok: resposta.ok, dados: dados };
-          });
-        })
-        .then(function (resultado) {
-          if (pensando && pensando.parentNode) pensando.remove();
-          if (resultado.ok && resultado.dados && typeof resultado.dados.resposta === 'string') {
-            adicionarMensagem(resultado.dados.resposta, 'assistente', resultado.dados.segmentos);
-          } else {
-            var mensagemErro =
-              resultado.dados && resultado.dados.erro && typeof resultado.dados.erro.mensagem === 'string'
-                ? resultado.dados.erro.mensagem
-                : 'Não foi possível falar com o assistente agora. Tente novamente.';
-            adicionarMensagem(mensagemErro, 'erro');
-          }
-        })
-        .catch(function () {
-          if (pensando && pensando.parentNode) pensando.remove();
-          adicionarMensagem('Sem conexão com o assistente agora. Verifique sua internet e tente novamente.', 'erro');
-        })
-        .finally(function () {
-          enviando = false;
-          if (botaoEnviar) botaoEnviar.disabled = false;
-          input.focus();
-        });
+      enviarPergunta(texto);
     });
   }
 

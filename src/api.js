@@ -42,6 +42,7 @@ function serializarArtigo(artigo) {
     dono: artigo.dono_handle,
     tags: artigo.tags.map((t) => t.nome),
     capa_url: artigo.capa_url || null,
+    incluir_no_chat: artigo.incluir_no_chat !== false,
     url: artigo.url,
     criado_em: artigo.criado_em,
     publicado_em: artigo.publicado_em,
@@ -144,6 +145,7 @@ async function criarArtigoApi(ctx, chave) {
     categoria_id: corpo.categoria_id,
     tags: corpo.tags,
     capa_url: corpo.capa_url,
+    incluir_no_chat: corpo.incluir_no_chat,
     publicar_em: corpo.publicar_em,
   };
   const { artigo, erros } = criarArtigoRascunho(ctx.db, dados, {
@@ -184,7 +186,7 @@ async function atualizarArtigoApi(ctx, chave, id) {
     return;
   }
   const atualizacao = {};
-  const permitidos = ['titulo', 'resumo', 'conteudo', 'conteudo_md', 'categoria', 'categoria_id', 'tags', 'capa_url', 'publicar_em'];
+  const permitidos = ['titulo', 'resumo', 'conteudo', 'conteudo_md', 'categoria', 'categoria_id', 'tags', 'capa_url', 'incluir_no_chat', 'publicar_em'];
   for (const campo of permitidos) {
     if (corpo[campo] !== undefined) atualizacao[campo] = corpo[campo];
   }
@@ -197,7 +199,7 @@ async function atualizarArtigoApi(ctx, chave, id) {
       ctx.res,
       422,
       'dados_invalidos',
-      'Nenhum campo editável foi enviado. Envie ao menos um de: titulo, resumo, conteudo, categoria, tags, capa_url, publicar_em.',
+      'Nenhum campo editável foi enviado. Envie ao menos um de: titulo, resumo, conteudo, categoria, tags, capa_url, incluir_no_chat, publicar_em.',
     );
     return;
   }

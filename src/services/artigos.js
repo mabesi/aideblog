@@ -50,6 +50,7 @@ function decorar(db, linha) {
   return {
     ...linha,
     destaque: Boolean(linha.destaque),
+    incluir_no_chat: linha.incluir_no_chat === undefined ? true : Boolean(linha.incluir_no_chat),
     visualizacoes: Number(linha.visualizacoes || 0),
     tags,
     tempo_leitura: tempoLeitura(linha.conteudo_md),
@@ -239,6 +240,7 @@ export function validarDadosArtigo(db, dados = {}) {
   const conteudo = String(dados.conteudo ?? dados.conteudo_md ?? '').replace(/\r\n/g, '\n');
   const capaUrlBruta = String(dados.capa_url ?? '').trim();
   const capaUrl = capaUrlBruta || null;
+  const incluirNoChat = normalizarIncluirNoChat(dados.incluir_no_chat);
 
   if (!titulo) erros.titulo = 'Informe o título do artigo.';
   else if (titulo.length > 140) erros.titulo = 'O título precisa ter no máximo 140 caracteres.';
@@ -299,10 +301,19 @@ export function validarDadosArtigo(db, dados = {}) {
       categoriaId: categoria ? Number(categoria.id) : null,
       tags: tagsResultado.tags,
       capa_url: capaUrl,
+      incluir_no_chat: incluirNoChat,
       publicarEmData,
     },
     erros,
   };
+}
+
+function normalizarIncluirNoChat(valor) {
+  if (valor === undefined || valor === null || valor === '') return true;
+  if (typeof valor === 'boolean') return valor;
+  if (typeof valor === 'number') return valor !== 0;
+  const texto = String(valor).trim().toLowerCase();
+  return !['0', 'false', 'nao', 'não', 'off'].includes(texto);
 }
 
 export function criarArtigoRascunho(
@@ -323,8 +334,8 @@ export function criarArtigoRascunho(
     .prepare(
       `INSERT INTO artigos
         (slug, titulo, resumo, conteudo_md, categoria_id, assistente_id, dono_id, capa_url,
-         status, agendado_para, criado_em)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'rascunho', ?, ?)`,
+         incluir_no_chat, status, agendado_para, criado_em)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'rascunho', ?, ?)`,
     )
     .run(
       slug,
@@ -335,6 +346,7 @@ export function criarArtigoRascunho(
       assistenteId,
       donoId,
       valores.capa_url,
+      valores.incluir_no_chat ? 1 : 0,
       valores.publicarEmData ? valores.publicarEmData.toISOString() : null,
       agoraIso,
     );
@@ -364,6 +376,7 @@ export function atualizarArtigo(db, id, dados = {}, { agora = new Date() } = {})
     categoria: dados.categoria,
     tags: dados.tags !== undefined ? dados.tags : atual.tags.map((t) => t.nome),
     capa_url: dados.capa_url !== undefined ? dados.capa_url : atual.capa_url,
+    incluir_no_chat: dados.incluir_no_chat !== undefined ? dados.incluir_no_chat : atual.incluir_no_chat,
     publicar_em:
       dados.publicar_em !== undefined ? dados.publicar_em : undefined,
     assistente_id: dados.assistente_id !== undefined ? dados.assistente_id : atual.assistente_id,
@@ -388,8 +401,9 @@ export function atualizarArtigo(db, id, dados = {}, { agora = new Date() } = {})
     !compararTags(valores.tags, atual.tags) ||
     Number(mesclado.assistente_id) !== Number(atual.assistente_id) ||
     Number(mesclado.dono_id) !== Number(atual.dono_id);
+  const mudouInclusaoChat = valores.incluir_no_chat !== Boolean(atual.incluir_no_chat);
 
-  if (!mudouConteudo && dados.publicar_em === undefined) {
+  if (!mudouConteudo && !mudouInclusaoChat && dados.publicar_em === undefined) {
     return { artigo: atual, erros: {}, valores, alterado: false, atualizado: false };
   }
 
@@ -422,7 +436,7 @@ export function atualizarArtigo(db, id, dados = {}, { agora = new Date() } = {})
   db.prepare(
     `UPDATE artigos SET
       slug = ?, titulo = ?, resumo = ?, conteudo_md = ?, categoria_id = ?, assistente_id = ?, dono_id = ?,
-      capa_url = ?, status = ?, agendado_para = ?, atualizado_em = ?, motivo_recusa = ?
+      capa_url = ?, incluir_no_chat = ?, status = ?, agendado_para = ?, atualizado_em = ?, motivo_recusa = ?
      WHERE id = ?`,
   ).run(
     slug,
@@ -433,6 +447,7 @@ export function atualizarArtigo(db, id, dados = {}, { agora = new Date() } = {})
     mesclado.assistente_id,
     mesclado.dono_id,
     valores.capa_url,
+    valores.incluir_no_chat ? 1 : 0,
     status,
     agendadoPara,
     atualizadoEm,
@@ -440,7 +455,13 @@ export function atualizarArtigo(db, id, dados = {}, { agora = new Date() } = {})
     id,
   );
   sincronizarTagsArtigo(db, id, valores.tags, agora);
-  return { artigo: obterArtigoPorId(db, id), erros: {}, valores, alterado: mudouConteudo, atualizado };
+  return {
+    artigo: obterArtigoPorId(db, id),
+    erros: {},
+    valores,
+    alterado: mudouConteudo || mudouInclusaoChat,
+    atualizado,
+  };
 }
 
 export function aprovarArtigo(db, id, { publicarEm = null, usuarioId = null, agora = new Date() } = {}) {

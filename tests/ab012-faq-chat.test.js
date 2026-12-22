@@ -66,8 +66,8 @@ test('FAQ inicial vem do banco, aparece na página pública, no JSON-LD e na bas
   const amb = await criarAmbienteTeste();
   try {
     const publicos = listarFaqPublico(amb.db);
-    assert.equal(publicos.length, 4);
-    assert.equal(publicos.reduce((n, g) => n + g.perguntas.length, 0), 12);
+    assert.equal(publicos.length, 6);
+    assert.equal(publicos.reduce((n, g) => n + g.perguntas.length, 0), 26);
     assert.equal(amb.db.infoFaqInicial?.aplicada, true);
 
     const c = new Cliente(amb.baseUrl);
@@ -78,7 +78,7 @@ test('FAQ inicial vem do banco, aparece na página pública, no JSON-LD e na bas
     assert.match(faq.texto, /O AideHandle é a plataforma que dá um contato próprio ao seu assistente\./);
     const lds = extrairJsonLd(faq.texto);
     const faqLd = lds.find((b) => b['@type'] === 'FAQPage');
-    assert.equal(faqLd.mainEntity.length, 12);
+    assert.equal(faqLd.mainEntity.length, 26);
 
     // FAQ é a base da recuperação RAG
     const trechos = recuperarTrechosFaq(publicos, 'Como falo com a equipe?');
@@ -406,10 +406,17 @@ test('FAQ publicado é a única base do chat: pergunta despublicada não entra n
     const token = await tokenChat(visitante);
     const r = await visitante.postJson('/chat', { _csrf: token, mensagem: 'O que é o AideHandle?' });
     assert.equal(r.status, 200);
-    assert.equal(r.json.sem_base, true);
-    assert.equal(r.json.resposta, RESPOSTA_SEM_BASE);
-    // Sem nenhum trecho publicado com a pergunta, o provedor nem é chamado
-    assert.equal(groq.estado.chamadas.length, 0);
+    assert.equal(r.json.sem_base, false);
+    assert.equal(groq.estado.chamadas.length, 1);
+    const contexto = groq.estado.chamadas[0].body.messages[0].content;
+    assert.doesNotMatch(contexto, /Pergunta: O que é o AideHandle\?/);
+    assert.doesNotMatch(contexto, /O AideHandle é a plataforma que dá um contato próprio ao seu assistente/);
+    // Sem nenhum trecho relevante publicado, o provedor não é chamado
+    const semBase = await visitante.postJson('/chat', { _csrf: token, mensagem: 'Qual o preço do bolo de morango?' });
+    assert.equal(semBase.status, 200);
+    assert.equal(semBase.json.sem_base, true);
+    assert.equal(semBase.json.resposta, RESPOSTA_SEM_BASE);
+    assert.equal(groq.estado.chamadas.length, 1);
     assert.ok(!listarFaqPublico(amb.db).flatMap((g) => g.perguntas).some((p) => p.id === alvo.id));
   } finally {
     await amb.fechar();

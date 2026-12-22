@@ -3,7 +3,10 @@ import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { SCHEMA_SQL } from './schema.js';
 import { semearBanco } from './seed.js';
-import { aplicarMigracoesDeDados, garantirFaqInicial, garantirDestinosFaqAb015, garantirPerfisAutores } from './migracoes.js';
+import {
+  aplicarMigracoesDeDados, garantirFaqInicial, garantirDestinosFaqAb015,
+  garantirFaqAmpliadoAb017, garantirSinonimosChatAb017, garantirPerfisAutores,
+} from './migracoes.js';
 
 export function abrirBanco({
   arquivo = ':memory:',
@@ -29,6 +32,8 @@ export function abrirBanco({
   db.infoMigracaoCategorias = aplicarMigracoesDeDados(db, { agora });
   db.infoFaqInicial = garantirFaqInicial(db, { agora });
   db.infoFaqDestinos = garantirDestinosFaqAb015(db, { agora });
+  db.infoFaqAmpliado = garantirFaqAmpliadoAb017(db, { agora });
+  db.infoSinonimosChat = garantirSinonimosChatAb017(db, { agora });
   db.infoPerfisAutores = garantirPerfisAutores(db);
   db.infoSeed = info;
   return db;
@@ -61,6 +66,10 @@ function aplicarMigracoesEstruturais(db) {
     db.exec(
       "ALTER TABLE faq_perguntas ADD COLUMN destino TEXT NOT NULL DEFAULT 'ambos' CHECK (destino IN ('blog', 'aidehandle', 'ambos'))",
     );
+  }
+  const colunasArtigos = db.prepare('PRAGMA table_info(artigos)').all().map((c) => c.name);
+  if (!colunasArtigos.includes('incluir_no_chat')) {
+    db.exec('ALTER TABLE artigos ADD COLUMN incluir_no_chat INTEGER NOT NULL DEFAULT 1');
   }
 }
 

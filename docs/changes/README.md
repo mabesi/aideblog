@@ -18,3 +18,4 @@ Cada proposta executada ganha um registro aqui, numerado, com o que foi constru�
 - [AB-014 — Vídeos incorporados nos artigos](./AB-014-videos-artigos.md)
 - [AB-015 — FAQ como base única do blog e do AideHandle](./AB-015-faq-base-unica.md)
 - [AB-016 — Links clicáveis nas respostas do chat](./AB-016-links-chat.md)
+- [AB-017 — Chat: cobertura, artigos na base e comportamento](./AB-017-chat-cobertura-comportamento.md)

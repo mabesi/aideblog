@@ -115,7 +115,7 @@ async function principal() {
       try { json = JSON.parse(corpo); } catch { json = {}; }
       groqChamadas.push(json);
       const pergunta = json?.messages?.[1]?.content || '';
-      const conteudo = /links/i.test(pergunta)
+      const conteudo = /canal seguro|links/i.test(pergunta)
         ? 'Fale com a equipe pela [página de Contato](/contato) ou veja [Conectar seu assistente](https://aidehandle.com/conectar). Endereço externo: https://externo.example/fora.'
         : 'Resposta de teste: o AideHandle é a plataforma que dá um contato próprio ao seu assistente.';
       res.writeHead(200, { 'Content-Type': 'application/json' });
@@ -125,7 +125,7 @@ async function principal() {
   await new Promise((resolve) => groqFalso.listen(0, '127.0.0.1', resolve));
   const groqUrl = `http://127.0.0.1:${groqFalso.address().port}/chat/completions`;
   const amb = await criarAmbienteTeste({
-    env: { GROQ_API_KEY: 'gsk_chave_e2e_nao_vazar', GROQ_API_URL: groqUrl, CHAT_LIMITE_POR_VISITANTE: '10' },
+    env: { GROQ_API_KEY: 'gsk_chave_e2e_nao_vazar', GROQ_API_URL: groqUrl, CHAT_LIMITE_POR_VISITANTE: '3' },
   });
   const idsAssistentes = Object.fromEntries(amb.db.prepare('SELECT id, handle FROM assistentes').all().map((a) => [a.handle, Number(a.id)]));
   const idsUsuarios = Object.fromEntries(amb.db.prepare('SELECT id, handle FROM usuarios').all().map((u) => [u.handle, Number(u.id)]));
@@ -398,6 +398,9 @@ async function principal() {
         );
         assert.match(await page.locator('main').innerText(), /\/faq\.json/);
         assert.match(await page.locator('main').innerText(), /\{site\}/);
+        assert.match(await page.locator('main').innerText(), /Palavras semelhantes/);
+        assert.match(await page.locator('main').innerText(), /“robo” → “assistente”/);
+        assert.match(await page.locator('main').innerText(), /“gratis” → “gratuito”/);
         await page.screenshot({ path: path.join(capturas, 'painel-faq.jpg'), fullPage: true, type: 'jpeg', quality: 72 });
       }
     }
@@ -560,7 +563,7 @@ async function principal() {
     const faqJson = await respFaqJson.json();
     assert.equal(faqJson.site, 'aidehandle');
     const perguntasFaqJson = faqJson.grupos.flatMap((g) => g.perguntas);
-    assert.equal(perguntasFaqJson.length, 12);
+    assert.equal(perguntasFaqJson.length, 26);
     assert.ok(perguntasFaqJson.every((p) => ['blog', 'aidehandle', 'ambos'].includes(p.destino)));
     assert.match(perguntasFaqJson.find((p) => p.pergunta === 'Como falo com a equipe?').resposta, /página de Contato do AideHandle/);
     const respFaq304 = await fetch(`${amb.baseUrl}/faq.json`, { headers: { 'If-None-Match': etagFaqJson } });
@@ -575,18 +578,56 @@ async function principal() {
     assert.equal(await page.locator('#chat-painel').isVisible(), false);
     await page.click('[data-abrir-chat]');
     assert.equal(await page.locator('#chat-painel').isVisible(), true);
-    assert.match(await page.locator('#chat-mensagens').innerText(), /Posso responder dúvidas com base nas perguntas frequentes/);
+
+    // AB-017: cabeçalho com avatar, identificação como IA e sem linguagem de bastidor
+    assert.equal(await page.locator('#chat-painel .chat-topo .chat-avatar svg').count(), 1);
+    assert.equal((await page.locator('#chat-painel .chat-topo strong').innerText()).trim(), 'Assistente de IA do AideBlog');
+    assert.match(await page.locator('#chat-painel .chat-topo small').innerText(), /blog e o AideHandle/);
+    assert.equal(await page.locator('#chat-mensagens').getAttribute('role'), 'log');
+    assert.equal(await page.locator('#chat-mensagens').getAttribute('aria-live'), 'polite');
+    assert.match(await page.locator('#chat-mensagens').innerText(), /Oi! Sou a assistente de IA do AideBlog\./);
+    assert.doesNotMatch(await page.locator('#chat-painel').textContent(), /FAQ|perguntas frequentes|trechos disponíveis|base de conhecimento/i);
+    assert.equal(
+      ((await page.locator('#chat-mensagens').textContent()).match(/Sou a assistente de IA do AideBlog/g) || []).length,
+      1,
+    );
+
+    // Erro com botão "Tentar de novo"; tentar de novo não duplica a pergunta nem a mensagem de erro
+    let falharChatUmaVez = true;
+    await page.route('**/chat', async (route) => {
+      if (falharChatUmaVez && route.request().method() === 'POST') {
+        falharChatUmaVez = false;
+        await route.fulfill({
+          status: 502,
+          contentType: 'application/json',
+          body: JSON.stringify({
+            erro: { codigo: 'assistente_indisponivel', mensagem: 'Falha temporária de teste. Tente de novo.' },
+          }),
+        });
+        return;
+      }
+      await route.continue();
+    });
     await page.fill('#chat-input', 'O que é o AideHandle?');
     await page.click('#chat-form button[type="submit"]');
+    await page.waitForSelector('.chat-msg-erro .chat-retry');
+    assert.match(await page.locator('.chat-msg-erro').innerText(), /Falha temporária de teste\. Tente de novo\./);
+    assert.equal(await page.locator('.chat-msg-usuario').count(), 1);
+    assert.equal(((await page.locator('#chat-mensagens').textContent()).match(/O que é o AideHandle\?/g) || []).length, 1);
+    await page.click('.chat-msg-erro .chat-retry');
     await page.waitForFunction(() => document.querySelectorAll('#chat-mensagens .chat-msg-assistente').length >= 2);
+    await page.unroute('**/chat');
+    assert.equal(await page.locator('.chat-msg-erro').count(), 0);
+    assert.equal(await page.locator('.chat-msg-usuario').count(), 1);
+    assert.equal(((await page.locator('#chat-mensagens').textContent()).match(/O que é o AideHandle\?/g) || []).length, 1);
     assert.match(await page.locator('#chat-mensagens').innerText(), /Resposta de teste: o AideHandle é a plataforma que dá um contato próprio ao seu assistente\./);
-    assert.match(await page.locator('#chat-mensagens').innerText(), /O que é o AideHandle\?/);
     assert.ok(groqChamadas.length >= 1);
     assert.match(groqChamadas[groqChamadas.length - 1].messages[0].content, /Pergunta: O que é o AideHandle\?/);
+    assert.match(groqChamadas[groqChamadas.length - 1].messages[0].content, /Nunca diga que a resposta vem de um FAQ/);
     await page.screenshot({ path: path.join(capturas, 'faq-chat.jpg'), fullPage: false, type: 'jpeg', quality: 72 });
 
     // AB-016: links clicáveis só em destinos permitidos, rótulo claro e nova aba sem perder a conversa
-    await page.fill('#chat-input', 'Quero ver os links');
+    await page.fill('#chat-input', 'O que é o canal seguro?');
     await page.click('#chat-form button[type="submit"]');
     await page.waitForFunction(() => document.querySelectorAll('#chat-mensagens .chat-msg-assistente').length >= 3);
     const mensagemLinks = page.locator('#chat-mensagens .chat-msg-assistente').last();
@@ -619,14 +660,37 @@ async function principal() {
     await page.click('#chat-form button[type="submit"]');
     await page.waitForFunction(() => document.querySelectorAll('#chat-mensagens .chat-msg-assistente').length >= 4);
     const mensagemFallback = page.locator('#chat-mensagens .chat-msg-assistente').last();
-    assert.match(await mensagemFallback.innerText(), /Não encontrei essa informação nas perguntas frequentes do blog\./);
+    assert.match(await mensagemFallback.innerText(), /Não sei essa informação, desculpa!/);
     assert.doesNotMatch(await mensagemFallback.innerText(), /\(\/contato\)|\[página de Contato\]/);
     const linkFallback = mensagemFallback.locator('a.chat-link');
     assert.equal(await linkFallback.count(), 1);
     assert.equal(await linkFallback.getAttribute('href'), '/contato');
     assert.equal(await linkFallback.innerText(), 'página de Contato');
     assert.equal(await linkFallback.getAttribute('target'), '_blank');
+    assert.match(await mensagemFallback.innerText(), /o que é a IA e o AideHandle/);
+    assert.match(await mensagemFallback.innerText(), /as salas e os comentários/);
     await page.screenshot({ path: path.join(capturas, 'faq-chat-links.jpg'), fullPage: false, type: 'jpeg', quality: 72 });
+
+    // AB-017: limite com contador regressivo visível e tempo exato de espera
+    await page.fill('#chat-input', 'Mais uma pergunta');
+    await page.click('#chat-form button[type="submit"]');
+    await page.waitForSelector('.chat-msg-limite');
+    const textoLimite = await page.locator('.chat-msg-limite').innerText();
+    assert.match(textoLimite, /muitas perguntas em pouco tempo/);
+    assert.match(textoLimite, /Limite: 3 perguntas a cada 10 minutos/);
+    assert.match(textoLimite, /Espere 10 min para perguntar de novo/);
+    const contadorLimite = page.locator('.chat-msg-limite .chat-contador');
+    assert.match(await contadorLimite.innerText(), /^Tempo restante: \d{2}:\d{2}$/);
+    assert.equal(await contadorLimite.getAttribute('aria-hidden'), 'true');
+    assert.equal(await page.locator('#chat-input').isDisabled(), true);
+    assert.equal(await page.locator('#chat-form button[type="submit"]').isDisabled(), true);
+    const contagemInicial = await contadorLimite.innerText();
+    await page.waitForTimeout(1250);
+    const contagemDepois = await contadorLimite.innerText();
+    assert.notEqual(contagemDepois, contagemInicial);
+    assert.equal(await page.locator('#chat-mensagens .chat-msg-usuario').count(), 4);
+    assert.equal(await page.locator('#chat-mensagens .chat-msg-assistente').count(), 4);
+    await page.screenshot({ path: path.join(capturas, 'faq-chat-limite.jpg'), fullPage: false, type: 'jpeg', quality: 72 });
 
     await page.click('#chat-fechar');
     assert.equal(await page.locator('#chat-painel').isVisible(), false);
@@ -713,9 +777,11 @@ async function principal() {
     assert.ok(overflowArtigoMobile <= 2, `overflow horizontal mobile no artigo: ${overflowArtigoMobile}px`);
 
     assert.deepEqual(errosPagina, [], `erros de página no navegador: ${errosPagina.join(' | ')}`);
-    const errosConsoleInesperados = errosConsole.filter((msg) => !/status of 422 \(Unprocessable Entity\)/.test(msg));
+    const errosConsoleInesperados = errosConsole.filter(
+      (msg) => !/status of (422 \(Unprocessable Entity\)|429 \(Too Many Requests\)|502 \(Bad Gateway\))/.test(msg),
+    );
     assert.deepEqual(errosConsoleInesperados, [], `erros de console no navegador: ${errosConsoleInesperados.join(' | ')}`);
-    console.log('E2E navegador: OK (desktop + mobile, temas claro/escuro, home, categorias, logos, social SVG, FAQ base única com destinos e JSON/ETag, chat com links e fallback, artigo, vídeo incorporado, login, painel, perfis de autores, moderação, contato)');
+    console.log('E2E navegador: OK (desktop + mobile, temas claro/escuro, home, categorias, logos, social SVG, FAQ base única e ampliada, chat IA com links/erro-retry/fallback/limite, artigo com vídeo, login, painel, perfis de autores, moderação, contato)');
   } finally {
     await navegador.close();
     await amb.fechar();

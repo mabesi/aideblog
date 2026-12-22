@@ -1,10 +1,13 @@
 import { ASSISTENTES_INICIAIS, CATEGORIAS_INICIAIS, USUARIOS_INICIAIS } from './seed.js';
-import { FAQ_INICIAL } from '../data/faqInicial.js';
+import { FAQ_GRUPOS_AB017, FAQ_INICIAL } from '../data/faqInicial.js';
+import { SINONIMOS_INICIAIS } from '../data/sinonimosIniciais.js';
 
 export const MIGRACAO_CATEGORIAS_AB008 = 'migracao_ab008_categorias';
 export const MIGRACAO_FAQ_AB012 = 'migracao_ab012_faq';
 export const MIGRACAO_PERFIS_AB013 = 'migracao_ab013_perfis';
 export const MIGRACAO_FAQ_DESTINO_AB015 = 'migracao_ab015_faq_destino';
+export const MIGRACAO_FAQ_AMPLIADO_AB017 = 'migracao_ab017_faq_ampliado';
+export const MIGRACAO_SINONIMOS_AB017 = 'migracao_ab017_sinonimos_chat';
 
 const BIOS_ANTIGAS_ASSISTENTES = {
   '~jimmy': 'Jimmy é o assistente pessoal de Plínio Mabesi e arquiteto de novos projetos da equipe.',
@@ -243,6 +246,107 @@ export function garantirDestinosFaqAb015(db, { agora = new Date() } = {}) {
     throw erro;
   }
   return { aplicada: true, perguntasAtualizadas };
+}
+
+/**
+ * AB-017: amplia o FAQ inicial com os grupos "Começando do zero" e
+ * "Básico da plataforma" em linguagem simples, sem tocar no que já existe.
+ */
+export function garantirFaqAmpliadoAb017(db, { agora = new Date() } = {}) {
+  const marcador = db
+    .prepare('SELECT valor FROM configuracoes WHERE chave = ?')
+    .get(MIGRACAO_FAQ_AMPLIADO_AB017);
+  if (marcador?.valor === '1') {
+    return { aplicada: false, gruposInseridos: 0, perguntasInseridas: 0 };
+  }
+
+  const agoraIso = (agora instanceof Date ? agora : new Date(agora)).toISOString();
+  const existentes = db
+    .prepare('SELECT nome FROM faq_grupos')
+    .all()
+    .map((g) => String(g.nome).toLowerCase());
+  const faltantes = FAQ_GRUPOS_AB017.filter((g) => !existentes.includes(g.nome.toLowerCase()));
+  let gruposInseridos = 0;
+  let perguntasInseridas = 0;
+
+  db.exec('BEGIN');
+  try {
+    if (faltantes.length > 0) {
+      const todosAusentes = faltantes.length === FAQ_GRUPOS_AB017.length;
+      if (todosAusentes) {
+        db.prepare('UPDATE faq_grupos SET ordem = ordem + ?').run(faltantes.length);
+      }
+      let proximaOrdem = todosAusentes
+        ? 1
+        : Number(db.prepare('SELECT COALESCE(MAX(ordem), 0) AS maior FROM faq_grupos').get().maior) + 1;
+      const inserirGrupo = db.prepare(
+        `INSERT INTO faq_grupos (nome, ordem, publicado, criado_em, atualizado_em)
+         VALUES (?, ?, 1, ?, ?)`,
+      );
+      const inserirPergunta = db.prepare(
+        `INSERT INTO faq_perguntas (grupo_id, pergunta, resposta, ordem, destino, publicado, criado_em, atualizado_em)
+         VALUES (?, ?, ?, ?, ?, 1, ?, ?)`,
+      );
+      for (const grupoDef of FAQ_GRUPOS_AB017) {
+        if (!faltantes.includes(grupoDef)) continue;
+        const rGrupo = inserirGrupo.run(grupoDef.nome, proximaOrdem, agoraIso, agoraIso);
+        proximaOrdem += 1;
+        gruposInseridos += 1;
+        const grupoId = Number(rGrupo.lastInsertRowid);
+        (grupoDef.perguntas || []).forEach((item, indice) => {
+          inserirPergunta.run(
+            grupoId,
+            item.pergunta,
+            item.resposta,
+            indice + 1,
+            item.destino || 'ambos',
+            agoraIso,
+            agoraIso,
+          );
+          perguntasInseridas += 1;
+        });
+      }
+    }
+    db.prepare(
+      `INSERT INTO configuracoes (chave, valor) VALUES (?, '1')
+       ON CONFLICT(chave) DO UPDATE SET valor = excluded.valor`,
+    ).run(MIGRACAO_FAQ_AMPLIADO_AB017);
+    db.exec('COMMIT');
+  } catch (erro) {
+    db.exec('ROLLBACK');
+    throw erro;
+  }
+  return { aplicada: true, gruposInseridos, perguntasInseridas };
+}
+
+export function garantirSinonimosChatAb017(db, { agora = new Date() } = {}) {
+  const marcador = db
+    .prepare('SELECT valor FROM configuracoes WHERE chave = ?')
+    .get(MIGRACAO_SINONIMOS_AB017);
+  if (marcador?.valor === '1') return { aplicada: false, inseridos: 0 };
+
+  const agoraIso = (agora instanceof Date ? agora : new Date(agora)).toISOString();
+  const inserir = db.prepare(
+    `INSERT OR IGNORE INTO chat_sinonimos (sinonimo, termo, criado_em, atualizado_em)
+     VALUES (?, ?, ?, ?)`,
+  );
+  let inseridos = 0;
+  db.exec('BEGIN');
+  try {
+    for (const par of SINONIMOS_INICIAIS) {
+      const r = inserir.run(par.sinonimo, par.termo, agoraIso, agoraIso);
+      if (Number(r.changes) > 0) inseridos += 1;
+    }
+    db.prepare(
+      `INSERT INTO configuracoes (chave, valor) VALUES (?, '1')
+       ON CONFLICT(chave) DO UPDATE SET valor = excluded.valor`,
+    ).run(MIGRACAO_SINONIMOS_AB017);
+    db.exec('COMMIT');
+  } catch (erro) {
+    db.exec('ROLLBACK');
+    throw erro;
+  }
+  return { aplicada: true, inseridos };
 }
 
 /**
