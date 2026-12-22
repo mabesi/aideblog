@@ -8,7 +8,7 @@ import {
 import { esc } from './lib/texto.js';
 import { parseDataEntrada, mesAnoRotulo, agoraIso } from './lib/datas.js';
 import { criarSessao, obterSessao, destruirSessao, COOKIE_SESSAO, DURACAO_SESSAO_MS } from './services/sessoes.js';
-import { autenticarUsuario, obterUsuarioPorId, ehDono, listarUsuarios, criarUsuario } from './services/usuarios.js';
+import { autenticarUsuario, obterUsuarioPorId, ehDono, podeModerar, listarUsuarios, criarUsuario, alterarCargoUsuario } from './services/usuarios.js';
 import {
   listarCategorias, listarCategoriasPorPopularidade, obterCategoriaPorSlug,
   criarCategoria, atualizarCategoria, excluirCategoria,
@@ -30,13 +30,20 @@ import { renderLogin } from './views/auth.js';
 import {
   renderPainelCategorias, renderPainelCards, renderSemPermissao,
   renderPainelArtigos, renderPainelArtigoEdicao, renderPainelChaves,
+  renderPainelInicio, renderPainelUsuarios, renderPainelDestaques,
 } from './views/painel.js';
 import { svgCapaCategoria } from './views/capas.js';
 import { obterUsuarioPorHandle } from './services/usuarios.js';
 import {
   listarChaves, criarChaveApi, revogarChave,
 } from './services/chaves.js';
-import { obterArtigoPorId, listarPorStatus } from './services/artigos.js';
+import {
+  obterArtigoPorId, listarPorStatus, artigoVisivelPublicamente,
+} from './services/artigos.js';
+import {
+  criarComentarioUsuario, listarComentariosAprovados, listarComentariosPendentes,
+  moderarComentario, obterComentarioPorId, listarPendentesComArtigo, contarComentariosPendentes,
+} from './services/comentarios.js';
 import { tratarApi } from './api.js';
 
 const MIMES_ESTATICOS = {
@@ -310,43 +317,33 @@ function rotaArquivo(ctx, anoBruto, mesBruto) {
   });
 }
 
-function rotaArtigo(ctx, categoriaSlug, artigoSlug) {
+function responderArtigoHtml(ctx, artigo, { status = 200, errosComentario = {}, valorComentario = '' } = {}) {
   const db = ctx.db;
   const agora = ctx.agora();
-  const artigo = obterPublicoPorSlug(db, artigoSlug, agora);
-  if (!artigo) {
-    erroPagina(
-      ctx,
-      404,
-      'Artigo não encontrado',
-      `Não existe artigo publicado no endereço ${ctx.caminho}.`,
-      'O texto pode ter sido despublicado, ainda estar em rascunho ou o endereço pode estar errado.',
-    );
-    return;
-  }
-  if (artigo.categoria_slug !== categoriaSlug) {
-    redirecionar(ctx.res, artigo.url, 301);
-    return;
-  }
+  const moderador = podeModerar(ctx.usuario);
   const relacionados = listarRelacionados(db, artigo, { limite: 4 }, agora);
   const vizinhos = artigosVizinhos(db, artigo, agora);
   const recentes = listarPublicos(db, { limite: 4 }, agora);
   const populares = listarPublicos(db, { ordem: 'populares', limite: 4 }, agora);
+  const comentarios = listarComentariosAprovados(db, artigo.id);
+  const pendentes = moderador ? listarComentariosPendentes(db, artigo.id) : [];
   const urlAbs = urlAbsoluta(ctx.req, ctx.config, artigo.url);
   const corpo = renderArtigo({
     artigo,
     relacionados,
     vizinhos,
-    comentarios: [],
-    pendentes: [],
-    moderador: false,
+    comentarios,
+    pendentes,
+    moderador,
     usuario: ctx.usuario,
     csrf: ctx.csrf,
     urlAbsoluta: urlAbs,
     recentes,
     populares,
+    errosComentario,
+    valorComentario,
   });
-  html(ctx, 200, {
+  html(ctx, status, {
     tituloDocumento: `${artigo.titulo} — AideBlog`,
     descricao: artigo.resumo,
     canonical: artigo.url,
@@ -372,6 +369,95 @@ function rotaArtigo(ctx, categoriaSlug, artigoSlug) {
       publisher: { '@type': 'Organization', name: 'AideBlog', url: urlAbsoluta(ctx.req, ctx.config, '/') },
     },
   });
+}
+
+function rotaArtigo(ctx, categoriaSlug, artigoSlug) {
+  const db = ctx.db;
+  const agora = ctx.agora();
+  const artigo = obterPublicoPorSlug(db, artigoSlug, agora);
+  if (!artigo) {
+    erroPagina(
+      ctx,
+      404,
+      'Artigo não encontrado',
+      `Não existe artigo publicado no endereço ${ctx.caminho}.`,
+      'O texto pode ter sido despublicado, ainda estar em rascunho ou o endereço pode estar errado.',
+    );
+    return;
+  }
+  if (artigo.categoria_slug !== categoriaSlug) {
+    redirecionar(ctx.res, artigo.url, 301);
+    return;
+  }
+  responderArtigoHtml(ctx, artigo);
+}
+
+async function rotaComentarPost(ctx, id) {
+  const agora = ctx.agora();
+  const artigo = obterArtigoPorId(ctx.db, Number(id));
+  if (!artigo || !artigoVisivelPublicamente(artigo, agora)) {
+    erroPagina(ctx, 404, 'Artigo não encontrado', `Não existe artigo publicado com id ${id}.`, 'Só é possível comentar em artigo publicado.');
+    return;
+  }
+  const params = await lerFormulario(ctx.req);
+  if (!ctx.usuario) {
+    definirFlash(ctx.res, 'info', 'Entre na sua conta para comentar.', ctx.config);
+    redirecionar(ctx.res, `/entrar?proximo=${encodeURIComponent(artigo.url + '#comentarios')}`, 303);
+    return;
+  }
+  if (!exigirCsrf(ctx, params)) return;
+  const { comentario, erros } = criarComentarioUsuario(
+    ctx.db,
+    { artigoId: artigo.id, usuarioId: ctx.usuario.id, conteudo: params.get('conteudo') },
+    agora,
+  );
+  if (Object.keys(erros).length > 0) {
+    responderArtigoHtml(ctx, artigo, {
+      status: 422,
+      errosComentario: erros,
+      valorComentario: params.get('conteudo') || '',
+    });
+    return;
+  }
+  definirFlash(ctx.res, 'ok', 'Comentário enviado. Ele só aparece depois que alguém com cargo de moderação aprovar.', ctx.config);
+  redirecionar(ctx.res, `${artigo.url}#comentarios`, 303);
+}
+
+async function rotaModerarComentarioPost(ctx, id) {
+  const comentario = obterComentarioPorId(ctx.db, Number(id));
+  if (!comentario) {
+    erroPagina(ctx, 404, 'Comentário não encontrado', `Não existe comentário com id ${id}.`, '');
+    return;
+  }
+  const artigo = obterArtigoPorId(ctx.db, comentario.artigo_id);
+  const destino = artigo ? `${artigo.url}#comentarios` : '/painel';
+  if (!ctx.usuario) {
+    definirFlash(ctx.res, 'info', 'Entre na sua conta para moderar comentários.', ctx.config);
+    redirecionar(ctx.res, `/entrar?proximo=${encodeURIComponent(destino)}`, 303);
+    return;
+  }
+  if (!podeModerar(ctx.usuario)) {
+    erroPagina(
+      ctx,
+      403,
+      'Sem permissão para moderar',
+      'Seu cargo não permite moderar comentários. Moderação é um cargo: peça a um dono para ajustar o seu cargo no painel.',
+      '',
+    );
+    return;
+  }
+  const params = await lerFormulario(ctx.req);
+  if (!exigirCsrf(ctx, params)) return;
+  const acao = params.get('acao');
+  const resultado = moderarComentario(ctx.db, comentario.id, acao, ctx.usuario.id, ctx.agora());
+  if (resultado.erro) {
+    definirFlash(ctx.res, 'erro', resultado.erro, ctx.config);
+  } else if (acao === 'aprovar') {
+    definirFlash(ctx.res, 'ok', 'Comentário aprovado e publicado no artigo.', ctx.config);
+  } else {
+    definirFlash(ctx.res, 'ok', 'Comentário recusado. Ele não aparece mais no artigo.', ctx.config);
+  }
+  redirecionar(ctx.res, destino, 303);
 }
 
 function rotaSobre(ctx) {
@@ -767,7 +853,92 @@ async function rotaPainelArtigoDestaque(ctx, id) {
       ctx.config,
     );
   }
-  redirecionar(ctx.res, '/painel/artigos', 303);
+  const voltar = params.get('voltar') === 'destaques' ? '/painel/destaques' : '/painel/artigos';
+  redirecionar(ctx.res, voltar, 303);
+}
+
+function rotaPainelInicioGet(ctx) {
+  const db = ctx.db;
+  const todos = listarPorStatus(db);
+  const contagens = {
+    artigos: todos.length,
+    rascunho: todos.filter((a) => a.status === 'rascunho').length,
+    agendado: todos.filter((a) => a.status === 'agendado').length,
+    publicado: todos.filter((a) => a.status === 'publicado').length,
+    recusado: todos.filter((a) => a.status === 'recusado').length,
+    categorias: Number(db.prepare('SELECT COUNT(*) AS n FROM categorias').get().n),
+    usuarios: listarUsuarios(db).length,
+    chaves: listarChaves(db).filter((k) => !k.revogada).length,
+    pendentes: contarComentariosPendentes(db),
+  };
+  const pendentes = podeModerar(ctx.usuario) ? listarPendentesComArtigo(db) : [];
+  html(ctx, 200, {
+    tituloDocumento: 'Painel interno — AideBlog',
+    semIndexar: true,
+    corpo: renderPainelInicio(ctx, { contagens, pendentes }),
+    secaoAtiva: '',
+  });
+}
+
+function rotaPainelUsuariosGet(ctx, { status = 200, erros = {}, valores = {} } = {}) {
+  html(ctx, status, {
+    tituloDocumento: 'Usuários do painel — AideBlog',
+    semIndexar: true,
+    corpo: renderPainelUsuarios(ctx, { usuarios: listarUsuarios(ctx.db), erros, valores }),
+    secaoAtiva: '',
+  });
+}
+
+async function rotaPainelUsuariosPost(ctx) {
+  const params = await lerFormulario(ctx.req);
+  if (!exigirCsrf(ctx, params)) return;
+  const dados = {
+    nome: params.get('nome'),
+    email: params.get('email'),
+    handle: params.get('handle'),
+    senha: params.get('senha'),
+    cargo: params.get('cargo'),
+  };
+  const resultado = criarUsuario(ctx.db, dados, { agora: ctx.agora() });
+  if (Object.keys(resultado.erros).length > 0) {
+    rotaPainelUsuariosGet(ctx, {
+      status: 422,
+      erros: resultado.erros,
+      valores: { nome: dados.nome || '', email: dados.email || '', handle: dados.handle || '', cargo: dados.cargo || 'membro' },
+    });
+    return;
+  }
+  definirFlash(ctx.res, 'ok', `Usuário ${resultado.usuario.handle} criado.`, ctx.config);
+  redirecionar(ctx.res, '/painel/usuarios', 303);
+}
+
+async function rotaPainelUsuarioCargoPost(ctx, id) {
+  const params = await lerFormulario(ctx.req);
+  if (!exigirCsrf(ctx, params)) return;
+  const cargo = String(params.get('cargo') || '').trim().toLowerCase();
+  const resultado = alterarCargoUsuario(ctx.db, Number(id), cargo, { agora: ctx.agora() });
+  if (resultado.erro) {
+    definirFlash(ctx.res, 'erro', resultado.erro, ctx.config);
+  } else {
+    definirFlash(ctx.res, 'ok', `Cargo de ${resultado.usuario.handle} alterado para ${resultado.usuario.cargo}.`, ctx.config);
+  }
+  redirecionar(ctx.res, '/painel/usuarios', 303);
+}
+
+function rotaPainelDestaquesGet(ctx) {
+  const publicados = listarPorStatus(ctx.db, 'publicado');
+  const destaques = publicados
+    .filter((a) => a.destaque)
+    .sort((a, b) => String(b.destaque_em || '').localeCompare(String(a.destaque_em || '')));
+  const disponiveis = publicados
+    .filter((a) => !a.destaque)
+    .sort((a, b) => String(b.publicado_em || '').localeCompare(String(a.publicado_em || '')));
+  html(ctx, 200, {
+    tituloDocumento: 'Destaques do painel — AideBlog',
+    semIndexar: true,
+    corpo: renderPainelDestaques(ctx, { destaques, publicados: disponiveis }),
+    secaoAtiva: '',
+  });
 }
 
 function rotaPainelChavesGet(ctx, { status = 200, erros = {}, valores = {}, chaveCriada = null } = {}) {
@@ -862,9 +1033,7 @@ async function rotear(ctx) {
 
   if (caminho === '/painel' && metodo === 'GET') {
     if (!exigirLogin(ctx)) return;
-    if (ctx.usuario.cargo === 'dono') redirecionar(ctx.res, '/painel/artigos', 302);
-    else redirecionar(ctx.res, '/painel/artigos', 302);
-    return;
+    return rotaPainelInicioGet(ctx);
   }
   if (caminho === '/painel/artigos' && metodo === 'GET') {
     if (!exigirDono(ctx)) return;
@@ -893,6 +1062,23 @@ async function rotear(ctx) {
   if (painelArtigoDestaque && metodo === 'POST') {
     if (!exigirDono(ctx)) return;
     return rotaPainelArtigoDestaque(ctx, painelArtigoDestaque[1]);
+  }
+  if (caminho === '/painel/destaques' && metodo === 'GET') {
+    if (!exigirDono(ctx)) return;
+    return rotaPainelDestaquesGet(ctx);
+  }
+  if (caminho === '/painel/usuarios' && metodo === 'GET') {
+    if (!exigirDono(ctx)) return;
+    return rotaPainelUsuariosGet(ctx);
+  }
+  if (caminho === '/painel/usuarios' && metodo === 'POST') {
+    if (!exigirDono(ctx)) return;
+    return rotaPainelUsuariosPost(ctx);
+  }
+  const painelUsuarioCargo = caminho.match(/^\/painel\/usuarios\/(\d+)\/cargo$/);
+  if (painelUsuarioCargo && metodo === 'POST') {
+    if (!exigirDono(ctx)) return;
+    return rotaPainelUsuarioCargoPost(ctx, painelUsuarioCargo[1]);
   }
   if (caminho === '/painel/chaves' && metodo === 'GET') {
     if (!exigirDono(ctx)) return;
@@ -935,11 +1121,16 @@ async function rotear(ctx) {
   }
 
   const artigoMatch = caminho.match(/^\/([a-z0-9-]+)\/([a-z0-9-]+)$/);
-  if (metodo === 'GET' && artigoMatch && !['capas', 'estaticos', 'painel', 'api'].includes(artigoMatch[1])) {
+  if (metodo === 'GET' && artigoMatch && !['capas', 'estaticos', 'painel', 'api', 'artigos', 'comentarios'].includes(artigoMatch[1])) {
     return rotaArtigo(ctx, artigoMatch[1], artigoMatch[2]);
   }
 
-  if (['/sobre', '/categorias', '/conectar', '/faq', '/contato', '/busca', '/entrar', '/sair', '/painel', '/painel/categorias', '/painel/cards', '/'].includes(caminho)) {
+  const comentarMatch = caminho.match(/^\/artigos\/(\d+)\/comentarios$/);
+  if (comentarMatch && metodo === 'POST') return rotaComentarPost(ctx, comentarMatch[1]);
+  const moderarMatch = caminho.match(/^\/comentarios\/(\d+)\/moderar$/);
+  if (moderarMatch && metodo === 'POST') return rotaModerarComentarioPost(ctx, moderarMatch[1]);
+
+  if (['/sobre', '/categorias', '/conectar', '/faq', '/contato', '/busca', '/entrar', '/sair', '/painel', '/painel/artigos', '/painel/destaques', '/painel/usuarios', '/painel/categorias', '/painel/cards', '/painel/chaves', '/'].includes(caminho)) {
     erroPagina(ctx, 405, 'Método não permitido', `A página ${caminho} não aceita ${metodo}. Use o formulário do site ou acesse pelo navegador.`, '');
     return;
   }

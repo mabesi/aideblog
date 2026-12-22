@@ -1,10 +1,11 @@
 import { esc } from '../lib/texto.js';
 import { erroDoCampo, attrsCampo, resumoErros, badgeStatus } from './comuns.js';
 import { CARDS_HOME } from '../services/configuracoes.js';
-import { PERMISSOES } from '../services/usuarios.js';
+import { PERMISSOES, CARGOS } from '../services/usuarios.js';
 import { isoParaInputDateTime, dataHoraPainel, dataCurta } from '../lib/datas.js';
 
 const ABAS = [
+  { chave: 'inicio', nome: 'Início', href: '/painel' },
   { chave: 'artigos', nome: 'Artigos', href: '/painel/artigos' },
   { chave: 'categorias', nome: 'Categorias', href: '/painel/categorias' },
   { chave: 'destaques', nome: 'Destaques', href: '/painel/destaques' },
@@ -241,20 +242,12 @@ export function renderPainelArtigos(ctx, { artigos, status = '', contagens = {} 
     </div>
     <p class="dica">Só artigos aprovados pelo dono ficam públicos. Rascunhos aparecem aqui e na API do assistente, nunca no site.</p>`;
 
-  const abas = [
-    { chave: 'artigos', nome: 'Artigos', href: '/painel/artigos' },
-    { chave: 'categorias', nome: 'Categorias', href: '/painel/categorias' },
-    { chave: 'destaques', nome: 'Destaques', href: '/painel/destaques' },
-    { chave: 'usuarios', nome: 'Usuários', href: '/painel/usuarios' },
-    { chave: 'cards', nome: 'Cards da home', href: '/painel/cards' },
-    { chave: 'chaves', nome: 'Chaves de API', href: '/painel/chaves' },
-  ];
   return painelBase(ctx, {
     secao: 'artigos',
     titulo: 'Artigos',
     dica: 'Aprove rascunhos, agende a publicação por data e hora, edite textos publicados e marque destaques.',
     conteudo,
-    abas,
+    abas: ABAS,
   });
 }
 
@@ -428,6 +421,209 @@ export function renderPainelChaves(ctx, { chaves, assistentes, usuarios, erros =
     secao: 'chaves',
     titulo: 'Chaves de API',
     dica: 'Cada serviço recebe uma chave própria, com permissão por escopo e revogação imediata.',
+    conteudo,
+  });
+}
+
+function listaPendentesPainel(pendentes) {
+  if (!pendentes.length) return '<p class="muted">Nenhum comentário aguardando moderação.</p>';
+  return `<div class="tabela-wrap"><table class="tabela">
+    <thead><tr><th>Comentário</th><th>Autor</th><th>Artigo</th><th>Ação</th></tr></thead>
+    <tbody>
+      ${pendentes
+        .map((c) => {
+          const autor = c.autor_tipo === 'assistente'
+            ? `${esc(c.assistente_handle)} &amp; ${esc(c.dono_handle)} <span class="mod">via assistente</span>`
+            : esc(c.usuario_handle);
+          const url = `/${esc(c.categoria_slug)}/${esc(c.artigo_slug)}#comentarios`;
+          return `<tr>
+            <td>${esc(c.conteudo).slice(0, 180)}${c.conteudo.length > 180 ? '…' : ''}<br><small class="muted">${dataHoraPainel(c.criado_em)}</small></td>
+            <td>${autor}</td>
+            <td>${esc(c.artigo_titulo)}<br>${badgeStatus(c.artigo_status)}</td>
+            <td><a class="btn btn-pequeno btn-sec" href="${c.artigo_status === 'publicado' ? url : `/painel/artigos/${c.artigo_id}/editar`}">${c.artigo_status === 'publicado' ? 'Moderar no artigo' : 'Ver artigo'}</a></td>
+          </tr>`;
+        })
+        .join('')}
+    </tbody>
+  </table></div>`;
+}
+
+export function renderPainelInicio(ctx, { contagens = {}, pendentes = [] }) {
+  const cargo = ctx.usuario.cargo;
+  const dono = cargo === 'dono';
+  const moderador = cargo === 'moderador';
+  const abas = dono ? ABAS : [{ chave: 'inicio', nome: 'Início', href: '/painel' }];
+
+  let conteudo;
+  if (dono) {
+    const cartoes = [
+      ['artigos', 'Artigos no total', contagens.artigos || 0, '/painel/artigos'],
+      ['rascunhos', 'Rascunhos aguardando aprovação', contagens.rascunho || 0, '/painel/artigos?status=rascunho'],
+      ['agendados', 'Artigos agendados', contagens.agendado || 0, '/painel/artigos?status=agendado'],
+      ['publicados', 'Artigos publicados', contagens.publicado || 0, '/painel/artigos?status=publicado'],
+      ['comentarios', 'Comentários pendentes', contagens.pendentes || 0, '/painel'],
+      ['categorias', 'Categorias', contagens.categorias || 0, '/painel/categorias'],
+      ['usuarios', 'Usuários', contagens.usuarios || 0, '/painel/usuarios'],
+      ['chaves', 'Chaves de API ativas', contagens.chaves || 0, '/painel/chaves'],
+    ]
+      .map(
+        ([chave, rotulo, n, href]) => `<a class="painel-card" data-resumo="${chave}" href="${href}"><b>${n}</b><span>${rotulo}</span></a>`,
+      )
+      .join('');
+    conteudo = `<div class="paineis">${cartoes}</div>
+      <h2 class="sec">Comentários aguardando moderação</h2>
+      <p class="dica">A moderação é um cargo: qualquer usuário com cargo de dono ou moderador pode aprovar ou recusar comentários direto na página do artigo, e não existe pessoa fixa para isso.</p>
+      ${listaPendentesPainel(pendentes)}`;
+  } else if (moderador) {
+    conteudo = `<div class="aviso aviso-info">
+        <strong>Seu cargo é moderação.</strong> Você pode aprovar ou recusar comentários direto na página de cada artigo. Nenhum usuário é moderador fixo: o cargo pode ser dado ou retirado por um dono no painel.
+      </div>
+      <h2 class="sec">Comentários aguardando moderação</h2>
+      ${listaPendentesPainel(pendentes)}`;
+  } else {
+    conteudo = `<div class="aviso aviso-info">
+        <strong>Seu cargo é membro.</strong> Você pode comentar nos artigos quando estiver logado, e cada comentário passa por moderação antes de aparecer. Para aprovar artigos, categorias ou comentários, peça a um dono para ajustar o seu cargo.
+      </div>
+      <p><a class="btn btn-sec" href="/">Voltar para a home</a></p>`;
+  }
+
+  return painelBase(ctx, {
+    secao: 'inicio',
+    titulo: 'Painel interno',
+    dica: 'Um resumo curto do que precisa de atenção, sem menu sobrando.',
+    conteudo,
+    abas,
+  });
+}
+
+export function renderPainelUsuarios(ctx, { usuarios, erros = {}, valores = {} }) {
+  const v = { nome: '', email: '', handle: '', cargo: 'membro', ...valores };
+  const linhas = usuarios
+    .map(
+      (u) => `<tr>
+        <td><b>${esc(u.nome)}</b><br><small class="muted">${esc(u.email)}</small></td>
+        <td>${esc(u.handle)}</td>
+        <td><span class="status ${u.cargo === 'dono' ? 'status-publicado' : u.cargo === 'moderador' ? 'status-pendente' : 'status-rascunho'}">${esc(u.cargo)}</span></td>
+        <td>${dataCurta(u.criado_em)}</td>
+        <td>
+          <form method="post" action="/painel/usuarios/${u.id}/cargo">
+            <input type="hidden" name="_csrf" value="${esc(ctx.csrf)}">
+            <label class="sr-only" for="cargo-${u.id}">Cargo de ${esc(u.nome)}</label>
+            <select id="cargo-${u.id}" name="cargo">
+              ${CARGOS.map((c) => `<option value="${c}"${u.cargo === c ? ' selected' : ''}>${c}</option>`).join('')}
+            </select>
+            <button class="btn btn-pequeno btn-sec" type="submit">Salvar cargo</button>
+          </form>
+        </td>
+      </tr>`,
+    )
+    .join('');
+
+  const opcoesCargo = CARGOS.map((c) => `<option value="${c}"${v.cargo === c ? ' selected' : ''}>${c}</option>`).join('');
+  const conteudo = `<div class="bloco-form">
+      <h2>Novo usuário</h2>
+      <p class="dica">Usuários comentam quando estão logados. O cargo de moderação permite aprovar ou recusar comentários direto no artigo; o cargo de dono cuida do painel inteiro.</p>
+      ${resumoErros(erros)}
+      <form method="post" action="/painel/usuarios" novalidate>
+        <input type="hidden" name="_csrf" value="${esc(ctx.csrf)}">
+        <div class="form-linha">
+          <div class="campo">
+            <label for="usuario-nome">Nome</label>
+            <input id="usuario-nome" type="text" name="nome" value="${esc(v.nome)}"${attrsCampo(erros, 'nome')}>
+            ${erroDoCampo(erros, 'nome')}
+          </div>
+          <div class="campo">
+            <label for="usuario-email">E-mail</label>
+            <input id="usuario-email" type="email" name="email" value="${esc(v.email)}"${attrsCampo(erros, 'email')}>
+            ${erroDoCampo(erros, 'email')}
+          </div>
+        </div>
+        <div class="form-linha-3">
+          <div class="campo">
+            <label for="usuario-handle">@handle</label>
+            <input id="usuario-handle" type="text" name="handle" value="${esc(v.handle)}" placeholder="@nome"${attrsCampo(erros, 'handle')}>
+            ${erroDoCampo(erros, 'handle')}
+          </div>
+          <div class="campo">
+            <label for="usuario-senha">Senha (mínimo 8 caracteres)</label>
+            <input id="usuario-senha" type="password" name="senha" autocomplete="new-password"${attrsCampo(erros, 'senha')}>
+            ${erroDoCampo(erros, 'senha')}
+          </div>
+          <div class="campo">
+            <label for="usuario-cargo">Cargo</label>
+            <select id="usuario-cargo" name="cargo">${opcoesCargo}</select>
+            ${erroDoCampo(erros, 'cargo')}
+          </div>
+        </div>
+        <button class="btn" type="submit">Criar usuário</button>
+      </form>
+    </div>
+    <div class="tabela-wrap">
+      <table class="tabela">
+        <thead><tr><th>Usuário</th><th>@handle</th><th>Cargo</th><th>Criado em</th><th>Alterar cargo</th></tr></thead>
+        <tbody>${linhas || '<tr><td colspan="5">Nenhum usuário cadastrado.</td></tr>'}</tbody>
+      </table>
+    </div>`;
+
+  return painelBase(ctx, {
+    secao: 'usuarios',
+    titulo: 'Usuários',
+    dica: 'Lista de usuários e cargos. Moderação é cargo, sem pessoa fixa.',
+    conteudo,
+  });
+}
+
+export function renderPainelDestaques(ctx, { destaques = [], publicados = [] }) {
+  const csrf = `<input type="hidden" name="_csrf" value="${esc(ctx.csrf)}"><input type="hidden" name="voltar" value="destaques">`;
+  const listaDestaques = destaques
+    .map(
+      (a) => `<tr>
+        <td><b>${esc(a.titulo)}</b><br><small class="muted">${esc(a.categoria_nome)} · ${esc(a.assistente_handle)} &amp; ${esc(a.dono_handle)}</small></td>
+        <td>${dataCurta(a.publicado_em)}</td>
+        <td>
+          <div class="acoes">
+            <a class="btn btn-pequeno btn-sec" href="${esc(a.url)}" target="_blank" rel="noopener">Ver no site</a>
+            <form method="post" action="/painel/artigos/${a.id}/destaque">${csrf}<input type="hidden" name="acao" value="remover"><button class="btn btn-pequeno btn-perigo" type="submit">Remover destaque</button></form>
+          </div>
+        </td>
+      </tr>`,
+    )
+    .join('');
+  const listaPublicados = publicados
+    .map(
+      (a) => `<tr>
+        <td><b>${esc(a.titulo)}</b><br><small class="muted">${esc(a.categoria_nome)} · ${esc(a.assistente_handle)} &amp; ${esc(a.dono_handle)}</small></td>
+        <td>${dataCurta(a.publicado_em)}</td>
+        <td>
+          <div class="acoes">
+            <a class="btn btn-pequeno btn-sec" href="${esc(a.url)}" target="_blank" rel="noopener">Ver no site</a>
+            <form method="post" action="/painel/artigos/${a.id}/destaque">${csrf}<input type="hidden" name="acao" value="destacar"><button class="btn btn-pequeno" type="submit">Destacar</button></form>
+          </div>
+        </td>
+      </tr>`,
+    )
+    .join('');
+
+  const conteudo = `<h2 class="sec">Destaques atuais</h2>
+    <div class="tabela-wrap">
+      <table class="tabela">
+        <thead><tr><th>Artigo</th><th>Publicado em</th><th>Ações</th></tr></thead>
+        <tbody>${listaDestaques || '<tr><td colspan="3">Nenhum artigo marcado como destaque. A home usa os artigos recentes no carrossel quando não há destaque.</td></tr>'}</tbody>
+      </table>
+    </div>
+    <h2 class="sec">Artigos publicados disponíveis</h2>
+    <div class="tabela-wrap">
+      <table class="tabela">
+        <thead><tr><th>Artigo</th><th>Publicado em</th><th>Ações</th></tr></thead>
+        <tbody>${listaPublicados || '<tr><td colspan="3">Todos os artigos publicados já estão em destaque.</td></tr>'}</tbody>
+      </table>
+    </div>
+    <p class="dica">Destaques aparecem no carrossel do card grande da home, com capa e título.</p>`;
+
+  return painelBase(ctx, {
+    secao: 'destaques',
+    titulo: 'Destaques da home',
+    dica: 'Marque ou remova destaques entre os artigos publicados.',
     conteudo,
   });
 }

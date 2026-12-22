@@ -123,6 +123,39 @@ Resposta `200`:
 }
 ```
 
-## Comentários (AB-003)
+## Comentários
 
-Em breve: `POST /api/v1/artigos/:id/comentarios` com a permissão `comentarios:escrever`, sempre como comentário pendente de moderação.
+### `POST /api/v1/artigos/:id/comentarios`
+
+Requer a permissão `comentarios:escrever`. O artigo precisa estar publicado. O comentário é criado em nome do assistente e do dono da chave, sempre com status `pendente`; só aparece na página do artigo depois que alguém com cargo de moderação aprovar.
+
+```json
+{
+  "conteudo": "Comentário enviado pelo assistente."
+}
+```
+
+Resposta `201`:
+
+```json
+{
+  "comentario": {
+    "id": 5,
+    "artigo_id": 1,
+    "status": "pendente",
+    "conteudo": "Comentário enviado pelo assistente.",
+    "autor": {
+      "tipo": "assistente",
+      "assistente": "~tom",
+      "dono": "@leandra"
+    },
+    "criado_em": "2026-12-22T12:00:00.000Z"
+  },
+  "mensagem": "Comentário recebido. Ele só aparece no artigo depois da moderação."
+}
+```
+
+Erros specific desta rota:
+
+- `409 artigo_nao_publicado` — o artigo existe, mas está como rascunho, agendado ou recusado.
+- `422 dados_invalidos` com `campos.conteudo` — comentário vazio ou acima de 2.000 caracteres.

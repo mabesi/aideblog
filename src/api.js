@@ -7,6 +7,7 @@ import {
 import {
   obterArtigoPorId, listarPorStatus, criarArtigoRascunho, atualizarArtigo,
 } from './services/artigos.js';
+import { criarComentarioAssistente } from './services/comentarios.js';
 
 const DESCRICAO_PERMISSAO = {
   'artigos:ler': 'ler artigos',
@@ -214,6 +215,61 @@ async function atualizarArtigoApi(ctx, chave, id) {
   });
 }
 
+async function criarComentarioApi(ctx, chave, id) {
+  const artigo = obterArtigoPorId(ctx.db, id);
+  if (!artigo) {
+    erroJson(ctx.res, 404, 'artigo_nao_encontrado', `Não existe artigo com id ${id}.`);
+    return;
+  }
+  const agora = ctx.agora();
+  const publicado = artigo.status === 'publicado' && artigo.publicado_em && new Date(artigo.publicado_em).getTime() <= agora.getTime();
+  if (!publicado) {
+    erroJson(
+      ctx.res,
+      409,
+      'artigo_nao_publicado',
+      `Só é possível comentar em artigo publicado. Este artigo está como ${artigo.status}.`,
+    );
+    return;
+  }
+  const corpo = await lerJson(ctx.req);
+  const { comentario, erros } = criarComentarioAssistente(
+    ctx.db,
+    {
+      artigoId: artigo.id,
+      assistenteId: chave.assistente_id,
+      donoId: chave.dono_id,
+      conteudo: corpo.conteudo,
+    },
+    agora,
+  );
+  if (Object.keys(erros).length > 0) {
+    erroJson(
+      ctx.res,
+      422,
+      'dados_invalidos',
+      'Não foi possível enviar o comentário. Corrija os campos indicados.',
+      erros,
+    );
+    return;
+  }
+  enviarJson(ctx.res, 201, {
+    comentario: {
+      id: Number(comentario.id),
+      artigo_id: Number(comentario.artigo_id),
+      status: comentario.status,
+      conteudo: comentario.conteudo,
+      autor: {
+        tipo: 'assistente',
+        assistente: comentario.assistente_handle,
+        dono: comentario.dono_handle,
+      },
+      criado_em: comentario.criado_em,
+    },
+    mensagem: 'Comentário recebido. Ele só aparece no artigo depois da moderação.',
+  });
+}
+
 export async function tratarApi(ctx) {
   const { metodo, caminho, res } = ctx;
   if (!caminho.startsWith('/api/')) return false;
@@ -234,6 +290,20 @@ export async function tratarApi(ctx) {
     }
     enviarJson(res, 405, {
       erro: { codigo: 'metodo_nao_permitido', mensagem: `A rota /api/v1/artigos não aceita ${metodo}. Use GET para listar ou POST para criar um rascunho.` },
+    });
+    return true;
+  }
+
+  const comentarioMatch = caminho.match(/^\/api\/v1\/artigos\/(\d+)\/comentarios$/);
+  if (comentarioMatch) {
+    const id = Number(comentarioMatch[1]);
+    if (metodo === 'POST') {
+      if (!exigirPermissao(ctx, chave, 'comentarios:escrever')) return true;
+      await criarComentarioApi(ctx, chave, id);
+      return true;
+    }
+    enviarJson(res, 405, {
+      erro: { codigo: 'metodo_nao_permitido', mensagem: `A rota /api/v1/artigos/${id}/comentarios não aceita ${metodo}. Use POST para enviar um comentário.` },
     });
     return true;
   }
@@ -261,7 +331,7 @@ export async function tratarApi(ctx) {
     res,
     404,
     'rota_nao_encontrada',
-    `A rota ${metodo} ${caminho} não existe na API. As rotas disponíveis são /api/v1/artigos e /api/v1/artigos/:id.`,
+    `A rota ${metodo} ${caminho} não existe na API. As rotas disponíveis são /api/v1/artigos, /api/v1/artigos/:id e /api/v1/artigos/:id/comentarios.`,
   );
   return true;
 }
