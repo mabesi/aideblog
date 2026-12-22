@@ -980,7 +980,16 @@ function opcoesDestinoFaq(selecionado) {
   ).join('');
 }
 
-export function renderPainelFaq(ctx, { grupos = [], sinonimos = [], erroFormulario = null }) {
+export function renderPainelFaq(
+  ctx,
+  {
+    grupos = [],
+    sinonimos = [],
+    semResposta = [],
+    retencaoDias = 90,
+    erroFormulario = null,
+  } = {},
+) {
   const err = erroFormulario || null;
   const csrf = `<input type="hidden" name="_csrf" value="${esc(ctx.csrf)}">`;
   const proximaOrdemGrupo =
@@ -1217,6 +1226,40 @@ export function renderPainelFaq(ctx, { grupos = [], sinonimos = [], erroFormular
       <div class="faq-admin-lista-sinonimos">${vincs || '<p class="muted">Nenhuma palavra semelhante cadastrada ainda.</p>'}</div>
     </div>`;
 
+  const blocoSemResposta = `<h2 class="sec" id="faq-sem-resposta">Perguntas sem resposta</h2>
+    <div class="bloco-form">
+      <p class="dica">Perguntas que o chat respondeu com “não sei”, guardadas só pelo texto e sem identificar o visitante, por até ${Number(retencaoDias) || 90} dias. Use-as para criar uma pergunta nova no FAQ ou um vínculo em Palavras semelhantes. Perguntas revisadas, excluídas ou vencidas são limpas.</p>
+      ${
+        semResposta
+          .map(
+            (item) => `<div class="faq-admin-pergunta" id="sem-resposta-${item.ids[0]}">
+              <p><strong>${esc(item.pergunta)}</strong></p>
+              <p class="muted">Última vez: ${esc(dataHoraPainel(item.ultima_em))} · ${item.vezes} ${item.vezes === 1 ? 'vez' : 'vezes'} (tema parecido)</p>
+              ${
+                item.perguntas.length > 1
+                  ? `<details class="faq-variacoes"><summary>Variações (${item.perguntas.length})</summary><ul>${item.perguntas
+                      .map((p) => `<li>${esc(p)}</li>`)
+                      .join('')}</ul></details>`
+                  : ''
+              }
+              <div class="faq-admin-acoes">
+                <form method="post" action="/painel/faq/sem-resposta/revisar">
+                  ${csrf}
+                  <input type="hidden" name="ids" value="${esc(item.ids.join(','))}">
+                  <button class="btn btn-pequeno btn-sec" type="submit">Já revisada (limpar)</button>
+                </form>
+                <form method="post" action="/painel/faq/sem-resposta/excluir" class="faq-admin-excluir" data-confirm="Excluir esta pergunta sem resposta?">
+                  ${csrf}
+                  <input type="hidden" name="ids" value="${esc(item.ids.join(','))}">
+                  <button class="btn btn-pequeno btn-perigo" type="submit">Excluir</button>
+                </form>
+              </div>
+            </div>`,
+          )
+          .join('') || '<p class="muted">Nenhuma pergunta sem resposta guardada.</p>'
+      }
+    </div>`;
+
   const erroNovaPerguntaSemGrupo =
     err &&
     err.tipo === 'pergunta' &&
@@ -1240,7 +1283,8 @@ export function renderPainelFaq(ctx, { grupos = [], sinonimos = [], erroFormular
       </form>
     </div>
     ${blocos || '<p class="muted">Nenhum grupo de FAQ cadastrado.</p>'}
-    ${blocoSinonimos}`;
+    ${blocoSinonimos}
+    ${blocoSemResposta}`;
 
   return painelBase(ctx, {
     secao: 'faq',

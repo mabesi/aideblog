@@ -1,0 +1,149 @@
+export const RETENCAO_PADRAO_PERGUNTAS_DIAS = 90;
+
+const IGNORADAS = new Set([
+  'a', 'o', 'as', 'os', 'um', 'uma', 'uns', 'umas', 'de', 'da', 'do', 'das', 'dos',
+  'e', 'em', 'no', 'na', 'nos', 'nas', 'por', 'para', 'com', 'sem', 'sobre', 'entre',
+  'que', 'quem', 'qual', 'quais', 'quando', 'onde', 'como', 'porque', 'porque', 'se',
+  'meu', 'minha', 'meus', 'minhas', 'seu', 'sua', 'seus', 'suas', 'nosso', 'nossa',
+  'voce', 'voces', 'eu', 'ele', 'ela', 'eles', 'elas', 'isso', 'isto', 'aquilo', 'ao',
+  'aos', 'e', 'eh', 'sao', 'ser', 'estar', 'esta', 'este', 'ja', 'mais', 'muito',
+  'pouco', 'tambem', 'nao', 'sim', 'ou', 'quanto', 'tem', 'ter', 'tenho', 'posso',
+  'pode', 'podem', 'faco', 'fazer', 'faz', 'usar', 'uso', 'funciona', 'explica', 'saber',
+  'preciso', 'precisa', 'quero', 'quer', 'gostaria', 'favor', 'ola', 'oi', 'tudo', 'bem',
+]);
+
+function iso(agora) {
+  return (agora instanceof Date ? agora : new Date(agora)).toISOString();
+}
+
+function normalizarId(valor) {
+  const n = Number(valor);
+  return Number.isInteger(n) && n > 0 ? n : null;
+}
+
+function tokensTema(texto) {
+  const bruto = String(texto ?? '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase();
+  const tokens = bruto
+    .split(/[^a-z0-9]+/)
+    .filter((t) => (t.length >= 3 || t === 'ia') && !IGNORADAS.has(t));
+  if (tokens.length > 0) return [...new Set(tokens)];
+  const fallback = bruto.trim().replace(/\s+/g, ' ');
+  return [fallback || '(vazia)'];
+}
+
+function similaridadeTokens(a, b) {
+  if (!a.length || !b.length) return 0;
+  const conjuntoB = new Set(b);
+  let intersecao = 0;
+  for (const token of new Set(a)) {
+    if (conjuntoB.has(token)) intersecao += 1;
+  }
+  const uniao = new Set([...a, ...b]).size;
+  return uniao > 0 ? intersecao / uniao : 0;
+}
+
+export function limparPerguntasSemRespostaChat(
+  db,
+  { agora = new Date(), retencaoDias = RETENCAO_PADRAO_PERGUNTAS_DIAS } = {},
+) {
+  const agoraDate = agora instanceof Date ? agora : new Date(agora);
+  const dias = Math.max(1, Number(retencaoDias) || RETENCAO_PADRAO_PERGUNTAS_DIAS);
+  const limite = new Date(agoraDate.getTime() - dias * 86400000).toISOString();
+  const resultado = db
+    .prepare(
+      `DELETE FROM chat_perguntas_sem_resposta
+       WHERE revisado_em IS NOT NULL OR criado_em < ?`,
+    )
+    .run(limite);
+  return Number(resultado.changes || 0);
+}
+
+export function registrarPerguntaSemRespostaChat(
+  db,
+  { pergunta, agora = new Date(), retencaoDias = RETENCAO_PADRAO_PERGUNTAS_DIAS } = {},
+) {
+  const texto = String(pergunta ?? '').trim().slice(0, 500);
+  if (!texto) return null;
+  limparPerguntasSemRespostaChat(db, { agora, retencaoDias });
+  const resultado = db
+    .prepare('INSERT INTO chat_perguntas_sem_resposta (pergunta, criado_em) VALUES (?, ?)')
+    .run(texto, iso(agora));
+  return db
+    .prepare('SELECT id, pergunta, criado_em, revisado_em FROM chat_perguntas_sem_resposta WHERE id = ?')
+    .get(Number(resultado.lastInsertRowid));
+}
+
+export function listarPerguntasSemRespostaChat(
+  db,
+  { agora = new Date(), retencaoDias = RETENCAO_PADRAO_PERGUNTAS_DIAS } = {},
+) {
+  limparPerguntasSemRespostaChat(db, { agora, retencaoDias });
+  const linhas = db
+    .prepare(
+      `SELECT id, pergunta, criado_em
+       FROM chat_perguntas_sem_resposta
+       WHERE revisado_em IS NULL
+       ORDER BY criado_em DESC, id DESC`,
+    )
+    .all();
+  const grupos = [];
+  for (const linha of linhas) {
+    const tokens = tokensTema(linha.pergunta);
+    let grupo = grupos.find((g) => similaridadeTokens(g.tokens, tokens) >= 0.5);
+    if (!grupo) {
+      grupo = {
+        pergunta: linha.pergunta,
+        ultima_em: linha.criado_em,
+        primeira_em: linha.criado_em,
+        vezes: 0,
+        ids: [],
+        perguntas: [],
+        tokens,
+      };
+      grupos.push(grupo);
+    }
+    grupo.vezes += 1;
+    grupo.ids.push(Number(linha.id));
+    if (!grupo.perguntas.includes(linha.pergunta)) grupo.perguntas.push(linha.pergunta);
+    if (String(linha.criado_em) < String(grupo.primeira_em)) grupo.primeira_em = linha.criado_em;
+    if (String(linha.criado_em) > String(grupo.ultima_em)) {
+      grupo.ultima_em = linha.criado_em;
+      grupo.pergunta = linha.pergunta;
+    }
+  }
+  return grupos.map(({ tokens, ...grupo }) => grupo);
+}
+
+export function marcarPerguntasSemRespostaRevisadasChat(db, ids = [], { agora = new Date() } = {}) {
+  const validos = [...new Set((Array.isArray(ids) ? ids : [ids]).map(normalizarId).filter(Boolean))];
+  if (validos.length === 0) return 0;
+  const marcadores = validos.map(() => '?').join(', ');
+  const resultado = db
+    .prepare(
+      `UPDATE chat_perguntas_sem_resposta
+       SET revisado_em = ?
+       WHERE revisado_em IS NULL AND id IN (${marcadores})`,
+    )
+    .run(iso(agora), ...validos);
+  return Number(resultado.changes || 0);
+}
+
+export function excluirPerguntasSemRespostaChat(db, ids = []) {
+  const validos = [...new Set((Array.isArray(ids) ? ids : [ids]).map(normalizarId).filter(Boolean))];
+  if (validos.length === 0) return 0;
+  const marcadores = validos.map(() => '?').join(', ');
+  const resultado = db
+    .prepare(`DELETE FROM chat_perguntas_sem_resposta WHERE id IN (${marcadores})`)
+    .run(...validos);
+  return Number(resultado.changes || 0);
+}
+
+export function parsearIdsPerguntasSemResposta(valor) {
+  return String(valor ?? '')
+    .split(/[,\s]+/)
+    .map(normalizarId)
+    .filter(Boolean);
+}

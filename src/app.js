@@ -49,6 +49,11 @@ import { gerarRespostaChat } from './services/chat.js';
 import {
   listarSinonimosChat, criarSinonimoChat, atualizarSinonimoChat, excluirSinonimoChat,
 } from './services/sinonimos.js';
+import {
+  listarPerguntasSemRespostaChat, marcarPerguntasSemRespostaRevisadasChat,
+  excluirPerguntasSemRespostaChat, limparPerguntasSemRespostaChat,
+  parsearIdsPerguntasSemResposta,
+} from './services/perguntasSemResposta.js';
 import { sha256 } from './lib/senha.js';
 import { extrairVideosDoMarkdown } from './lib/video.js';
 import { svgCapaCategoria } from './views/capas.js';
@@ -767,12 +772,18 @@ async function rotaChatPost(ctx) {
 }
 
 function rotaPainelFaqGet(ctx, { status = 200, erroFormulario = null } = {}) {
+  const retencaoDias = ctx.config.chatRetencaoPerguntasDias || 90;
   html(ctx, status, {
     tituloDocumento: 'FAQ do painel — AideBlog',
     semIndexar: true,
     corpo: renderPainelFaq(ctx, {
       grupos: listarFaqAdmin(ctx.db),
       sinonimos: listarSinonimosChat(ctx.db),
+      semResposta: listarPerguntasSemRespostaChat(ctx.db, {
+        agora: ctx.agora(),
+        retencaoDias,
+      }),
+      retencaoDias,
       erroFormulario,
     }),
     secaoAtiva: '',
@@ -852,6 +863,44 @@ async function rotaPainelFaqPerguntaExcluir(ctx, id) {
   if (resultado.erro) definirFlash(ctx.res, 'erro', resultado.erro, ctx.config);
   else definirFlash(ctx.res, 'ok', `Pergunta #${resultado.pergunta.id} excluída.`, ctx.config);
   redirecionar(ctx.res, '/painel/faq', 303);
+}
+
+async function rotaPainelFaqSemRespostaRevisar(ctx) {
+  const params = await lerFormulario(ctx.req);
+  if (!exigirCsrf(ctx, params)) return;
+  const ids = parsearIdsPerguntasSemResposta(params.get('ids'));
+  const retencaoDias = ctx.config.chatRetencaoPerguntasDias || 90;
+  const marcadas = marcarPerguntasSemRespostaRevisadasChat(ctx.db, ids, { agora: ctx.agora() });
+  const limpas = limparPerguntasSemRespostaChat(ctx.db, { agora: ctx.agora(), retencaoDias });
+  if (marcadas > 0 || limpas > 0) {
+    definirFlash(
+      ctx.res,
+      'ok',
+      `${Math.max(marcadas, limpas)} ${Math.max(marcadas, limpas) === 1 ? 'pergunta revisada foi limpa' : 'perguntas revisadas foram limpas'}.`,
+      ctx.config,
+    );
+  } else {
+    definirFlash(ctx.res, 'info', 'Nenhuma pergunta sem resposta para limpar.', ctx.config);
+  }
+  redirecionar(ctx.res, '/painel/faq#faq-sem-resposta', 303);
+}
+
+async function rotaPainelFaqSemRespostaExcluir(ctx) {
+  const params = await lerFormulario(ctx.req);
+  if (!exigirCsrf(ctx, params)) return;
+  const ids = parsearIdsPerguntasSemResposta(params.get('ids'));
+  const excluidas = excluirPerguntasSemRespostaChat(ctx.db, ids);
+  if (excluidas > 0) {
+    definirFlash(
+      ctx.res,
+      'ok',
+      `${excluidas} ${excluidas === 1 ? 'pergunta sem resposta excluída' : 'perguntas sem resposta excluídas'}.`,
+      ctx.config,
+    );
+  } else {
+    definirFlash(ctx.res, 'info', 'Nenhuma pergunta sem resposta para excluir.', ctx.config);
+  }
+  redirecionar(ctx.res, '/painel/faq#faq-sem-resposta', 303);
 }
 
 async function rotaPainelFaqSinonimoPost(ctx, id = null) {
@@ -1783,6 +1832,14 @@ async function rotear(ctx) {
   if (caminho === '/painel/faq/sinonimos' && metodo === 'POST') {
     if (!exigirDono(ctx)) return;
     return rotaPainelFaqSinonimoPost(ctx);
+  }
+  if (caminho === '/painel/faq/sem-resposta/revisar' && metodo === 'POST') {
+    if (!exigirDono(ctx)) return;
+    return rotaPainelFaqSemRespostaRevisar(ctx);
+  }
+  if (caminho === '/painel/faq/sem-resposta/excluir' && metodo === 'POST') {
+    if (!exigirDono(ctx)) return;
+    return rotaPainelFaqSemRespostaExcluir(ctx);
   }
   const painelFaqSinonimo = caminho.match(/^\/painel\/faq\/sinonimos\/(\d+)$/);
   if (painelFaqSinonimo && metodo === 'POST') {

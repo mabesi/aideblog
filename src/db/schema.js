@@ -226,4 +226,14 @@ CREATE TABLE IF NOT EXISTS chat_sinonimos (
 );
 
 CREATE INDEX IF NOT EXISTS idx_chat_sinonimos_sinonimo ON chat_sinonimos (sinonimo);
+
+CREATE TABLE IF NOT EXISTS chat_perguntas_sem_resposta (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  pergunta TEXT NOT NULL,
+  criado_em TEXT NOT NULL,
+  revisado_em TEXT
+);
+
+CREATE INDEX IF NOT EXISTS idx_chat_perguntas_sem_resposta_criado
+  ON chat_perguntas_sem_resposta (criado_em, revisado_em);
 `;

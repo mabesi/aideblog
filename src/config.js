@@ -23,6 +23,7 @@ export function carregarConfig(env = process.env) {
     groqTimeoutMs: Number(env.GROQ_TIMEOUT_MS || 15000),
     chatLimitePorVisitante: Math.max(1, Number(env.CHAT_LIMITE_POR_VISITANTE || 8) || 8),
     chatJanelaMinutos: Math.max(1, Number(env.CHAT_JANELA_MINUTOS || 10) || 10),
+    chatRetencaoPerguntasDias: Math.max(1, Number(env.CHAT_RETENCAO_PERGUNTAS_DIAS || 90) || 90),
     chatMaxPergunta: 500,
     redes: {
       instagram: env.INSTAGRAM_URL || '#',

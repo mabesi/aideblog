@@ -537,6 +537,8 @@ footer:before{content:"";position:absolute;inset:0 0 auto;height:4px;background:
 .faq-admin-acoes{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-top:8px}
 .faq-admin-nova-pergunta{margin-top:14px;padding-top:12px;border-top:1px dashed var(--line)}
 .faq-admin-lista-sinonimos{margin-top:14px;padding-top:12px;border-top:1px dashed var(--line);display:grid;gap:10px}
+.faq-variacoes{margin:8px 0;color:var(--mut);font-size:13px}
+.faq-variacoes ul{margin:6px 0 0;padding-left:20px}
 .faq-admin-nova-pergunta h3{margin:0 0 8px;font-size:16px}
 .campo textarea.faq-resposta{min-height:96px;font-family:inherit;font-size:14px;line-height:1.5}
 

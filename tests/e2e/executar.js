@@ -776,12 +776,32 @@ async function principal() {
     const overflowArtigoMobile = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     assert.ok(overflowArtigoMobile <= 2, `overflow horizontal mobile no artigo: ${overflowArtigoMobile}px`);
 
+    // AB-018: pergunta respondida com "não sei" aparece no painel, com data/contagem, e é limpa ao revisar
+    await page.setViewportSize({ width: 1366, height: 900 });
+    await page.goto(`${amb.baseUrl}/entrar`, { waitUntil: 'networkidle' });
+    await page.fill('#entrar-email', 'plinio@aidehandle.com');
+    await page.fill('#entrar-senha', 'senha-teste-123');
+    await Promise.all([page.waitForURL(/\/painel$/), page.click('.entrar-caixa button[type="submit"]')]);
+    await page.goto(`${amb.baseUrl}/painel/faq`, { waitUntil: 'networkidle' });
+    const secaoSemResposta = page.locator('#faq-sem-resposta + .bloco-form');
+    assert.match(await secaoSemResposta.innerText(), /Qual o preço do bolo de morango\?/);
+    assert.match(await secaoSemResposta.innerText(), /1 vez \(tema parecido\)/);
+    assert.match(await secaoSemResposta.innerText(), /22\/12\/2026 às 12:00 UTC/);
+    assert.match(await secaoSemResposta.innerText(), /sem identificar o visitante/);
+    await page.screenshot({ path: path.join(capturas, 'painel-faq-sem-resposta.jpg'), fullPage: true, type: 'jpeg', quality: 72 });
+    await Promise.all([
+      page.waitForURL(/\/painel\/faq#faq-sem-resposta$/),
+      secaoSemResposta.locator('form[action="/painel/faq/sem-resposta/revisar"] button[type="submit"]').click(),
+    ]);
+    assert.match(await page.locator('.aviso-ok').innerText(), /pergunta revisada foi limpa/);
+    assert.match(await page.locator('main').innerText(), /Nenhuma pergunta sem resposta guardada\./);
+
     assert.deepEqual(errosPagina, [], `erros de página no navegador: ${errosPagina.join(' | ')}`);
     const errosConsoleInesperados = errosConsole.filter(
       (msg) => !/status of (422 \(Unprocessable Entity\)|429 \(Too Many Requests\)|502 \(Bad Gateway\))/.test(msg),
     );
     assert.deepEqual(errosConsoleInesperados, [], `erros de console no navegador: ${errosConsoleInesperados.join(' | ')}`);
-    console.log('E2E navegador: OK (desktop + mobile, temas claro/escuro, home, categorias, logos, social SVG, FAQ base única e ampliada, chat IA com links/erro-retry/fallback/limite, artigo com vídeo, login, painel, perfis de autores, moderação, contato)');
+    console.log('E2E navegador: OK (desktop + mobile, temas claro/escuro, home, categorias, logos, social SVG, FAQ base única e ampliada, chat IA com links/erro-retry/fallback/limite, perguntas sem resposta no painel, artigo com vídeo, login, painel, perfis de autores, moderação, contato)');
   } finally {
     await navegador.close();
     await amb.fechar();

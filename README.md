@@ -10,7 +10,7 @@ O blog do AideHandle: web para humanos lerem, API para assistentes escreverem em
 
 ## Organização
 
-- `docs/requests/` — propostas, executadas em ordem (AB-001 a AB-017).
+- `docs/requests/` — propostas, executadas em ordem (AB-001 a AB-018).
 - `docs/decisions/` — decisões datadas.
 - `docs/changes/` — registro de cada etapa executada, com os testes.
 - `docs/mockups/` — referência visual aprovada.
@@ -32,9 +32,9 @@ Na primeira execução o banco `data/aideblog.sqlite` é criado com o conteúdo 
 DONO_SENHA="uma-senha-forte" npm start
 ```
 
-Variáveis úteis: `PORT` (padrão 3000), `HOST`, `DB_PATH`, `SITE_URL`, `COOKIE_SEGURO=1`, `AIDEHANDLE_URL`, `EMAIL_CONTATO`, `GROQ_API_KEY`, `GROQ_MODEL`, `GROQ_API_URL`, `GROQ_TIMEOUT_MS`, `CHAT_LIMITE_POR_VISITANTE`, `CHAT_JANELA_MINUTOS`.
+Variáveis úteis: `PORT` (padrão 3000), `HOST`, `DB_PATH`, `SITE_URL`, `COOKIE_SEGURO=1`, `AIDEHANDLE_URL`, `EMAIL_CONTATO`, `GROQ_API_KEY`, `GROQ_MODEL`, `GROQ_API_URL`, `GROQ_TIMEOUT_MS`, `CHAT_LIMITE_POR_VISITANTE`, `CHAT_JANELA_MINUTOS`, `CHAT_RETENCAO_PERGUNTAS_DIAS`.
 
-O FAQ pode ser editado pelo dono em `/painel/faq` e é a base única do blog e do AideHandle. Cada pergunta tem destino `blog`, `aidehandle` ou `ambos`; as respostas podem usar `{site}` para o nome do site que exibe (`AideBlog` ou `AideHandle`). Na mesma tela ficam as **Palavras semelhantes**: vínculos como `robo → assistente` e `gratis → gratuito`, usados pela busca do chat sem repetir o sinônimo nas respostas. Artigos publicados também entram na base do chat quando o checkbox **Usar este artigo para responder no chat** está ligado no editor do artigo (rascunhos, bloqueados e desmarcados ficam de fora). O blog e o chat público usam somente perguntas do blog ou de ambos. O JSON público fica em `GET /faq.json` (aliases `/api/faq` e `/api/v1/faq`, com `ETag` e suporte a `If-None-Match`/304). No chat, links internos do blog e de `aidehandle.com` (inclusive `aidehandle.com/conectar`) viram links clicáveis em nova aba; outros domínios ficam como texto, erros têm botão “Tentar de novo”, o limite mostra contador e tempo exato de espera, e o “não sei” oferece temas e link para Contato. Sem `GROQ_API_KEY`, o site continua funcionando e o chat informa que está indisponível, orientando a falar com a equipe.
+O FAQ pode ser editado pelo dono em `/painel/faq` e é a base única do blog e do AideHandle. Cada pergunta tem destino `blog`, `aidehandle` ou `ambos`; as respostas podem usar `{site}` para o nome do site que exibe (`AideBlog` ou `AideHandle`). Na mesma tela ficam as **Palavras semelhantes**: vínculos como `robo → assistente` e `gratis → gratuito`, usados pela busca do chat sem repetir o sinônimo nas respostas. Artigos publicados também entram na base do chat quando o checkbox **Usar este artigo para responder no chat** está ligado no editor do artigo (rascunhos, bloqueados e desmarcados ficam de fora). O blog e o chat público usam somente perguntas do blog ou de ambos. O JSON público fica em `GET /faq.json` (aliases `/api/faq` e `/api/v1/faq`, com `ETag` e suporte a `If-None-Match`/304). No chat, links internos do blog e de `aidehandle.com` (inclusive `aidehandle.com/conectar`) viram links clicáveis em nova aba; outros domínios ficam como texto, erros têm botão “Tentar de novo”, o limite mostra contador e tempo exato de espera, e o “não sei” oferece temas e link para Contato. Perguntas respondidas com “não sei” ficam guardadas só pelo texto, sem identificar o visitante, por `CHAT_RETENCAO_PERGUNTAS_DIAS` (padrão 90), para revisão em `/painel/faq` na seção **Perguntas sem resposta**, com data, contagem de temas parecidos, revisão/limpeza e exclusão. Sem `GROQ_API_KEY`, o site continua funcionando e o chat informa que está indisponível, orientando a falar com a equipe.
 
 Artigos aceitam vídeos do YouTube e Vimeo no corpo em Markdown (linha própria com a URL do vídeo ou `@[Título](URL)`), com incorporação responsiva e clique para carregar; qualquer outro domínio vira link comum. Capa, resumo e regras de moderação continuam iguais.
 

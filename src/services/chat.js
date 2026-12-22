@@ -3,6 +3,7 @@ import { listarPublicos } from './artigos.js';
 import { mapaSinonimosChat, listarSinonimosChat } from './sinonimos.js';
 import { textoPlano } from '../lib/markdown.js';
 import { linkificarRespostaChat } from '../lib/linksChat.js';
+import { registrarPerguntaSemRespostaChat } from './perguntasSemResposta.js';
 
 const PARADAS = new Set([
   'a', 'o', 'as', 'os', 'um', 'uma', 'uns', 'umas', 'de', 'da', 'do', 'das', 'dos',
@@ -258,6 +259,17 @@ export function ajustarRespostaChat(texto, { limite = 4000, cortada = false } = 
   return valor;
 }
 
+function respostaPareceSemBase(texto) {
+  const normalizado = String(texto ?? '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase();
+  return (
+    /(^|[^a-z])nao sei([^a-z]|$)/.test(normalizado) ||
+    /nao (encontrei|tenho) (essa|a) informacao/.test(normalizado)
+  );
+}
+
 function registrarLog(db, { visitanteHash, resultado, trechos = 0, duracaoMs = 0, agora = new Date() }) {
   db.prepare(
     `INSERT INTO chat_logs (visitante_hash, criado_em, resultado, trechos_usados, duracao_ms)
@@ -356,6 +368,11 @@ export async function gerarRespostaChat({
   const baseConhecimento = montarBaseConhecimentoChat(db, agora);
   const trechos = recuperarTrechosFaq(baseConhecimento, texto, 4);
   if (trechos.length === 0) {
+    registrarPerguntaSemRespostaChat(db, {
+      pergunta: texto,
+      agora,
+      retencaoDias: config.chatRetencaoPerguntasDias,
+    });
     registrarLog(db, {
       visitanteHash,
       resultado: 'sem_base',
@@ -418,6 +435,13 @@ export async function gerarRespostaChat({
       limite: 4000,
       cortada: finishReason === 'length',
     });
+    if (respostaPareceSemBase(respostaFinal)) {
+      registrarPerguntaSemRespostaChat(db, {
+        pergunta: texto,
+        agora,
+        retencaoDias: config.chatRetencaoPerguntasDias,
+      });
+    }
     registrarLog(db, {
       visitanteHash,
       resultado: 'respondido',
