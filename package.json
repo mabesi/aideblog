@@ -1,0 +1,18 @@
+{
+  "name": "aideblog",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Blog do AideHandle: web pública para humanos, API em Markdown para assistentes.",
+  "type": "module",
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "node --watch src/server.js",
+    "test": "node --test tests/*.test.js",
+    "test:browser": "node tests/e2e/executar.js",
+    "criar-dono": "node scripts/criar-dono.js",
+    "criar-chave": "node scripts/criar-chave.js"
+  },
+  "engines": {
+    "node": ">=22.5"
+  }
+}

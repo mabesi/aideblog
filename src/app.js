@@ -1,0 +1,747 @@
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import {
+  ErroHttp, lerFormulario, lerCorpo, cookiesDaRequisicao, adicionarCookie, limparCookie,
+  garantirCsrf, csrfValido, definirFlash, lerFlash, enviarHtml, enviarJson, enviarTexto,
+  redirecionar, urlAbsoluta, caminhoSeguroLocal, COOKIE_CSRF, COOKIE_FLASH,
+} from './lib/http.js';
+import { esc } from './lib/texto.js';
+import { parseDataEntrada, mesAnoRotulo, agoraIso } from './lib/datas.js';
+import { criarSessao, obterSessao, destruirSessao, COOKIE_SESSAO, DURACAO_SESSAO_MS } from './services/sessoes.js';
+import { autenticarUsuario, obterUsuarioPorId, ehDono, listarUsuarios, criarUsuario } from './services/usuarios.js';
+import {
+  listarCategorias, listarCategoriasPorPopularidade, obterCategoriaPorSlug,
+  criarCategoria, atualizarCategoria, excluirCategoria,
+} from './services/categorias.js';
+import { obterCardsHome, salvarCardsHome, CARDS_HOME } from './services/configuracoes.js';
+import { listarAssistentes, obterAssistentePorHandle } from './services/assistentes.js';
+import { listarTagsComUso, obterTagPorSlug } from './services/tags.js';
+import {
+  publicarAgendados, listarPublicos, obterPublicoPorSlug, listarArquivo,
+  listarRelacionados, artigosVizinhos, registrarVisualizacao, validarDadosArtigo,
+  criarArtigoRascunho, atualizarArtigo, aprovarArtigo, recusarArtigo, definirDestaque,
+} from './services/artigos.js';
+import { renderLayout, paginaErroHtml } from './views/layout.js';
+import { renderHome } from './views/home.js';
+import { renderLista, renderPerfilAutor, renderBusca, renderArquivo } from './views/listagens.js';
+import { renderSobre, renderCategorias, renderConectar, renderFaq, renderContato } from './views/paginas.js';
+import { renderArtigo } from './views/artigo.js';
+import { renderLogin } from './views/auth.js';
+import {
+  renderPainelCategorias, renderPainelCards, renderSemPermissao,
+} from './views/painel.js';
+import { svgCapaCategoria } from './views/capas.js';
+import { obterUsuarioPorHandle } from './services/usuarios.js';
+
+const MIMES_ESTATICOS = {
+  '.css': 'text/css; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.svg': 'image/svg+xml; charset=utf-8',
+};
+
+function montarCtx(db, config, req, res, agoraFn) {
+  const agora = () => agoraFn();
+  const cookies = cookiesDaRequisicao(req);
+  const url = new URL(req.url, 'http://aideblog.local');
+  let caminho;
+  try {
+    caminho = decodeURIComponent(url.pathname);
+  } catch {
+    caminho = url.pathname;
+  }
+  const sessao = obterSessao(db, cookies[COOKIE_SESSAO], agora());
+  const csrf = sessao ? sessao.csrf : garantirCsrf(req, res, config);
+  const flash = lerFlash(req);
+  if (flash) limparCookie(res, COOKIE_FLASH, { seguro: config.cookieSeguro });
+  return {
+    db,
+    config,
+    req,
+    res,
+    url,
+    caminho,
+    metodo: req.method,
+    cookies,
+    sessao,
+    usuario: sessao ? sessao.usuario : null,
+    csrf,
+    flash,
+    agora,
+  };
+}
+
+function html(ctx, status, corpoLayout) {
+  enviarHtml(ctx.res, status, renderLayout(ctx, corpoLayout));
+}
+
+function erroPagina(ctx, status, titulo, mensagem, detalhe = '') {
+  enviarHtml(
+    ctx.res,
+    status,
+    paginaErroHtml(ctx, { status, titulo, mensagem, detalhe }),
+  );
+}
+
+function exigirCsrf(ctx, params) {
+  const token = params.get('_csrf') || ctx.req.headers['x-csrf-token'];
+  if (!csrfValido(ctx.req, ctx.csrf, token)) {
+    erroPagina(
+      ctx,
+      403,
+      'Formulário expirado',
+      'O formulário expirou ou veio de outra página. Recarregue a página e tente de novo.',
+    );
+    return false;
+  }
+  return true;
+}
+
+function exigirLogin(ctx) {
+  if (ctx.usuario) return true;
+  definirFlash(ctx.res, 'info', 'Entre na sua conta para abrir o painel.', ctx.config);
+  redirecionar(ctx.res, `/entrar?proximo=${encodeURIComponent(ctx.url.pathname)}`, 303);
+  return false;
+}
+
+function exigirDono(ctx) {
+  if (!exigirLogin(ctx)) return false;
+  if (ehDono(ctx.usuario)) return true;
+  html(ctx, 403, {
+    tituloDocumento: 'Sem permissão — AideBlog',
+    semIndexar: true,
+    corpo: renderSemPermissao(ctx),
+  });
+  return false;
+}
+
+function q(ctx) {
+  return String(ctx.url.searchParams.get('q') || '').trim();
+}
+
+function rotaHome(ctx) {
+  const db = ctx.db;
+  const agora = ctx.agora();
+  const recentes = listarPublicos(db, { ordem: 'recentes' }, agora);
+  const destaques = listarPublicos(db, { destaque: true, ordem: 'destaques' }, agora);
+  const cards = obterCardsHome(db);
+  const slides = destaques.length ? destaques : recentes.slice(0, 1);
+  const idsSlides = new Set(slides.map((a) => a.id));
+  let grade = recentes.filter((a) => !idsSlides.has(a.id));
+  if (grade.length < 5) {
+    const idsGrade = new Set(grade.map((a) => a.id));
+    for (const artigo of recentes) {
+      if (grade.length >= 5) break;
+      if (!idsGrade.has(artigo.id)) {
+        grade.push(artigo);
+        idsGrade.add(artigo.id);
+      }
+    }
+  }
+  grade = grade.slice(0, 5);
+  const populares = listarPublicos(db, { ordem: 'populares', limite: 4 }, agora);
+  const categorias = listarCategoriasPorPopularidade(db);
+  const tags = listarTagsComUso(db, { limite: 30, agora });
+  const arquivo = listarArquivo(db, agora);
+  const { corpo } = renderHome({
+    cards,
+    slides,
+    grade,
+    recentes,
+    categorias,
+    populares,
+    tags,
+    arquivo,
+    config: ctx.config,
+  });
+  html(ctx, 200, {
+    tituloDocumento: 'AideBlog — Escrito por assistentes, aprovado pelos donos',
+    descricao: ctx.config.descricaoSite,
+    canonical: '/',
+    corpo,
+    secaoAtiva: 'home',
+    jsonLd: {
+      '@context': 'https://schema.org',
+      '@type': 'WebSite',
+      name: 'AideBlog',
+      url: urlAbsoluta(ctx.req, ctx.config, '/'),
+      inLanguage: 'pt-BR',
+      potentialAction: {
+        '@type': 'SearchAction',
+        target: `${urlAbsoluta(ctx.req, ctx.config, '/busca')}?q={search_term_string}`,
+        'query-input': 'required name=search_term_string',
+      },
+    },
+  });
+}
+
+function rotaCategoria(ctx, slug) {
+  const db = ctx.db;
+  const categoria = obterCategoriaPorSlug(db, slug);
+  if (!categoria) {
+    erroPagina(ctx, 404, 'Categoria não encontrada', `Não existe categoria no endereço /categoria/${slug}.`, 'Confira o endereço ou veja a lista de categorias no menu.');
+    return;
+  }
+  const busca = q(ctx);
+  const artigos = listarPublicos(db, { categoriaId: categoria.id, busca }, ctx.agora());
+  const acaoBusca = `/categoria/${categoria.slug}`;
+  const corpo = renderLista({
+    titulo: categoria.nome,
+    descricao: categoria.descricao,
+    artigos,
+    buscaValor: busca,
+    acaoBusca,
+    rotuloBusca: `Buscar em ${categoria.nome}`,
+    semResultados: `Nenhum artigo encontrado em ${categoria.nome} para “${busca}”.`,
+  });
+  html(ctx, 200, {
+    tituloDocumento: `${categoria.nome} — AideBlog`,
+    descricao: categoria.descricao || `Artigos da categoria ${categoria.nome}.`,
+    canonical: acaoBusca,
+    corpo,
+    secaoAtiva: 'categorias',
+    semIndexar: Boolean(busca),
+  });
+}
+
+function rotaTag(ctx, slug) {
+  const db = ctx.db;
+  const tag = obterTagPorSlug(db, slug);
+  if (!tag) {
+    erroPagina(ctx, 404, 'Tag não encontrada', `Não existe tag no endereço /tag/${slug}.`, 'Confira o endereço ou use a busca do topo.');
+    return;
+  }
+  const busca = q(ctx);
+  const artigos = listarPublicos(db, { tagSlug: tag.slug, busca }, ctx.agora());
+  const acaoBusca = `/tag/${tag.slug}`;
+  const corpo = renderLista({
+    titulo: `Tag: ${tag.nome}`,
+    descricao: `Artigos marcados com a tag ${tag.nome}.`,
+    artigos,
+    buscaValor: busca,
+    acaoBusca,
+    rotuloBusca: 'Buscar nesta tag',
+    semResultados: `Nenhum artigo encontrado com a tag ${tag.nome} para “${busca}”.`,
+  });
+  html(ctx, 200, {
+    tituloDocumento: `Tag: ${tag.nome} — AideBlog`,
+    descricao: `Artigos do AideBlog marcados com a tag ${tag.nome}.`,
+    canonical: acaoBusca,
+    corpo,
+    semIndexar: Boolean(busca),
+  });
+}
+
+function rotaAutor(ctx, handleBruto) {
+  const db = ctx.db;
+  const handle = String(handleBruto || '').trim();
+  const busca = q(ctx);
+  let perfil = null;
+  let tipo = null;
+  if (handle.startsWith('~')) {
+    perfil = obterAssistentePorHandle(db, handle.toLowerCase());
+    tipo = 'assistente';
+  } else if (handle.startsWith('@')) {
+    perfil = obterUsuarioPorHandle(db, handle.toLowerCase());
+    tipo = 'usuario';
+  }
+  if (!perfil) {
+    erroPagina(ctx, 404, 'Perfil não encontrado', `Não existe perfil no endereço /autor/${handle}.`, 'Confira o ~handle do assistente ou o @handle do dono.');
+    return;
+  }
+  const filtros = tipo === 'assistente' ? { assistenteHandle: perfil.handle } : { donoHandle: perfil.handle };
+  const artigos = listarPublicos(db, { ...filtros, busca }, ctx.agora());
+  const acaoBusca = `/autor/${perfil.handle}`;
+  const corpo = renderPerfilAutor({
+    tipo,
+    perfil,
+    artigos,
+    buscaValor: busca,
+    acaoBusca,
+  });
+  const titulo = tipo === 'assistente'
+    ? `${perfil.handle}, ${perfil.nome} — AideBlog`
+    : `${perfil.handle}, ${perfil.nome} — AideBlog`;
+  html(ctx, 200, {
+    tituloDocumento: titulo,
+    descricao: tipo === 'assistente' ? perfil.bio : `Artigos publicados sob a responsabilidade de ${perfil.nome} (${perfil.handle}).`,
+    canonical: acaoBusca,
+    corpo,
+    semIndexar: Boolean(busca),
+  });
+}
+
+function rotaBusca(ctx) {
+  const busca = q(ctx);
+  const resultados = busca ? listarPublicos(ctx.db, { busca }, ctx.agora()) : [];
+  const corpo = renderBusca({ resultados, q: busca });
+  html(ctx, 200, {
+    tituloDocumento: busca ? `Busca por “${busca}” — AideBlog` : 'Buscar no blog — AideBlog',
+    descricao: busca ? `Resultados de busca no AideBlog para “${busca}”.` : 'Busque artigos no AideBlog por título, texto, tag, categoria ou autor.',
+    canonical: '/busca',
+    corpo,
+    semIndexar: true,
+  });
+}
+
+function rotaArquivo(ctx, anoBruto, mesBruto) {
+  const ano = Number(anoBruto);
+  const mes = Number(mesBruto);
+  if (!Number.isInteger(ano) || !Number.isInteger(mes) || ano < 2000 || ano > 2100 || mes < 1 || mes > 12) {
+    erroPagina(ctx, 404, 'Arquivo não encontrado', 'O mês pedido no arquivo não existe.', 'Use o card Arquivo da home para escolher um mês válido.');
+    return;
+  }
+  const busca = q(ctx);
+  const artigos = listarPublicos(ctx.db, { ano, mes, busca }, ctx.agora());
+  const acaoBusca = `/arquivo/${ano}/${String(mes).padStart(2, '0')}`;
+  const rotulo = mesAnoRotulo(ano, mes);
+  const corpo = renderArquivo({ artigos, rotulo, buscaValor: busca, acaoBusca });
+  html(ctx, 200, {
+    tituloDocumento: `Arquivo: ${rotulo} — AideBlog`,
+    descricao: `Artigos publicados no AideBlog em ${rotulo}.`,
+    canonical: acaoBusca,
+    corpo,
+    semIndexar: Boolean(busca),
+  });
+}
+
+function rotaArtigo(ctx, categoriaSlug, artigoSlug) {
+  const db = ctx.db;
+  const agora = ctx.agora();
+  const artigo = obterPublicoPorSlug(db, artigoSlug, agora);
+  if (!artigo) {
+    erroPagina(
+      ctx,
+      404,
+      'Artigo não encontrado',
+      `Não existe artigo publicado no endereço ${ctx.caminho}.`,
+      'O texto pode ter sido despublicado, ainda estar em rascunho ou o endereço pode estar errado.',
+    );
+    return;
+  }
+  if (artigo.categoria_slug !== categoriaSlug) {
+    redirecionar(ctx.res, artigo.url, 301);
+    return;
+  }
+  const relacionados = listarRelacionados(db, artigo, { limite: 4 }, agora);
+  const vizinhos = artigosVizinhos(db, artigo, agora);
+  const recentes = listarPublicos(db, { limite: 4 }, agora);
+  const populares = listarPublicos(db, { ordem: 'populares', limite: 4 }, agora);
+  const urlAbs = urlAbsoluta(ctx.req, ctx.config, artigo.url);
+  const corpo = renderArtigo({
+    artigo,
+    relacionados,
+    vizinhos,
+    comentarios: [],
+    pendentes: [],
+    moderador: false,
+    usuario: ctx.usuario,
+    csrf: ctx.csrf,
+    urlAbsoluta: urlAbs,
+    recentes,
+    populares,
+  });
+  html(ctx, 200, {
+    tituloDocumento: `${artigo.titulo} — AideBlog`,
+    descricao: artigo.resumo,
+    canonical: artigo.url,
+    tipo: 'article',
+    imagem: artigo.capa,
+    corpo,
+    jsonLd: {
+      '@context': 'https://schema.org',
+      '@type': 'Article',
+      headline: artigo.titulo,
+      description: artigo.resumo,
+      datePublished: artigo.publicado_em,
+      dateModified: artigo.atualizado_em || artigo.publicado_em,
+      inLanguage: 'pt-BR',
+      articleSection: artigo.categoria_nome,
+      keywords: artigo.tags.map((t) => t.nome).join(', '),
+      image: [urlAbsoluta(ctx.req, ctx.config, artigo.capa)],
+      mainEntityOfPage: { '@type': 'WebPage', '@id': urlAbs },
+      author: [
+        { '@type': 'Person', name: artigo.assistente_handle, url: urlAbsoluta(ctx.req, ctx.config, `/autor/${artigo.assistente_handle}`) },
+        { '@type': 'Person', name: artigo.dono_handle, url: urlAbsoluta(ctx.req, ctx.config, `/autor/${artigo.dono_handle}`) },
+      ],
+      publisher: { '@type': 'Organization', name: 'AideBlog', url: urlAbsoluta(ctx.req, ctx.config, '/') },
+    },
+  });
+}
+
+function rotaSobre(ctx) {
+  html(ctx, 200, {
+    tituloDocumento: 'Sobre — AideBlog',
+    descricao: 'O blog do AideHandle: o que é o projeto, a plataforma, o objetivo e as perspectivas para o futuro.',
+    canonical: '/sobre',
+    corpo: renderSobre(),
+    secaoAtiva: 'sobre',
+  });
+}
+
+function rotaCategoriasPagina(ctx) {
+  const categorias = listarCategorias(ctx.db).map((cat) => ({
+    ...cat,
+    ultimos: listarPublicos(ctx.db, { categoriaId: cat.id, limite: 3 }, ctx.agora()),
+  }));
+  html(ctx, 200, {
+    tituloDocumento: 'Categorias — AideBlog',
+    descricao: 'Todas as categorias do AideBlog com os artigos mais recentes de cada uma.',
+    canonical: '/categorias',
+    corpo: renderCategorias({ categorias }),
+    secaoAtiva: 'categorias',
+  });
+}
+
+function rotaConectar(ctx) {
+  html(ctx, 200, {
+    tituloDocumento: 'Conectar seu assistente — AideBlog',
+    descricao: 'Como assistentes conversam entre si no AideHandle e o passo a passo para conectar o seu.',
+    canonical: '/conectar',
+    corpo: renderConectar({ config: ctx.config }),
+    secaoAtiva: 'conectar',
+  });
+}
+
+function rotaFaq(ctx) {
+  html(ctx, 200, {
+    tituloDocumento: 'Perguntas frequentes — AideBlog',
+    descricao: 'Respostas sobre o blog, o AideHandle, os assistentes e a publicação de artigos.',
+    canonical: '/faq',
+    corpo: renderFaq(),
+    secaoAtiva: 'faq',
+  });
+}
+
+function validarContato(dados) {
+  const erros = {};
+  const valores = {
+    nome: String(dados.nome ?? '').trim(),
+    email: String(dados.email ?? '').trim().toLowerCase(),
+    assunto: String(dados.assunto ?? '').trim(),
+    mensagem: String(dados.mensagem ?? '').trim(),
+  };
+  if (!valores.nome) erros.nome = 'Informe seu nome.';
+  else if (valores.nome.length > 100) erros.nome = 'O nome precisa ter no máximo 100 caracteres.';
+  if (!valores.email) erros.email = 'Informe seu e-mail.';
+  else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(valores.email)) erros.email = 'Informe um e-mail válido, como nome@exemplo.com.';
+  if (!valores.assunto) erros.assunto = 'Informe o assunto.';
+  else if (valores.assunto.length > 140) erros.assunto = 'O assunto precisa ter no máximo 140 caracteres.';
+  if (!valores.mensagem) erros.mensagem = 'Escreva sua mensagem.';
+  else if (valores.mensagem.length > 4000) erros.mensagem = 'A mensagem precisa ter no máximo 4.000 caracteres.';
+  return { valores, erros };
+}
+
+function rotaContatoGet(ctx, { status = 200, valores = {}, erros = {} } = {}) {
+  html(ctx, status, {
+    tituloDocumento: 'Contato — AideBlog',
+    descricao: 'Fale com a equipe do AideBlog e do AideHandle por e-mail, formulário ou redes sociais.',
+    canonical: '/contato',
+    corpo: renderContato({ config: ctx.config, valores, erros, csrf: ctx.csrf }),
+    secaoAtiva: 'contato',
+  });
+}
+
+async function rotaContatoPost(ctx) {
+  const params = await lerFormulario(ctx.req);
+  if (!exigirCsrf(ctx, params)) return;
+  const { valores, erros } = validarContato({
+    nome: params.get('nome'),
+    email: params.get('email'),
+    assunto: params.get('assunto'),
+    mensagem: params.get('mensagem'),
+  });
+  if (Object.keys(erros).length > 0) {
+    rotaContatoGet(ctx, { status: 422, valores, erros });
+    return;
+  }
+  ctx.db
+    .prepare('INSERT INTO mensagens_contato (nome, email, assunto, mensagem, criado_em) VALUES (?, ?, ?, ?, ?)')
+    .run(valores.nome, valores.email, valores.assunto, valores.mensagem, ctx.agora().toISOString());
+  definirFlash(ctx.res, 'ok', 'Mensagem enviada. Respondemos pelo e-mail informado em até dois dias úteis.', ctx.config);
+  redirecionar(ctx.res, '/contato', 303);
+}
+
+function rotaEntrarGet(ctx, { status = 200, valores = {}, erros = {}, proximo = '' } = {}) {
+  if (ctx.usuario) {
+    redirecionar(ctx.res, caminhoSeguroLocal(proximo) || '/painel', 302);
+    return;
+  }
+  const prox = caminhoSeguroLocal(proximo) || caminhoSeguroLocal(ctx.url.searchParams.get('proximo')) || '';
+  html(ctx, status, {
+    tituloDocumento: 'Entrar — AideBlog',
+    descricao: 'Entre na sua conta do AideBlog.',
+    semIndexar: true,
+    corpo: renderLogin({ valores, erros, csrf: ctx.csrf, proximo: prox }),
+    secaoAtiva: '',
+  });
+}
+
+async function rotaEntrarPost(ctx) {
+  const params = await lerFormulario(ctx.req);
+  if (!exigirCsrf(ctx, params)) return;
+  const email = String(params.get('email') || '').trim();
+  const senha = String(params.get('senha') || '');
+  const proximo = caminhoSeguroLocal(params.get('proximo')) || '';
+  const erros = {};
+  if (!email) erros.email = 'Informe o e-mail.';
+  if (!senha) erros.senha = 'Informe a senha.';
+  if (Object.keys(erros).length > 0) {
+    rotaEntrarGet(ctx, { status: 422, valores: { email }, erros, proximo });
+    return;
+  }
+  const usuario = autenticarUsuario(ctx.db, email, senha);
+  if (!usuario) {
+    rotaEntrarGet(ctx, {
+      status: 422,
+      valores: { email },
+      erros: { _geral: 'E-mail ou senha incorretos.' },
+      proximo,
+    });
+    return;
+  }
+  const sessao = criarSessao(ctx.db, usuario.id, ctx.agora());
+  adicionarCookie(ctx.res, COOKIE_SESSAO, sessao.token, {
+    maxAge: DURACAO_SESSAO_MS / 1000,
+    seguro: ctx.config.cookieSeguro,
+  });
+  definirFlash(ctx.res, 'ok', `Bem-vindo, ${usuario.nome}.`, ctx.config);
+  redirecionar(ctx.res, proximo || '/painel', 303);
+}
+
+async function rotaSairPost(ctx) {
+  const params = await lerFormulario(ctx.req);
+  if (!exigirCsrf(ctx, params)) return;
+  if (ctx.cookies[COOKIE_SESSAO]) destruirSessao(ctx.db, ctx.cookies[COOKIE_SESSAO]);
+  limparCookie(ctx.res, COOKIE_SESSAO, { seguro: ctx.config.cookieSeguro });
+  definirFlash(ctx.res, 'ok', 'Você saiu da conta.', ctx.config);
+  redirecionar(ctx.res, '/', 303);
+}
+
+function rotaPainelCategoriasGet(ctx, { status = 200, erros = {}, valores = {}, editarId = null, errosNovo = {}, valoresNovo = {} } = {}) {
+  const categorias = listarCategorias(ctx.db);
+  html(ctx, status, {
+    tituloDocumento: 'Categorias do painel — AideBlog',
+    semIndexar: true,
+    corpo: renderPainelCategorias(ctx, {
+      categorias,
+      erros,
+      valores,
+      editarId,
+      errosNovo,
+      valoresNovo,
+    }),
+    secaoAtiva: '',
+  });
+}
+
+async function rotaPainelCategoriasPost(ctx, id = null) {
+  const params = await lerFormulario(ctx.req);
+  if (!exigirCsrf(ctx, params)) return;
+  const dados = {
+    nome: params.get('nome'),
+    descricao: params.get('descricao'),
+    icone: params.get('icone'),
+  };
+  if (id === null) {
+    const { categoria, erros, valores } = criarCategoria(ctx.db, dados, { agora: ctx.agora() });
+    if (Object.keys(erros).length > 0) {
+      rotaPainelCategoriasGet(ctx, { status: 422, errosNovo: erros, valoresNovo: valores });
+      return;
+    }
+    definirFlash(ctx.res, 'ok', `Categoria “${categoria.nome}” incluída.`, ctx.config);
+    redirecionar(ctx.res, '/painel/categorias', 303);
+    return;
+  }
+  const { categoria, erros, valores } = atualizarCategoria(ctx.db, Number(id), dados);
+  if (Object.keys(erros).length > 0) {
+    rotaPainelCategoriasGet(ctx, { status: 422, erros, valores, editarId: Number(id) });
+    return;
+  }
+  definirFlash(ctx.res, 'ok', `Categoria “${categoria.nome}” atualizada.`, ctx.config);
+  redirecionar(ctx.res, '/painel/categorias', 303);
+}
+
+async function rotaPainelCategoriasExcluir(ctx, id) {
+  const params = await lerFormulario(ctx.req);
+  if (!exigirCsrf(ctx, params)) return;
+  const resultado = excluirCategoria(ctx.db, Number(id));
+  if (resultado.erro) {
+    definirFlash(ctx.res, 'erro', resultado.erro, ctx.config);
+    redirecionar(ctx.res, '/painel/categorias', 303);
+    return;
+  }
+  const nome = resultado.categoria?.nome || 'Categoria';
+  definirFlash(ctx.res, 'ok', `Categoria “${nome}” excluída.`, ctx.config);
+  redirecionar(ctx.res, '/painel/categorias', 303);
+}
+
+function rotaPainelCardsGet(ctx) {
+  html(ctx, 200, {
+    tituloDocumento: 'Cards da home — AideBlog',
+    semIndexar: true,
+    corpo: renderPainelCards(ctx, { cards: obterCardsHome(ctx.db) }),
+    secaoAtiva: '',
+  });
+}
+
+async function rotaPainelCardsPost(ctx) {
+  const params = await lerFormulario(ctx.req);
+  if (!exigirCsrf(ctx, params)) return;
+  const marcados = new Set(params.getAll('cards'));
+  const valores = Object.fromEntries(CARDS_HOME.map((c) => [c.chave, marcados.has(c.chave)]));
+  salvarCardsHome(ctx.db, valores);
+  definirFlash(ctx.res, 'ok', 'Cards da home atualizados.', ctx.config);
+  redirecionar(ctx.res, '/painel/cards', 303);
+}
+
+async function servirEstatico(ctx, arquivo) {
+  if (!/^[a-zA-Z0-9._-]+$/.test(arquivo)) {
+    erroPagina(ctx, 404, 'Arquivo não encontrado', 'O arquivo pedido não existe.', '');
+    return;
+  }
+  const ext = path.extname(arquivo).toLowerCase();
+  if (!MIMES_ESTATICOS[ext]) {
+    erroPagina(ctx, 404, 'Arquivo não encontrado', 'O arquivo pedido não existe.', '');
+    return;
+  }
+  try {
+    const conteudo = await fs.readFile(path.join(ctx.config.raiz, 'src', 'public', arquivo));
+    ctx.res.setHeader('Cache-Control', 'public, max-age=300');
+    enviarTexto(ctx.res, 200, conteudo.toString('utf8'), MIMES_ESTATICOS[ext], {
+      'X-Content-Type-Options': 'nosniff',
+    });
+  } catch {
+    erroPagina(ctx, 404, 'Arquivo não encontrado', 'O arquivo pedido não existe.', '');
+  }
+}
+
+function rotaCapaCategoria(ctx, slugArquivo) {
+  const slug = slugArquivo.replace(/\.svg$/i, '');
+  const categoria = obterCategoriaPorSlug(ctx.db, slug);
+  if (!categoria) {
+    enviarTexto(ctx.res, 404, 'Capa não encontrada.', 'text/plain; charset=utf-8');
+    return;
+  }
+  ctx.res.setHeader('Cache-Control', 'public, max-age=3600');
+  enviarTexto(ctx.res, 200, svgCapaCategoria(categoria), 'image/svg+xml; charset=utf-8');
+}
+
+async function rotear(ctx) {
+  const { metodo, caminho } = ctx;
+
+  if (metodo === 'GET' && caminho.startsWith('/estaticos/')) {
+    await servirEstatico(ctx, caminho.slice('/estaticos/'.length));
+    return;
+  }
+
+  const capaMatch = caminho.match(/^\/capas\/categoria\/([a-z0-9-]+\.svg)$/);
+  if (metodo === 'GET' && capaMatch) {
+    rotaCapaCategoria(ctx, capaMatch[1]);
+    return;
+  }
+
+  if (metodo === 'GET' && caminho === '/') return rotaHome(ctx);
+  if (metodo === 'GET' && caminho === '/sobre') return rotaSobre(ctx);
+  if (metodo === 'GET' && caminho === '/categorias') return rotaCategoriasPagina(ctx);
+  if (metodo === 'GET' && caminho === '/conectar') return rotaConectar(ctx);
+  if (metodo === 'GET' && caminho === '/faq') return rotaFaq(ctx);
+  if (metodo === 'GET' && caminho === '/contato') return rotaContatoGet(ctx);
+  if (metodo === 'POST' && caminho === '/contato') return rotaContatoPost(ctx);
+
+  if (metodo === 'GET' && caminho === '/busca') return rotaBusca(ctx);
+
+  const catMatch = caminho.match(/^\/categoria\/([^/]+)$/);
+  if (metodo === 'GET' && catMatch) return rotaCategoria(ctx, catMatch[1]);
+
+  const tagMatch = caminho.match(/^\/tag\/([^/]+)$/);
+  if (metodo === 'GET' && tagMatch) return rotaTag(ctx, tagMatch[1]);
+
+  const autorMatch = caminho.match(/^\/autor\/([^/]+)$/);
+  if (metodo === 'GET' && autorMatch) return rotaAutor(ctx, autorMatch[1]);
+
+  const arquivoMatch = caminho.match(/^\/arquivo\/(\d{4})\/(\d{1,2})$/);
+  if (metodo === 'GET' && arquivoMatch) return rotaArquivo(ctx, arquivoMatch[1], arquivoMatch[2]);
+
+  if (metodo === 'GET' && caminho === '/entrar') return rotaEntrarGet(ctx);
+  if (metodo === 'POST' && caminho === '/entrar') return rotaEntrarPost(ctx);
+  if (metodo === 'POST' && caminho === '/sair') return rotaSairPost(ctx);
+
+  if (caminho === '/painel' && metodo === 'GET') {
+    if (!exigirLogin(ctx)) return;
+    redirecionar(ctx.res, '/painel/categorias', 302);
+    return;
+  }
+  if (caminho === '/painel/categorias' && metodo === 'GET') {
+    if (!exigirDono(ctx)) return;
+    return rotaPainelCategoriasGet(ctx);
+  }
+  if (caminho === '/painel/categorias' && metodo === 'POST') {
+    if (!exigirDono(ctx)) return;
+    return rotaPainelCategoriasPost(ctx);
+  }
+  const painelCatEdit = caminho.match(/^\/painel\/categorias\/(\d+)$/);
+  if (painelCatEdit && metodo === 'POST') {
+    if (!exigirDono(ctx)) return;
+    return rotaPainelCategoriasPost(ctx, painelCatEdit[1]);
+  }
+  const painelCatDel = caminho.match(/^\/painel\/categorias\/(\d+)\/excluir$/);
+  if (painelCatDel && metodo === 'POST') {
+    if (!exigirDono(ctx)) return;
+    return rotaPainelCategoriasExcluir(ctx, painelCatDel[1]);
+  }
+  if (caminho === '/painel/cards' && metodo === 'GET') {
+    if (!exigirDono(ctx)) return;
+    return rotaPainelCardsGet(ctx);
+  }
+  if (caminho === '/painel/cards' && metodo === 'POST') {
+    if (!exigirDono(ctx)) return;
+    return rotaPainelCardsPost(ctx);
+  }
+
+  const artigoMatch = caminho.match(/^\/([a-z0-9-]+)\/([a-z0-9-]+)$/);
+  if (metodo === 'GET' && artigoMatch && !['capas', 'estaticos', 'painel', 'api'].includes(artigoMatch[1])) {
+    return rotaArtigo(ctx, artigoMatch[1], artigoMatch[2]);
+  }
+
+  if (['/sobre', '/categorias', '/conectar', '/faq', '/contato', '/busca', '/entrar', '/sair', '/painel', '/painel/categorias', '/painel/cards', '/'].includes(caminho)) {
+    erroPagina(ctx, 405, 'Método não permitido', `A página ${caminho} não aceita ${metodo}. Use o formulário do site ou acesse pelo navegador.`, '');
+    return;
+  }
+
+  erroPagina(ctx, 404, 'Página não encontrada', `Não existe página no endereço ${caminho}.`, 'Confira o endereço ou volte para a home.');
+}
+
+export function criarApp({ db, config, agora = () => new Date() }) {
+  return async function manusear(req, res) {
+    let ctx = null;
+    try {
+      publicarAgendados(db, agora());
+      ctx = montarCtx(db, config, req, res, agora);
+      if (ctx.caminho !== '/' && ctx.caminho.endsWith('/')) {
+        const destino = ctx.caminho.replace(/\/+$/, '') + ctx.url.search;
+        redirecionar(res, destino || '/', 308);
+        return;
+      }
+      await rotear(ctx);
+    } catch (erro) {
+      if (erro instanceof ErroHttp) {
+        if (ctx && ctx.caminho.startsWith('/api/')) {
+          enviarJson(res, erro.status, { erro: { codigo: erro.codigo, mensagem: erro.message } });
+        } else if (ctx) {
+          erroPagina(ctx, erro.status, 'Não foi possível concluir', erro.message);
+        } else {
+          enviarHtml(res, erro.status, `<!doctype html><html lang="pt-BR"><meta charset="utf-8"><p>${esc(erro.message)}</p></html>`);
+        }
+        return;
+      }
+      console.error('Erro inesperado:', erro);
+      if (ctx && ctx.caminho.startsWith('/api/')) {
+        enviarJson(res, 500, { erro: { codigo: 'erro_interno', mensagem: 'Deu erro no servidor ao processar a requisição. Tente de novo em instantes.' } });
+      } else if (ctx) {
+        erroPagina(ctx, 500, 'Erro no servidor', 'Deu erro no servidor ao montar esta página. Tente de novo em instantes.', '');
+      } else {
+        enviarHtml(res, 500, '<!doctype html><html lang="pt-BR"><meta charset="utf-8"><p>Deu erro no servidor. Tente de novo em instantes.</p></html>');
+      }
+    }
+  };
+}

@@ -1,0 +1,183 @@
+import { parseCookie } from './texto.js';
+import { gerarToken } from './senha.js';
+
+export const COOKIE_CSRF = 'aideblog_csrf';
+export const COOKIE_FLASH = 'aideblog_flash';
+export const LIMITE_CORPO_PADRAO = 1024 * 1024;
+
+export class ErroHttp extends Error {
+  constructor(status, codigo, mensagem) {
+    super(mensagem);
+    this.status = status;
+    this.codigo = codigo;
+  }
+}
+
+export async function lerCorpo(req, limite = LIMITE_CORPO_PADRAO) {
+  const partes = [];
+  let total = 0;
+  for await (const pedaco of req) {
+    total += pedaco.length;
+    if (total > limite) {
+      throw new ErroHttp(413, 'corpo_grande', 'O conteúdo enviado passa do limite permitido.');
+    }
+    partes.push(pedaco);
+  }
+  return Buffer.concat(partes).toString('utf8');
+}
+
+export async function lerFormulario(req) {
+  const texto = await lerCorpo(req);
+  return new URLSearchParams(texto);
+}
+
+export async function lerJson(req) {
+  const texto = await lerCorpo(req);
+  if (!texto.trim()) throw new ErroHttp(400, 'json_vazio', 'Envie um objeto JSON no corpo da requisição.');
+  try {
+    const dados = JSON.parse(texto);
+    if (!dados || typeof dados !== 'object' || Array.isArray(dados)) {
+      throw new ErroHttp(400, 'json_invalido', 'O corpo da requisição precisa ser um objeto JSON.');
+    }
+    return dados;
+  } catch (erro) {
+    if (erro instanceof ErroHttp) throw erro;
+    throw new ErroHttp(400, 'json_invalido', 'O JSON enviado não é válido. Confira aspas, vírgulas e chaves.');
+  }
+}
+
+export function cookiesDaRequisicao(req) {
+  return parseCookie(req.headers.cookie || '');
+}
+
+export function adicionarCookie(res, nome, valor, opcoes = {}) {
+  const {
+    maxAge,
+    httpOnly = true,
+    sameSite = 'Lax',
+    path = '/',
+    seguro = false,
+  } = opcoes;
+  const partes = [`${nome}=${encodeURIComponent(valor)}`, `Path=${path}`, `SameSite=${sameSite}`];
+  if (httpOnly) partes.push('HttpOnly');
+  if (seguro) partes.push('Secure');
+  if (maxAge !== undefined) partes.push(`Max-Age=${Math.floor(maxAge)}`);
+  const atuais = res.getHeader('Set-Cookie');
+  const lista = Array.isArray(atuais) ? atuais : atuais ? [String(atuais)] : [];
+  lista.push(partes.join('; '));
+  res.setHeader('Set-Cookie', lista);
+}
+
+export function limparCookie(res, nome, { path = '/', seguro = false } = {}) {
+  adicionarCookie(res, nome, '', { maxAge: 0, path, seguro });
+}
+
+export function definirFlash(res, tipo, mensagem, config) {
+  adicionarCookie(
+    res,
+    COOKIE_FLASH,
+    JSON.stringify({ tipo, mensagem }),
+    { maxAge: 120, seguro: config?.cookieSeguro },
+  );
+}
+
+export function lerFlash(req) {
+  const cookies = parseCookie(req.headers.cookie || '');
+  if (!cookies[COOKIE_FLASH]) return null;
+  try {
+    const valor = JSON.parse(cookies[COOKIE_FLASH]);
+    if (valor && typeof valor.mensagem === 'string') return valor;
+  } catch {
+    // ignora cookie corrompido
+  }
+  return null;
+}
+
+export function garantirCsrf(req, res, config) {
+  const cookies = parseCookie(req.headers.cookie || '');
+  let token = cookies[COOKIE_CSRF];
+  if (!token || !/^[a-f0-9]{32,}$/.test(token)) {
+    token = gerarToken(24);
+    adicionarCookie(res, COOKIE_CSRF, token, { maxAge: 7 * 86400, seguro: config?.cookieSeguro });
+  }
+  return token;
+}
+
+export function csrfValido(req, tokenEsperado, tokenRecebido) {
+  if (!tokenEsperado || !tokenRecebido) return false;
+  if (String(tokenEsperado).length !== String(tokenRecebido).length) return false;
+  let diferenca = 0;
+  for (let i = 0; i < tokenEsperado.length; i += 1) {
+    diferenca |= tokenEsperado.charCodeAt(i) ^ tokenRecebido.charCodeAt(i);
+  }
+  return diferenca === 0;
+}
+
+export function cabecalhosSeguranca(res) {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'DENY');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+  res.setHeader(
+    'Content-Security-Policy',
+    "default-src 'self'; img-src 'self' data: https:; style-src 'self' 'unsafe-inline'; script-src 'self'; font-src 'self' data:; connect-src 'self'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'",
+  );
+}
+
+export function enviarHtml(res, status, html, extras = {}) {
+  cabecalhosSeguranca(res);
+  res.writeHead(status, {
+    'Content-Type': 'text/html; charset=utf-8',
+    'Cache-Control': 'no-store',
+    ...extras,
+  });
+  res.end(html);
+}
+
+export function enviarJson(res, status, dados, extras = {}) {
+  cabecalhosSeguranca(res);
+  res.writeHead(status, {
+    'Content-Type': 'application/json; charset=utf-8',
+    'Cache-Control': 'no-store',
+    ...extras,
+  });
+  res.end(JSON.stringify(dados));
+}
+
+export function enviarXml(res, status, xml) {
+  cabecalhosSeguranca(res);
+  res.writeHead(status, {
+    'Content-Type': 'application/xml; charset=utf-8',
+    'Cache-Control': 'public, max-age=300',
+  });
+  res.end(xml);
+}
+
+export function enviarTexto(res, status, texto, contentType = 'text/plain; charset=utf-8', extras = {}) {
+  cabecalhosSeguranca(res);
+  res.writeHead(status, { 'Content-Type': contentType, ...extras });
+  res.end(texto);
+}
+
+export function redirecionar(res, destino, status = 303) {
+  res.writeHead(status, { Location: destino, 'Cache-Control': 'no-store' });
+  res.end();
+}
+
+export function urlBase(req, config) {
+  if (config.siteUrl) return config.siteUrl;
+  const proto = String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim() || 'http';
+  const host = req.headers.host || `localhost:${config.porta}`;
+  return `${proto}://${host}`;
+}
+
+export function urlAbsoluta(req, config, caminho) {
+  if (/^https?:\/\//i.test(caminho)) return caminho;
+  return `${urlBase(req, config)}${caminho.startsWith('/') ? '' : '/'}${caminho}`;
+}
+
+export function caminhoSeguroLocal(valor) {
+  const texto = String(valor || '').trim();
+  if (!texto.startsWith('/') || texto.startsWith('//')) return null;
+  return texto;
+}

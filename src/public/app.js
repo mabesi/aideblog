@@ -1,0 +1,322 @@
+(function () {
+  'use strict';
+
+  function elementoSeguro(selector, raiz) {
+    try {
+      return (raiz || document).querySelector(selector);
+    } catch (e) {
+      return null;
+    }
+  }
+
+  /* Tema claro / escuro */
+  function iniciarTema() {
+    var botao = document.getElementById('themebtn');
+    if (botao) {
+      var atualizarIcone = function () {
+        var claro = document.documentElement.dataset.tema === 'claro';
+        botao.textContent = claro ? '☾' : '☀';
+        botao.setAttribute('aria-pressed', claro ? 'true' : 'false');
+      };
+      atualizarIcone();
+      botao.addEventListener('click', function () {
+        var claro = document.documentElement.dataset.tema === 'claro';
+        var novo = claro ? '' : 'claro';
+        if (novo) document.documentElement.dataset.tema = novo;
+        else delete document.documentElement.dataset.tema;
+        try {
+          localStorage.setItem('aideblog-tema', novo ? 'claro' : 'escuro');
+        } catch (e) {
+          // armazenamento local indisponível
+        }
+        atualizarIcone();
+        document.dispatchEvent(new CustomEvent('aideblog:tema'));
+      });
+    }
+  }
+
+  /* Barra de progresso de leitura */
+  function iniciarProgresso() {
+    var barra = document.getElementById('progress');
+    if (!barra) return;
+    function atualizar() {
+      var raiz = document.documentElement;
+      var total = raiz.scrollHeight - raiz.clientHeight;
+      var proporcao = total > 0 ? raiz.scrollTop / total : 0;
+      barra.style.width = Math.max(0, Math.min(100, proporcao * 100)) + '%';
+    }
+    window.addEventListener('scroll', atualizar, { passive: true });
+    window.addEventListener('resize', atualizar);
+    atualizar();
+  }
+
+  /* Voltar ao topo */
+  function iniciarTopo() {
+    var botao = document.getElementById('topbtn');
+    if (!botao) return;
+    botao.addEventListener('click', function () {
+      var reduzir = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      window.scrollTo({ top: 0, behavior: reduzir ? 'auto' : 'smooth' });
+    });
+  }
+
+  /* Copiar link */
+  function iniciarCopiarLink() {
+    var botoes = document.querySelectorAll('[data-copiar-link]');
+    botoes.forEach(function (botao) {
+      botao.addEventListener('click', function () {
+        var url = botao.getAttribute('data-copiar-link') || window.location.href;
+        function avisar() {
+          var alvo = botao.parentElement ? botao.parentElement.querySelector('.copiado') : null;
+          if (alvo) {
+            alvo.textContent = 'Link copiado.';
+            setTimeout(function () { alvo.textContent = ''; }, 2600);
+          } else {
+            botao.setAttribute('title', 'Link copiado');
+            setTimeout(function () { botao.setAttribute('title', 'Copiar link'); }, 2600);
+          }
+        }
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(url).then(avisar).catch(function () {
+            window.prompt('Copie o link abaixo:', url);
+          });
+        } else {
+          window.prompt('Copie o link abaixo:', url);
+        }
+      });
+    });
+  }
+
+  /* Carrossel de destaques */
+  function iniciarCarrossel() {
+    var carrosseis = document.querySelectorAll('[data-carousel]');
+    carrosseis.forEach(function (carrossel) {
+      var slides = Array.prototype.slice.call(carrossel.querySelectorAll('[data-slide]'));
+      if (!slides.length) return;
+      var pontos = Array.prototype.slice.call(carrossel.querySelectorAll('[data-carousel-dot]'));
+      var anterior = carrossel.querySelector('[data-carousel-prev]');
+      var proximo = carrossel.querySelector('[data-carousel-next]');
+      var atual = 0;
+      var pausado = false;
+      var reduzir = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+      function mostrar(indice) {
+        atual = (indice + slides.length) % slides.length;
+        slides.forEach(function (slide, i) {
+          if (i === atual) slide.removeAttribute('hidden');
+          else slide.setAttribute('hidden', '');
+        });
+        pontos.forEach(function (ponto, i) {
+          ponto.classList.toggle('ativo', i === atual);
+          ponto.setAttribute('aria-current', i === atual ? 'true' : 'false');
+        });
+      }
+
+      if (slides.length <= 1) {
+        var controles = carrossel.querySelector('.carousel-controles');
+        if (controles) controles.hidden = true;
+        mostrar(0);
+        return;
+      }
+      if (anterior) anterior.addEventListener('click', function () { mostrar(atual - 1); });
+      if (proximo) proximo.addEventListener('click', function () { mostrar(atual + 1); });
+      pontos.forEach(function (ponto, i) {
+        ponto.addEventListener('click', function () { mostrar(i); });
+      });
+      carrossel.addEventListener('mouseenter', function () { pausado = true; });
+      carrossel.addEventListener('mouseleave', function () { pausado = false; });
+      carrossel.addEventListener('focusin', function () { pausado = true; });
+      carrossel.addEventListener('focusout', function () { pausado = false; });
+      mostrar(0);
+      if (!reduzir) {
+        setInterval(function () {
+          if (!pausado && !document.hidden) mostrar(atual + 1);
+        }, 6500);
+      }
+    });
+  }
+
+  /* Nuvem de tags 3D */
+  function iniciarNuvemTags() {
+    var nuvens = document.querySelectorAll('[data-tagcloud]');
+    nuvens.forEach(function (nuvem) {
+      var links = Array.prototype.slice.call(nuvem.querySelectorAll('.cloud-link'));
+      if (!links.length) return;
+      var canvas = nuvem.querySelector('canvas');
+      var ctx = canvas ? canvas.getContext('2d') : null;
+      var pesos = links.map(function (el) { return Number(el.getAttribute('data-weight')) || 1; });
+      var max = Math.max.apply(null, pesos.concat([1]));
+      var n = links.length;
+      var ax = 0.4;
+      var ay = 0.6;
+      var vx = 0.0014;
+      var vy = 0.0028;
+      var arrastando = false;
+      var sobre = false;
+      var focoDentro = false;
+      var ultimoX = 0;
+      var ultimoY = 0;
+      var reduzir = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+      var esferas = links.map(function (el, i) {
+        var phi = Math.acos(1 - (2 * (i + 0.5)) / n);
+        var theta = Math.PI * (1 + Math.sqrt(5)) * i;
+        el.style.fontSize = (11 + 23 * Math.pow(pesos[i] / max, 1.4)).toFixed(1) + 'px';
+        return {
+          el: el,
+          x: Math.cos(theta) * Math.sin(phi),
+          y: Math.cos(phi),
+          z: Math.sin(theta) * Math.sin(phi),
+        };
+      });
+
+      function projetar(x, y, z) {
+        var y1 = y * Math.cos(ax) - z * Math.sin(ax);
+        var z1 = y * Math.sin(ax) + z * Math.cos(ax);
+        var x1 = x * Math.cos(ay) + z1 * Math.sin(ay);
+        var z2 = -x * Math.sin(ay) + z1 * Math.cos(ay);
+        return { x: x1, y: y1, z: z2 };
+      }
+
+      function desenharGrade() {
+        if (!ctx || !canvas) return;
+        var W = canvas.width;
+        var H = canvas.height;
+        var cx = W / 2;
+        var cy = H / 2;
+        var R = W * 0.42;
+        var claro = document.documentElement.dataset.tema === 'claro';
+        ctx.clearRect(0, 0, W, H);
+        ctx.strokeStyle = claro ? 'rgba(120,100,40,.20)' : 'rgba(245,197,66,.16)';
+        ctx.lineWidth = 1.5;
+        function linha(pontos) {
+          ctx.beginPath();
+          pontos.forEach(function (q, i) {
+            var p = projetar(q[0], q[1], q[2]);
+            var px = cx + p.x * R;
+            var py = cy + p.y * R;
+            if (i === 0) ctx.moveTo(px, py);
+            else ctx.lineTo(px, py);
+          });
+          ctx.stroke();
+        }
+        var i, j, pts, lat, lon, t;
+        for (i = 0; i < 6; i += 1) {
+          pts = [];
+          lat = -Math.PI / 2 + (Math.PI * (i + 1)) / 7;
+          for (j = 0; j <= 60; j += 1) {
+            t = (j / 60) * Math.PI * 2;
+            pts.push([Math.cos(lat) * Math.cos(t), Math.sin(lat), Math.cos(lat) * Math.sin(t)]);
+          }
+          linha(pts);
+        }
+        for (i = 0; i < 8; i += 1) {
+          pts = [];
+          lon = (i / 8) * Math.PI * 2;
+          for (j = 0; j <= 60; j += 1) {
+            t = (j / 60) * Math.PI * 2;
+            pts.push([Math.cos(t) * Math.cos(lon), Math.sin(t), Math.cos(t) * Math.sin(lon)]);
+          }
+          linha(pts);
+        }
+        var g = ctx.createRadialGradient(cx - R * 0.45, cy - R * 0.5, 10, cx - R * 0.45, cy - R * 0.5, R * 0.9);
+        g.addColorStop(0, 'rgba(255,255,255,.28)');
+        g.addColorStop(0.35, 'rgba(255,255,255,.06)');
+        g.addColorStop(1, 'rgba(255,255,255,0)');
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(cx, cy, R, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = claro ? 'rgba(120,100,40,.35)' : 'rgba(245,197,66,.30)';
+        ctx.beginPath();
+        ctx.arc(cx, cy, R, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+
+      function renderizar() {
+        var tamanho = Math.min(nuvem.clientWidth || 250, 250);
+        var R = tamanho * 0.37;
+        var claro = document.documentElement.dataset.tema === 'claro';
+        desenharGrade();
+        esferas.forEach(function (o) {
+          var p = projetar(o.x, o.y, o.z);
+          var frente = (p.z + 1) / 2;
+          var escala = 0.88 + 0.18 * frente;
+          var opacidade = 0.18 + 0.82 * frente * frente;
+          var lum = claro ? 62 - 42 * frente * frente : 34 + 62 * frente * frente;
+          o.el.style.transform = 'translate(-50%,-50%) translate(' + (p.x * R).toFixed(1) + 'px,' + (p.y * R).toFixed(1) + 'px) scale(' + escala.toFixed(3) + ')';
+          o.el.style.opacity = opacidade.toFixed(3);
+          o.el.style.filter = frente > 0.72 ? 'none' : 'blur(' + (1.6 * (1 - frente)).toFixed(2) + 'px)';
+          o.el.style.color = 'hsl(0 0% ' + lum.toFixed(0) + '%)';
+          o.el.style.textShadow = frente > 0.72 ? '0 0 ' + (6 + 16 * frente).toFixed(1) + 'px rgba(255,255,255,' + (0.25 + 0.5 * frente).toFixed(2) + ')' : 'none';
+          o.el.style.fontWeight = frente > 0.72 ? '900' : '600';
+          o.el.style.zIndex = String(Math.round((p.z + 1) * 10) + 1);
+        });
+      }
+
+      nuvem.addEventListener('pointerdown', function (e) {
+        arrastando = true;
+        ultimoX = e.clientX;
+        ultimoY = e.clientY;
+        if (nuvem.setPointerCapture) {
+          try { nuvem.setPointerCapture(e.pointerId); } catch (erro) { /* ignore */ }
+        }
+      });
+      nuvem.addEventListener('pointermove', function (e) {
+        if (!arrastando) return;
+        ay += (e.clientX - ultimoX) * 0.008;
+        ax += (e.clientY - ultimoY) * 0.008;
+        ultimoX = e.clientX;
+        ultimoY = e.clientY;
+      });
+      function soltar(e) {
+        arrastando = false;
+        if (e && nuvem.releasePointerCapture && e.pointerId !== undefined) {
+          try { nuvem.releasePointerCapture(e.pointerId); } catch (erro) { /* ignore */ }
+        }
+      }
+      nuvem.addEventListener('pointerup', soltar);
+      nuvem.addEventListener('pointercancel', soltar);
+      nuvem.addEventListener('pointerenter', function () { sobre = true; });
+      nuvem.addEventListener('pointerleave', function () { sobre = false; });
+      nuvem.addEventListener('focusin', function () { focoDentro = true; });
+      nuvem.addEventListener('focusout', function () { focoDentro = false; });
+      document.addEventListener('aideblog:tema', function () { if (reduzir) renderizar(); });
+
+      function quadro() {
+        if (!reduzir && !arrastando && !sobre && !focoDentro) {
+          ax += vx;
+          ay += vy;
+        }
+        renderizar();
+        window.requestAnimationFrame(quadro);
+      }
+      window.requestAnimationFrame(quadro);
+    });
+  }
+
+  /* Confirmação em ações destrutivas */
+  function iniciarConfirmacao() {
+    document.querySelectorAll('form[data-confirm]').forEach(function (form) {
+      form.addEventListener('submit', function (e) {
+        if (!window.confirm(form.getAttribute('data-confirm'))) e.preventDefault();
+      });
+    });
+  }
+
+  function iniciar() {
+    iniciarTema();
+    iniciarProgresso();
+    iniciarTopo();
+    iniciarCopiarLink();
+    iniciarCarrossel();
+    iniciarNuvemTags();
+    iniciarConfirmacao();
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', iniciar);
+  } else {
+    iniciar();
+  }
+})();
