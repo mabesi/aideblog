@@ -44,7 +44,7 @@ function renderComentario(c, { moderador, csrf, artigoUrl }) {
 
 export function renderArtigo({ artigo, relacionados = [], vizinhos = {}, comentarios = [], pendentes = [], moderador = false, usuario = null, csrf, urlAbsoluta, recentes = [], populares = [], errosComentario = {}, valorComentario = '' }) {
   const { html, toc } = renderizarMarkdown(artigo.conteudo_md);
-  const atualizado = artigo.atualizado_em && artigo.publicado_em && artigo.atualizado_em > artigo.publicado_em;
+  const atualizado = Boolean(artigo.atualizado_em);
 
   const cardRelacionado = (a) => `<article class="rcard">
       <a class="rimg" href="${esc(a.url)}" tabindex="-1" aria-hidden="true"><img src="${esc(a.capa)}" alt="" loading="lazy"></a>

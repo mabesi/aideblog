@@ -29,9 +29,15 @@ import { renderArtigo } from './views/artigo.js';
 import { renderLogin } from './views/auth.js';
 import {
   renderPainelCategorias, renderPainelCards, renderSemPermissao,
+  renderPainelArtigos, renderPainelArtigoEdicao, renderPainelChaves,
 } from './views/painel.js';
 import { svgCapaCategoria } from './views/capas.js';
 import { obterUsuarioPorHandle } from './services/usuarios.js';
+import {
+  listarChaves, criarChaveApi, revogarChave,
+} from './services/chaves.js';
+import { obterArtigoPorId, listarPorStatus } from './services/artigos.js';
+import { tratarApi } from './api.js';
 
 const MIMES_ESTATICOS = {
   '.css': 'text/css; charset=utf-8',
@@ -626,11 +632,199 @@ function rotaCapaCategoria(ctx, slugArquivo) {
   enviarTexto(ctx.res, 200, svgCapaCategoria(categoria), 'image/svg+xml; charset=utf-8');
 }
 
+function rotaPainelArtigosGet(ctx) {
+  const status = String(ctx.url.searchParams.get('status') || '').trim();
+  const statusValidos = ['rascunho', 'agendado', 'publicado', 'recusado'];
+  const filtro = statusValidos.includes(status) ? status : '';
+  const todos = listarPorStatus(ctx.db);
+  const artigos = filtro ? todos.filter((a) => a.status === filtro) : todos;
+  const contagens = {};
+  for (const a of todos) contagens[a.status] = (contagens[a.status] || 0) + 1;
+  html(ctx, 200, {
+    tituloDocumento: 'Artigos do painel — AideBlog',
+    semIndexar: true,
+    corpo: renderPainelArtigos(ctx, { artigos, status: filtro, contagens }),
+    secaoAtiva: '',
+  });
+}
+
+function rotaPainelArtigoEdicaoGet(ctx, id, { status = 200, erros = {}, valores = null } = {}) {
+  const artigo = obterArtigoPorId(ctx.db, Number(id));
+  if (!artigo) {
+    erroPagina(ctx, 404, 'Artigo não encontrado', `Não existe artigo com id ${id} no painel.`, '');
+    return;
+  }
+  html(ctx, status, {
+    tituloDocumento: `Editar: ${artigo.titulo} — AideBlog`,
+    semIndexar: true,
+    corpo: renderPainelArtigoEdicao(ctx, {
+      artigo,
+      categorias: listarCategorias(ctx.db),
+      assistentes: listarAssistentes(ctx.db),
+      usuarios: listarUsuarios(ctx.db),
+      erros,
+      valores,
+    }),
+    secaoAtiva: '',
+  });
+}
+
+async function rotaPainelArtigoEdicaoPost(ctx, id) {
+  const params = await lerFormulario(ctx.req);
+  if (!exigirCsrf(ctx, params)) return;
+  const artigo = obterArtigoPorId(ctx.db, Number(id));
+  if (!artigo) {
+    erroPagina(ctx, 404, 'Artigo não encontrado', `Não existe artigo com id ${id} no painel.`, '');
+    return;
+  }
+  const dados = {
+    titulo: params.get('titulo'),
+    resumo: params.get('resumo'),
+    conteudo: params.get('conteudo'),
+    categoria_id: params.get('categoria_id'),
+    assistente_id: params.get('assistente_id'),
+    dono_id: params.get('dono_id'),
+    tags: params.get('tags'),
+    capa_url: params.get('capa_url'),
+  };
+  const resultado = atualizarArtigo(ctx.db, artigo.id, dados, { agora: ctx.agora() });
+  if (Object.keys(resultado.erros).length > 0) {
+    rotaPainelArtigoEdicaoGet(ctx, artigo.id, {
+      status: 422,
+      erros: resultado.erros,
+      valores: dados,
+    });
+    return;
+  }
+  if (resultado.atualizado) {
+    definirFlash(ctx.res, 'ok', 'Artigo salvo. A marca de atualizado foi registrada na página pública.', ctx.config);
+  } else if (resultado.alterado) {
+    definirFlash(ctx.res, 'ok', 'Artigo salvo.', ctx.config);
+  } else {
+    definirFlash(ctx.res, 'info', 'Nenhuma alteração para salvar.', ctx.config);
+  }
+  redirecionar(ctx.res, '/painel/artigos', 303);
+}
+
+async function rotaPainelArtigoAprovar(ctx, id) {
+  const params = await lerFormulario(ctx.req);
+  if (!exigirCsrf(ctx, params)) return;
+  const temCampo = params.has('publicar_em');
+  const publicarEm = temCampo ? parseDataEntrada(params.get('publicar_em')) : { vazio: true };
+  const resultado = aprovarArtigo(ctx.db, Number(id), {
+    publicarEm: publicarEm.vazio ? null : publicarEm,
+    usuarioId: ctx.usuario.id,
+    agora: ctx.agora(),
+  });
+  if (resultado.erro) {
+    definirFlash(ctx.res, 'erro', resultado.erro, ctx.config);
+    redirecionar(ctx.res, '/painel/artigos', 303);
+    return;
+  }
+  if (resultado.artigo.status === 'agendado') {
+    const quando = new Date(resultado.artigo.agendado_para).toISOString();
+    definirFlash(ctx.res, 'ok', `Artigo “${resultado.artigo.titulo}” agendado para ${quando.replace('T', ' ').replace('.000Z', ' UTC')}.`, ctx.config);
+  } else {
+    definirFlash(ctx.res, 'ok', `Artigo “${resultado.artigo.titulo}” publicado agora.`, ctx.config);
+  }
+  redirecionar(ctx.res, '/painel/artigos', 303);
+}
+
+async function rotaPainelArtigoRecusar(ctx, id) {
+  const params = await lerFormulario(ctx.req);
+  if (!exigirCsrf(ctx, params)) return;
+  const resultado = recusarArtigo(ctx.db, Number(id), {
+    motivo: params.get('motivo'),
+    agora: ctx.agora(),
+  });
+  if (resultado.erro) {
+    definirFlash(ctx.res, 'erro', resultado.erro, ctx.config);
+  } else {
+    definirFlash(ctx.res, 'ok', `Artigo “${resultado.artigo.titulo}” recusado. Ele não aparece no site.`, ctx.config);
+  }
+  redirecionar(ctx.res, '/painel/artigos', 303);
+}
+
+async function rotaPainelArtigoDestaque(ctx, id) {
+  const params = await lerFormulario(ctx.req);
+  if (!exigirCsrf(ctx, params)) return;
+  const acao = params.get('acao');
+  if (!['destacar', 'remover'].includes(acao)) {
+    definirFlash(ctx.res, 'erro', 'Ação de destaque inválida. Use destacar ou remover.', ctx.config);
+    redirecionar(ctx.res, '/painel/artigos', 303);
+    return;
+  }
+  const resultado = definirDestaque(ctx.db, Number(id), acao === 'destacar', ctx.agora());
+  if (resultado.erro) {
+    definirFlash(ctx.res, 'erro', resultado.erro, ctx.config);
+  } else {
+    definirFlash(
+      ctx.res,
+      'ok',
+      acao === 'destacar'
+        ? `Artigo “${resultado.artigo.titulo}” marcado como destaque.`
+        : `Artigo “${resultado.artigo.titulo}” removido dos destaques.`,
+      ctx.config,
+    );
+  }
+  redirecionar(ctx.res, '/painel/artigos', 303);
+}
+
+function rotaPainelChavesGet(ctx, { status = 200, erros = {}, valores = {}, chaveCriada = null } = {}) {
+  html(ctx, status, {
+    tituloDocumento: 'Chaves de API — AideBlog',
+    semIndexar: true,
+    corpo: renderPainelChaves(ctx, {
+      chaves: listarChaves(ctx.db),
+      assistentes: listarAssistentes(ctx.db),
+      usuarios: listarUsuarios(ctx.db),
+      erros,
+      valores,
+      chaveCriada,
+    }),
+    secaoAtiva: '',
+  });
+}
+
+async function rotaPainelChavesPost(ctx) {
+  const params = await lerFormulario(ctx.req);
+  if (!exigirCsrf(ctx, params)) return;
+  const dados = {
+    nome: params.get('nome'),
+    assistente_id: params.get('assistente_id'),
+    dono_id: params.get('dono_id'),
+    permissoes: params.getAll('permissoes'),
+  };
+  const resultado = criarChaveApi(ctx.db, dados, { agora: ctx.agora() });
+  if (Object.keys(resultado.erros).length > 0) {
+    rotaPainelChavesGet(ctx, { status: 422, erros: resultado.erros, valores: dados });
+    return;
+  }
+  rotaPainelChavesGet(ctx, {
+    status: 201,
+    chaveCriada: { chave: resultado.chave, registro: resultado.registro },
+  });
+}
+
+async function rotaPainelChaveRevogar(ctx, id) {
+  const params = await lerFormulario(ctx.req);
+  if (!exigirCsrf(ctx, params)) return;
+  const resultado = revogarChave(ctx.db, Number(id), ctx.agora());
+  if (resultado.erro) definirFlash(ctx.res, 'erro', resultado.erro, ctx.config);
+  else definirFlash(ctx.res, 'ok', 'Chave de API revogada. Novas requisições com ela serão recusadas.', ctx.config);
+  redirecionar(ctx.res, '/painel/chaves', 303);
+}
+
 async function rotear(ctx) {
   const { metodo, caminho } = ctx;
 
   if (metodo === 'GET' && caminho.startsWith('/estaticos/')) {
     await servirEstatico(ctx, caminho.slice('/estaticos/'.length));
+    return;
+  }
+
+  if (caminho.startsWith('/api/')) {
+    await tratarApi(ctx);
     return;
   }
 
@@ -668,8 +862,50 @@ async function rotear(ctx) {
 
   if (caminho === '/painel' && metodo === 'GET') {
     if (!exigirLogin(ctx)) return;
-    redirecionar(ctx.res, '/painel/categorias', 302);
+    if (ctx.usuario.cargo === 'dono') redirecionar(ctx.res, '/painel/artigos', 302);
+    else redirecionar(ctx.res, '/painel/artigos', 302);
     return;
+  }
+  if (caminho === '/painel/artigos' && metodo === 'GET') {
+    if (!exigirDono(ctx)) return;
+    return rotaPainelArtigosGet(ctx);
+  }
+  const painelArtigoEditar = caminho.match(/^\/painel\/artigos\/(\d+)\/editar$/);
+  if (painelArtigoEditar && metodo === 'GET') {
+    if (!exigirDono(ctx)) return;
+    return rotaPainelArtigoEdicaoGet(ctx, painelArtigoEditar[1]);
+  }
+  if (painelArtigoEditar && metodo === 'POST') {
+    if (!exigirDono(ctx)) return;
+    return rotaPainelArtigoEdicaoPost(ctx, painelArtigoEditar[1]);
+  }
+  const painelArtigoAprovar = caminho.match(/^\/painel\/artigos\/(\d+)\/aprovar$/);
+  if (painelArtigoAprovar && metodo === 'POST') {
+    if (!exigirDono(ctx)) return;
+    return rotaPainelArtigoAprovar(ctx, painelArtigoAprovar[1]);
+  }
+  const painelArtigoRecusar = caminho.match(/^\/painel\/artigos\/(\d+)\/recusar$/);
+  if (painelArtigoRecusar && metodo === 'POST') {
+    if (!exigirDono(ctx)) return;
+    return rotaPainelArtigoRecusar(ctx, painelArtigoRecusar[1]);
+  }
+  const painelArtigoDestaque = caminho.match(/^\/painel\/artigos\/(\d+)\/destaque$/);
+  if (painelArtigoDestaque && metodo === 'POST') {
+    if (!exigirDono(ctx)) return;
+    return rotaPainelArtigoDestaque(ctx, painelArtigoDestaque[1]);
+  }
+  if (caminho === '/painel/chaves' && metodo === 'GET') {
+    if (!exigirDono(ctx)) return;
+    return rotaPainelChavesGet(ctx);
+  }
+  if (caminho === '/painel/chaves' && metodo === 'POST') {
+    if (!exigirDono(ctx)) return;
+    return rotaPainelChavesPost(ctx);
+  }
+  const painelChaveRevogar = caminho.match(/^\/painel\/chaves\/(\d+)\/revogar$/);
+  if (painelChaveRevogar && metodo === 'POST') {
+    if (!exigirDono(ctx)) return;
+    return rotaPainelChaveRevogar(ctx, painelChaveRevogar[1]);
   }
   if (caminho === '/painel/categorias' && metodo === 'GET') {
     if (!exigirDono(ctx)) return;
@@ -705,6 +941,11 @@ async function rotear(ctx) {
 
   if (['/sobre', '/categorias', '/conectar', '/faq', '/contato', '/busca', '/entrar', '/sair', '/painel', '/painel/categorias', '/painel/cards', '/'].includes(caminho)) {
     erroPagina(ctx, 405, 'Método não permitido', `A página ${caminho} não aceita ${metodo}. Use o formulário do site ou acesse pelo navegador.`, '');
+    return;
+  }
+
+  if (caminho === '/painel/artigos' || caminho === '/painel/chaves' || caminho === '/painel/categorias' || caminho === '/painel/cards') {
+    erroPagina(ctx, 405, 'Método não permitido', `A página ${caminho} não aceita ${metodo}. Use o formulário do painel ou acesse pelo navegador.`, '');
     return;
   }
 

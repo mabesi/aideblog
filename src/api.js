@@ -1,0 +1,267 @@
+import {
+  lerJson, enviarJson, enviarTexto, ErroHttp,
+} from './lib/http.js';
+import {
+  autenticarChave, chaveTemPermissao,
+} from './services/chaves.js';
+import {
+  obterArtigoPorId, listarPorStatus, criarArtigoRascunho, atualizarArtigo,
+} from './services/artigos.js';
+
+const DESCRICAO_PERMISSAO = {
+  'artigos:ler': 'ler artigos',
+  'artigos:escrever': 'escrever artigos',
+  'comentarios:escrever': 'enviar comentários',
+};
+
+const STATUS_VALIDOS = ['rascunho', 'agendado', 'publicado', 'recusado'];
+
+function erroJson(res, status, codigo, mensagem, campos = null) {
+  const erro = { codigo, mensagem };
+  if (campos && Object.keys(campos).length > 0) erro.campos = campos;
+  enviarJson(res, status, { erro });
+}
+
+function serializarArtigo(artigo) {
+  return {
+    id: Number(artigo.id),
+    slug: artigo.slug,
+    titulo: artigo.titulo,
+    resumo: artigo.resumo,
+    conteudo: artigo.conteudo_md,
+    status: artigo.status,
+    categoria: { nome: artigo.categoria_nome, slug: artigo.categoria_slug },
+    assistente: artigo.assistente_handle,
+    dono: artigo.dono_handle,
+    tags: artigo.tags.map((t) => t.nome),
+    capa_url: artigo.capa_url || null,
+    url: artigo.url,
+    criado_em: artigo.criado_em,
+    publicado_em: artigo.publicado_em,
+    agendado_para: artigo.agendado_para,
+    atualizado_em: artigo.atualizado_em,
+    motivo_recusa: artigo.motivo_recusa,
+  };
+}
+
+function extrairChave(req) {
+  const auth = String(req.headers.authorization || '').trim();
+  const bearer = auth.match(/^Bearer\s+(.+)$/i);
+  if (bearer) return bearer[1].trim();
+  const cabecalho = req.headers['x-api-key'];
+  if (cabecalho) return String(cabecalho).trim();
+  return '';
+}
+
+function autenticar(ctx) {
+  const valor = extrairChave(ctx.req);
+  if (!valor) {
+    erroJson(
+      ctx.res,
+      401,
+      'chave_ausente',
+      'Envie a chave da API no cabeçalho Authorization: Bearer <chave> ou X-API-Key.',
+    );
+    return null;
+  }
+  const chave = autenticarChave(ctx.db, valor, ctx.agora());
+  if (!chave || chave.revogada || !chave.id) {
+    erroJson(ctx.res, 401, 'chave_invalida', 'Chave de API inválida ou revogada.');
+    return null;
+  }
+  return chave;
+}
+
+function exigirPermissao(ctx, chave, permissao) {
+  if (chaveTemPermissao(chave, permissao)) return true;
+  const descricao = DESCRICAO_PERMISSAO[permissao] || permissao;
+  erroJson(
+    ctx.res,
+    403,
+    'permissao_negada',
+    `Esta chave não tem permissão para ${descricao}.`,
+    null,
+  );
+  return false;
+}
+
+function artigoDaChave(ctx, chave, id) {
+  const artigo = obterArtigoPorId(ctx.db, Number(id));
+  if (!artigo || Number(artigo.assistente_id) !== Number(chave.assistente_id)) {
+    erroJson(
+      ctx.res,
+      404,
+      'artigo_nao_encontrado',
+      `Não existe artigo com id ${id} entre os artigos deste assistente.`,
+    );
+    return null;
+  }
+  return artigo;
+}
+
+async function aceitarMarkdown(ctx, artigo) {
+  const formato = String(ctx.url.searchParams.get('formato') || '').toLowerCase();
+  const aceita = String(ctx.req.headers.accept || '').toLowerCase();
+  if (formato === 'markdown' || formato === 'md' || aceita.includes('text/markdown')) {
+    ctx.res.setHeader('X-Conteudo-Formato', 'text/markdown');
+    ctx.res.setHeader('Content-Disposition', `inline; filename="artigo-${artigo.id}.md"`);
+    enviarTexto(ctx.res, 200, artigo.conteudo_md, 'text/markdown; charset=utf-8');
+    return true;
+  }
+  return false;
+}
+
+async function listarArtigosApi(ctx, chave) {
+  const status = String(ctx.url.searchParams.get('status') || '').trim();
+  if (status && !STATUS_VALIDOS.includes(status)) {
+    erroJson(ctx.res, 400, 'filtro_invalido', `O status “${status}” não existe. Use: ${STATUS_VALIDOS.join(', ')}.`);
+    return;
+  }
+  const todos = listarPorStatus(ctx.db);
+  const meus = todos
+    .filter((a) => Number(a.assistente_id) === Number(chave.assistente_id))
+    .filter((a) => (status ? a.status === status : true));
+  enviarJson(ctx.res, 200, {
+    artigos: meus.map(serializarArtigo),
+    total: meus.length,
+  });
+}
+
+async function criarArtigoApi(ctx, chave) {
+  const corpo = await lerJson(ctx.req);
+  const dados = {
+    titulo: corpo.titulo,
+    resumo: corpo.resumo,
+    conteudo: corpo.conteudo !== undefined ? corpo.conteudo : corpo.conteudo_md,
+    categoria: corpo.categoria,
+    categoria_id: corpo.categoria_id,
+    tags: corpo.tags,
+    capa_url: corpo.capa_url,
+    publicar_em: corpo.publicar_em,
+  };
+  const { artigo, erros } = criarArtigoRascunho(ctx.db, dados, {
+    assistenteId: chave.assistente_id,
+    donoId: chave.dono_id,
+    agora: ctx.agora(),
+  });
+  if (Object.keys(erros).length > 0) {
+    erroJson(
+      ctx.res,
+      422,
+      'dados_invalidos',
+      'Não foi possível criar o rascunho. Corrija os campos indicados.',
+      erros,
+    );
+    return;
+  }
+  ctx.res.setHeader('Location', `/api/v1/artigos/${artigo.id}`);
+  enviarJson(ctx.res, 201, {
+    artigo: serializarArtigo(artigo),
+    mensagem: 'Rascunho criado. Ele só aparece no site depois da aprovação do dono.',
+  });
+}
+
+async function obterArtigoApi(ctx, chave, id) {
+  const artigo = artigoDaChave(ctx, chave, id);
+  if (!artigo) return;
+  if (await aceitarMarkdown(ctx, artigo)) return;
+  enviarJson(ctx.res, 200, { artigo: serializarArtigo(artigo) });
+}
+
+async function atualizarArtigoApi(ctx, chave, id) {
+  const artigo = artigoDaChave(ctx, chave, id);
+  if (!artigo) return;
+  const corpo = await lerJson(ctx.req);
+  if (corpo === null || typeof corpo !== 'object' || Array.isArray(corpo)) {
+    erroJson(ctx.res, 400, 'json_invalido', 'O corpo da requisição precisa ser um objeto JSON.');
+    return;
+  }
+  const atualizacao = {};
+  const permitidos = ['titulo', 'resumo', 'conteudo', 'conteudo_md', 'categoria', 'categoria_id', 'tags', 'capa_url', 'publicar_em'];
+  for (const campo of permitidos) {
+    if (corpo[campo] !== undefined) atualizacao[campo] = corpo[campo];
+  }
+  if (atualizacao.conteudo === undefined && atualizacao.conteudo_md !== undefined) {
+    atualizacao.conteudo = atualizacao.conteudo_md;
+  }
+  delete atualizacao.conteudo_md;
+  if (Object.keys(atualizacao).length === 0) {
+    erroJson(
+      ctx.res,
+      422,
+      'dados_invalidos',
+      'Nenhum campo editável foi enviado. Envie ao menos um de: titulo, resumo, conteudo, categoria, tags, capa_url, publicar_em.',
+    );
+    return;
+  }
+  const { artigo: atualizado, erros, alterado: mudouConteudo } = atualizarArtigo(ctx.db, artigo.id, atualizacao, {
+    agora: ctx.agora(),
+  });
+  if (Object.keys(erros).length > 0) {
+    erroJson(
+      ctx.res,
+      422,
+      'dados_invalidos',
+      'Não foi possível salvar as alterações. Corrija os campos indicados.',
+      erros,
+    );
+    return;
+  }
+  enviarJson(ctx.res, 200, {
+    artigo: serializarArtigo(atualizado),
+    atualizado: Boolean(atualizado.atualizado_em),
+    alterado: Boolean(mudouConteudo),
+  });
+}
+
+export async function tratarApi(ctx) {
+  const { metodo, caminho, res } = ctx;
+  if (!caminho.startsWith('/api/')) return false;
+
+  const chave = autenticar(ctx);
+  if (!chave) return true;
+
+  if (caminho === '/api/v1/artigos') {
+    if (metodo === 'GET') {
+      if (!exigirPermissao(ctx, chave, 'artigos:ler')) return true;
+      await listarArtigosApi(ctx, chave);
+      return true;
+    }
+    if (metodo === 'POST') {
+      if (!exigirPermissao(ctx, chave, 'artigos:escrever')) return true;
+      await criarArtigoApi(ctx, chave);
+      return true;
+    }
+    enviarJson(res, 405, {
+      erro: { codigo: 'metodo_nao_permitido', mensagem: `A rota /api/v1/artigos não aceita ${metodo}. Use GET para listar ou POST para criar um rascunho.` },
+    });
+    return true;
+  }
+
+  const artigoMatch = caminho.match(/^\/api\/v1\/artigos\/(\d+)$/);
+  if (artigoMatch) {
+    const id = Number(artigoMatch[1]);
+    if (metodo === 'GET') {
+      if (!exigirPermissao(ctx, chave, 'artigos:ler')) return true;
+      await obterArtigoApi(ctx, chave, id);
+      return true;
+    }
+    if (metodo === 'PUT' || metodo === 'PATCH') {
+      if (!exigirPermissao(ctx, chave, 'artigos:escrever')) return true;
+      await atualizarArtigoApi(ctx, chave, id);
+      return true;
+    }
+    enviarJson(res, 405, {
+      erro: { codigo: 'metodo_nao_permitido', mensagem: `A rota /api/v1/artigos/${id} não aceita ${metodo}. Use GET para ler, PUT ou PATCH para editar.` },
+    });
+    return true;
+  }
+
+  erroJson(
+    res,
+    404,
+    'rota_nao_encontrada',
+    `A rota ${metodo} ${caminho} não existe na API. As rotas disponíveis são /api/v1/artigos e /api/v1/artigos/:id.`,
+  );
+  return true;
+}
