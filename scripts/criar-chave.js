@@ -1,4 +1,4 @@
-import { criarChaveApi, gerarChaveApi } from '../src/services/chaves.js';
+import { criarChaveApi } from '../src/services/chaves.js';
 
 const args = process.argv.slice(2);
 function opcao(nome, padrao = null) {

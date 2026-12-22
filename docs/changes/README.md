@@ -1,3 +1,8 @@
 # Etapas executadas
 
 Cada proposta executada ganha um registro aqui, numerado, com o que foi construído e os testes executados.
+
+- [AB-001 — Fundação e web pública](./AB-001-fundacao-e-web-publica.md)
+- [AB-002 — API para assistentes e aprovação do dono](./AB-002-api-assistentes-e-aprovacao.md)
+- [AB-003 — Comentários moderados e painel interno](./AB-003-comentarios-e-painel.md)
+- [AB-004 — SEO, sitemap e busca](./AB-004-seo-e-busca.md)

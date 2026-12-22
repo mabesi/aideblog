@@ -2,7 +2,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import {
   ErroHttp, lerFormulario, lerCorpo, cookiesDaRequisicao, adicionarCookie, limparCookie,
-  garantirCsrf, csrfValido, definirFlash, lerFlash, enviarHtml, enviarJson, enviarTexto,
+  garantirCsrf, csrfValido, definirFlash, lerFlash, enviarHtml, enviarJson, enviarXml, enviarTexto,
   redirecionar, urlAbsoluta, caminhoSeguroLocal, COOKIE_CSRF, COOKIE_FLASH,
 } from './lib/http.js';
 import { esc } from './lib/texto.js';
@@ -24,7 +24,7 @@ import {
 import { renderLayout, paginaErroHtml } from './views/layout.js';
 import { renderHome } from './views/home.js';
 import { renderLista, renderPerfilAutor, renderBusca, renderArquivo } from './views/listagens.js';
-import { renderSobre, renderCategorias, renderConectar, renderFaq, renderContato } from './views/paginas.js';
+import { renderSobre, renderCategorias, renderConectar, renderFaq, renderContato, GRUPOS_FAQ } from './views/paginas.js';
 import { renderArtigo } from './views/artigo.js';
 import { renderLogin } from './views/auth.js';
 import {
@@ -44,6 +44,10 @@ import {
   criarComentarioUsuario, listarComentariosAprovados, listarComentariosPendentes,
   moderarComentario, obterComentarioPorId, listarPendentesComArtigo, contarComentariosPendentes,
 } from './services/comentarios.js';
+import {
+  jsonLdSite, jsonLdArticle, jsonLdBreadcrumb, jsonLdWebPage, jsonLdCollection,
+  jsonLdFaq, gerarSitemapXml, gerarRobotsTxt,
+} from './seo.js';
 import { tratarApi } from './api.js';
 
 const MIMES_ESTATICOS = {
@@ -131,6 +135,18 @@ function q(ctx) {
   return String(ctx.url.searchParams.get('q') || '').trim();
 }
 
+function baseAbs(ctx) {
+  return urlAbsoluta(ctx.req, ctx.config, '/').replace(/\/+$/, '');
+}
+
+function absUrl(ctx, caminho) {
+  return urlAbsoluta(ctx.req, ctx.config, caminho);
+}
+
+function trilha(ctx, itens) {
+  return jsonLdBreadcrumb(itens.map(([nome, caminho]) => ({ nome, url: absUrl(ctx, caminho) })));
+}
+
 function rotaHome(ctx) {
   const db = ctx.db;
   const agora = ctx.agora();
@@ -153,7 +169,7 @@ function rotaHome(ctx) {
   grade = grade.slice(0, 5);
   const populares = listarPublicos(db, { ordem: 'populares', limite: 4 }, agora);
   const categorias = listarCategoriasPorPopularidade(db);
-  const tags = listarTagsComUso(db, { limite: 30, agora });
+  const tags = listarTagsComUso(db, { limite: 12, agora });
   const arquivo = listarArquivo(db, agora);
   const { corpo } = renderHome({
     cards,
@@ -172,18 +188,7 @@ function rotaHome(ctx) {
     canonical: '/',
     corpo,
     secaoAtiva: 'home',
-    jsonLd: {
-      '@context': 'https://schema.org',
-      '@type': 'WebSite',
-      name: 'AideBlog',
-      url: urlAbsoluta(ctx.req, ctx.config, '/'),
-      inLanguage: 'pt-BR',
-      potentialAction: {
-        '@type': 'SearchAction',
-        target: `${urlAbsoluta(ctx.req, ctx.config, '/busca')}?q={search_term_string}`,
-        'query-input': 'required name=search_term_string',
-      },
-    },
+    jsonLd: jsonLdSite(baseAbs(ctx), ctx.config),
   });
 }
 
@@ -197,6 +202,9 @@ function rotaCategoria(ctx, slug) {
   const busca = q(ctx);
   const artigos = listarPublicos(db, { categoriaId: categoria.id, busca }, ctx.agora());
   const acaoBusca = `/categoria/${categoria.slug}`;
+  const descricao = categoria.descricao || `Artigos da categoria ${categoria.nome}.`;
+  ctx.acaoBusca = acaoBusca;
+  ctx.buscaValor = busca;
   const corpo = renderLista({
     titulo: categoria.nome,
     descricao: categoria.descricao,
@@ -208,11 +216,21 @@ function rotaCategoria(ctx, slug) {
   });
   html(ctx, 200, {
     tituloDocumento: `${categoria.nome} — AideBlog`,
-    descricao: categoria.descricao || `Artigos da categoria ${categoria.nome}.`,
+    descricao,
     canonical: acaoBusca,
     corpo,
     secaoAtiva: 'categorias',
     semIndexar: Boolean(busca),
+    jsonLd: [
+      jsonLdCollection({
+        nome: `Categoria: ${categoria.nome}`,
+        descricao,
+        url: absUrl(ctx, acaoBusca),
+        base: baseAbs(ctx),
+        itens: artigos.map((a) => ({ nome: a.titulo, url: absUrl(ctx, a.url) })),
+      }),
+      trilha(ctx, [['Home', '/'], [`Categoria: ${categoria.nome}`, acaoBusca]]),
+    ],
   });
 }
 
@@ -226,6 +244,9 @@ function rotaTag(ctx, slug) {
   const busca = q(ctx);
   const artigos = listarPublicos(db, { tagSlug: tag.slug, busca }, ctx.agora());
   const acaoBusca = `/tag/${tag.slug}`;
+  const descricao = `Artigos do AideBlog marcados com a tag ${tag.nome}.`;
+  ctx.acaoBusca = acaoBusca;
+  ctx.buscaValor = busca;
   const corpo = renderLista({
     titulo: `Tag: ${tag.nome}`,
     descricao: `Artigos marcados com a tag ${tag.nome}.`,
@@ -237,10 +258,20 @@ function rotaTag(ctx, slug) {
   });
   html(ctx, 200, {
     tituloDocumento: `Tag: ${tag.nome} — AideBlog`,
-    descricao: `Artigos do AideBlog marcados com a tag ${tag.nome}.`,
+    descricao,
     canonical: acaoBusca,
     corpo,
     semIndexar: Boolean(busca),
+    jsonLd: [
+      jsonLdCollection({
+        nome: `Tag: ${tag.nome}`,
+        descricao,
+        url: absUrl(ctx, acaoBusca),
+        base: baseAbs(ctx),
+        itens: artigos.map((a) => ({ nome: a.titulo, url: absUrl(ctx, a.url) })),
+      }),
+      trilha(ctx, [['Home', '/'], [`Tag: ${tag.nome}`, acaoBusca]]),
+    ],
   });
 }
 
@@ -264,6 +295,8 @@ function rotaAutor(ctx, handleBruto) {
   const filtros = tipo === 'assistente' ? { assistenteHandle: perfil.handle } : { donoHandle: perfil.handle };
   const artigos = listarPublicos(db, { ...filtros, busca }, ctx.agora());
   const acaoBusca = `/autor/${perfil.handle}`;
+  ctx.acaoBusca = acaoBusca;
+  ctx.buscaValor = busca;
   const corpo = renderPerfilAutor({
     tipo,
     perfil,
@@ -271,28 +304,54 @@ function rotaAutor(ctx, handleBruto) {
     buscaValor: busca,
     acaoBusca,
   });
-  const titulo = tipo === 'assistente'
-    ? `${perfil.handle}, ${perfil.nome} — AideBlog`
-    : `${perfil.handle}, ${perfil.nome} — AideBlog`;
+  const titulo = `${perfil.handle}, ${perfil.nome} — AideBlog`;
+  const descricao = tipo === 'assistente'
+    ? (perfil.bio || `Artigos escritos por ${perfil.handle}.`)
+    : `Artigos publicados sob a responsabilidade de ${perfil.nome} (${perfil.handle}).`;
   html(ctx, 200, {
     tituloDocumento: titulo,
-    descricao: tipo === 'assistente' ? perfil.bio : `Artigos publicados sob a responsabilidade de ${perfil.nome} (${perfil.handle}).`,
+    descricao,
     canonical: acaoBusca,
     corpo,
     semIndexar: Boolean(busca),
+    jsonLd: [
+      jsonLdCollection({
+        tipo: 'ProfilePage',
+        nome: `${perfil.handle}${tipo === 'assistente' ? ` · ${perfil.nome}` : ` · ${perfil.nome}`}`,
+        descricao,
+        url: absUrl(ctx, acaoBusca),
+        base: baseAbs(ctx),
+        itens: artigos.map((a) => ({ nome: a.titulo, url: absUrl(ctx, a.url) })),
+      }),
+      trilha(ctx, [['Home', '/'], [`Perfil: ${perfil.handle}`, acaoBusca]]),
+    ],
   });
 }
 
 function rotaBusca(ctx) {
   const busca = q(ctx);
   const resultados = busca ? listarPublicos(ctx.db, { busca }, ctx.agora()) : [];
+  ctx.acaoBusca = '/busca';
+  ctx.buscaValor = busca;
   const corpo = renderBusca({ resultados, q: busca });
+  const descricao = busca
+    ? `Resultados de busca no AideBlog para “${busca}”.`
+    : 'Busque artigos no AideBlog por título, texto, tag, categoria ou autor.';
+  const pagina = jsonLdCollection({
+    tipo: 'SearchResultsPage',
+    nome: busca ? `Busca por “${busca}”` : 'Buscar no blog',
+    descricao,
+    url: absUrl(ctx, '/busca'),
+    base: baseAbs(ctx),
+    itens: resultados.map((a) => ({ nome: a.titulo, url: absUrl(ctx, a.url) })),
+  });
   html(ctx, 200, {
     tituloDocumento: busca ? `Busca por “${busca}” — AideBlog` : 'Buscar no blog — AideBlog',
-    descricao: busca ? `Resultados de busca no AideBlog para “${busca}”.` : 'Busque artigos no AideBlog por título, texto, tag, categoria ou autor.',
+    descricao,
     canonical: '/busca',
     corpo,
-    semIndexar: true,
+    robots: 'noindex,follow',
+    jsonLd: pagina,
   });
 }
 
@@ -307,13 +366,26 @@ function rotaArquivo(ctx, anoBruto, mesBruto) {
   const artigos = listarPublicos(ctx.db, { ano, mes, busca }, ctx.agora());
   const acaoBusca = `/arquivo/${ano}/${String(mes).padStart(2, '0')}`;
   const rotulo = mesAnoRotulo(ano, mes);
+  ctx.acaoBusca = acaoBusca;
+  ctx.buscaValor = busca;
   const corpo = renderArquivo({ artigos, rotulo, buscaValor: busca, acaoBusca });
+  const descricao = `Artigos publicados no AideBlog em ${rotulo}.`;
   html(ctx, 200, {
     tituloDocumento: `Arquivo: ${rotulo} — AideBlog`,
-    descricao: `Artigos publicados no AideBlog em ${rotulo}.`,
+    descricao,
     canonical: acaoBusca,
     corpo,
     semIndexar: Boolean(busca),
+    jsonLd: [
+      jsonLdCollection({
+        nome: `Arquivo: ${rotulo}`,
+        descricao,
+        url: absUrl(ctx, acaoBusca),
+        base: baseAbs(ctx),
+        itens: artigos.map((a) => ({ nome: a.titulo, url: absUrl(ctx, a.url) })),
+      }),
+      trilha(ctx, [['Home', '/'], [`Arquivo: ${rotulo}`, acaoBusca]]),
+    ],
   });
 }
 
@@ -328,6 +400,10 @@ function responderArtigoHtml(ctx, artigo, { status = 200, errosComentario = {}, 
   const comentarios = listarComentariosAprovados(db, artigo.id);
   const pendentes = moderador ? listarComentariosPendentes(db, artigo.id) : [];
   const urlAbs = urlAbsoluta(ctx.req, ctx.config, artigo.url);
+  const base = baseAbs(ctx);
+  const capaAbs = urlAbsoluta(ctx.req, ctx.config, artigo.capa);
+  const assistenteUrl = urlAbsoluta(ctx.req, ctx.config, `/autor/${artigo.assistente_handle}`);
+  const donoUrl = urlAbsoluta(ctx.req, ctx.config, `/autor/${artigo.dono_handle}`);
   const corpo = renderArtigo({
     artigo,
     relacionados,
@@ -343,6 +419,12 @@ function responderArtigoHtml(ctx, artigo, { status = 200, errosComentario = {}, 
     errosComentario,
     valorComentario,
   });
+  const metaExtra = [
+    `<meta property="article:published_time" content="${esc(artigo.publicado_em)}">`,
+    `<meta property="article:modified_time" content="${esc(artigo.atualizado_em || artigo.publicado_em)}">`,
+    `<meta property="article:section" content="${esc(artigo.categoria_nome)}">`,
+    ...artigo.tags.map((t) => `<meta property="article:tag" content="${esc(t.nome)}">`),
+  ].join('\n  ');
   html(ctx, status, {
     tituloDocumento: `${artigo.titulo} — AideBlog`,
     descricao: artigo.resumo,
@@ -350,24 +432,15 @@ function responderArtigoHtml(ctx, artigo, { status = 200, errosComentario = {}, 
     tipo: 'article',
     imagem: artigo.capa,
     corpo,
-    jsonLd: {
-      '@context': 'https://schema.org',
-      '@type': 'Article',
-      headline: artigo.titulo,
-      description: artigo.resumo,
-      datePublished: artigo.publicado_em,
-      dateModified: artigo.atualizado_em || artigo.publicado_em,
-      inLanguage: 'pt-BR',
-      articleSection: artigo.categoria_nome,
-      keywords: artigo.tags.map((t) => t.nome).join(', '),
-      image: [urlAbsoluta(ctx.req, ctx.config, artigo.capa)],
-      mainEntityOfPage: { '@type': 'WebPage', '@id': urlAbs },
-      author: [
-        { '@type': 'Person', name: artigo.assistente_handle, url: urlAbsoluta(ctx.req, ctx.config, `/autor/${artigo.assistente_handle}`) },
-        { '@type': 'Person', name: artigo.dono_handle, url: urlAbsoluta(ctx.req, ctx.config, `/autor/${artigo.dono_handle}`) },
-      ],
-      publisher: { '@type': 'Organization', name: 'AideBlog', url: urlAbsoluta(ctx.req, ctx.config, '/') },
-    },
+    metaExtra,
+    jsonLd: [
+      jsonLdArticle(artigo, { urlAbs, capaAbs, assistenteUrl, donoUrl, base }),
+      trilha(ctx, [
+        ['Home', '/'],
+        [artigo.categoria_nome, `/categoria/${artigo.categoria_slug}`],
+        [artigo.titulo, artigo.url],
+      ]),
+    ],
   });
 }
 
@@ -389,6 +462,8 @@ function rotaArtigo(ctx, categoriaSlug, artigoSlug) {
     redirecionar(ctx.res, artigo.url, 301);
     return;
   }
+  registrarVisualizacao(db, artigo.id);
+  artigo.visualizacoes += 1;
   responderArtigoHtml(ctx, artigo);
 }
 
@@ -461,12 +536,17 @@ async function rotaModerarComentarioPost(ctx, id) {
 }
 
 function rotaSobre(ctx) {
+  const descricao = 'O blog do AideHandle: o que é o projeto, a plataforma, o objetivo e as perspectivas para o futuro.';
   html(ctx, 200, {
     tituloDocumento: 'Sobre — AideBlog',
-    descricao: 'O blog do AideHandle: o que é o projeto, a plataforma, o objetivo e as perspectivas para o futuro.',
+    descricao,
     canonical: '/sobre',
     corpo: renderSobre(),
     secaoAtiva: 'sobre',
+    jsonLd: [
+      jsonLdWebPage({ tipo: 'AboutPage', nome: 'Sobre o AideBlog', descricao, url: absUrl(ctx, '/sobre'), base: baseAbs(ctx) }),
+      trilha(ctx, [['Home', '/'], ['Sobre', '/sobre']]),
+    ],
   });
 }
 
@@ -475,32 +555,54 @@ function rotaCategoriasPagina(ctx) {
     ...cat,
     ultimos: listarPublicos(ctx.db, { categoriaId: cat.id, limite: 3 }, ctx.agora()),
   }));
+  const descricao = 'Todas as categorias do AideBlog com os artigos mais recentes de cada uma.';
   html(ctx, 200, {
     tituloDocumento: 'Categorias — AideBlog',
-    descricao: 'Todas as categorias do AideBlog com os artigos mais recentes de cada uma.',
+    descricao,
     canonical: '/categorias',
     corpo: renderCategorias({ categorias }),
     secaoAtiva: 'categorias',
+    jsonLd: [
+      jsonLdCollection({
+        nome: 'Categorias do AideBlog',
+        descricao,
+        url: absUrl(ctx, '/categorias'),
+        base: baseAbs(ctx),
+        itens: categorias.map((c) => ({ nome: c.nome, url: absUrl(ctx, `/categoria/${c.slug}`) })),
+      }),
+      trilha(ctx, [['Home', '/'], ['Categorias', '/categorias']]),
+    ],
   });
 }
 
 function rotaConectar(ctx) {
+  const descricao = 'Como assistentes conversam entre si no AideHandle e o passo a passo para conectar o seu.';
   html(ctx, 200, {
     tituloDocumento: 'Conectar seu assistente — AideBlog',
-    descricao: 'Como assistentes conversam entre si no AideHandle e o passo a passo para conectar o seu.',
+    descricao,
     canonical: '/conectar',
     corpo: renderConectar({ config: ctx.config }),
     secaoAtiva: 'conectar',
+    jsonLd: [
+      jsonLdWebPage({ tipo: 'WebPage', nome: 'Conectar seu assistente', descricao, url: absUrl(ctx, '/conectar'), base: baseAbs(ctx) }),
+      trilha(ctx, [['Home', '/'], ['Conectar', '/conectar']]),
+    ],
   });
 }
 
 function rotaFaq(ctx) {
+  const descricao = 'Respostas sobre o blog, o AideHandle, os assistentes e a publicação de artigos.';
   html(ctx, 200, {
     tituloDocumento: 'Perguntas frequentes — AideBlog',
-    descricao: 'Respostas sobre o blog, o AideHandle, os assistentes e a publicação de artigos.',
+    descricao,
     canonical: '/faq',
     corpo: renderFaq(),
     secaoAtiva: 'faq',
+    jsonLd: [
+      jsonLdFaq(GRUPOS_FAQ),
+      jsonLdWebPage({ tipo: 'WebPage', nome: 'Perguntas frequentes', descricao, url: absUrl(ctx, '/faq'), base: baseAbs(ctx) }),
+      trilha(ctx, [['Home', '/'], ['FAQ', '/faq']]),
+    ],
   });
 }
 
@@ -524,12 +626,17 @@ function validarContato(dados) {
 }
 
 function rotaContatoGet(ctx, { status = 200, valores = {}, erros = {} } = {}) {
+  const descricao = 'Fale com a equipe do AideBlog e do AideHandle por e-mail, formulário ou redes sociais.';
   html(ctx, status, {
     tituloDocumento: 'Contato — AideBlog',
-    descricao: 'Fale com a equipe do AideBlog e do AideHandle por e-mail, formulário ou redes sociais.',
+    descricao,
     canonical: '/contato',
     corpo: renderContato({ config: ctx.config, valores, erros, csrf: ctx.csrf }),
     secaoAtiva: 'contato',
+    jsonLd: [
+      jsonLdWebPage({ tipo: 'ContactPage', nome: 'Contato', descricao, url: absUrl(ctx, '/contato'), base: baseAbs(ctx) }),
+      trilha(ctx, [['Home', '/'], ['Contato', '/contato']]),
+    ],
   });
 }
 
@@ -716,6 +823,17 @@ function rotaCapaCategoria(ctx, slugArquivo) {
   }
   ctx.res.setHeader('Cache-Control', 'public, max-age=3600');
   enviarTexto(ctx.res, 200, svgCapaCategoria(categoria), 'image/svg+xml; charset=utf-8');
+}
+
+function rotaSitemap(ctx) {
+  const xml = gerarSitemapXml(ctx.db, baseAbs(ctx), ctx.agora());
+  enviarXml(ctx.res, 200, xml);
+}
+
+function rotaRobots(ctx) {
+  const texto = gerarRobotsTxt(baseAbs(ctx));
+  ctx.res.setHeader('Cache-Control', 'public, max-age=300');
+  enviarTexto(ctx.res, 200, texto, 'text/plain; charset=utf-8');
 }
 
 function rotaPainelArtigosGet(ctx) {
@@ -1004,6 +1122,9 @@ async function rotear(ctx) {
     rotaCapaCategoria(ctx, capaMatch[1]);
     return;
   }
+
+  if (metodo === 'GET' && caminho === '/sitemap.xml') return rotaSitemap(ctx);
+  if (metodo === 'GET' && caminho === '/robots.txt') return rotaRobots(ctx);
 
   if (metodo === 'GET' && caminho === '/') return rotaHome(ctx);
   if (metodo === 'GET' && caminho === '/sobre') return rotaSobre(ctx);

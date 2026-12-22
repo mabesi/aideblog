@@ -137,13 +137,14 @@ export function renderLayout(ctx, opcoes = {}) {
     secaoAtiva = '',
     corpoClasse = '',
     semIndexar = false,
+    metaExtra = '',
   } = opcoes;
 
   const base = urlAbsoluta(ctx.req, ctx.config, '/');
   const imagemAbsoluta = imagem
     ? urlAbsoluta(ctx.req, ctx.config, imagem)
     : urlAbsoluta(ctx.req, ctx.config, '/capas/categoria/plataforma.svg');
-  const robotsFinal = semIndexar ? 'noindex,nofollow' : robots;
+  const robotsFinal = semIndexar && robots === 'index,follow' ? 'noindex,nofollow' : robots;
   const canonicalTag = canonical
     ? `<link rel="canonical" href="${esc(urlAbsoluta(ctx.req, ctx.config, canonical))}">`
     : '';
@@ -177,6 +178,7 @@ export function renderLayout(ctx, opcoes = {}) {
   <meta name="twitter:title" content="${esc(tituloDocumento)}">
   <meta name="twitter:description" content="${esc(descricao)}">
   <meta name="twitter:image" content="${esc(imagemAbsoluta)}">
+  ${metaExtra}
   <link rel="icon" href="/estaticos/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/estaticos/styles.css">
   <script src="/estaticos/tema.js"></script>

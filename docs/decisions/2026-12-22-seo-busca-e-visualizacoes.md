@@ -1,0 +1,8 @@
+# Decisões de SEO, busca e visualizações — 22/12/2026
+
+- **Sitemap e robots dinâmicos.** `/sitemap.xml` é gerado a cada requisição a partir do banco, listando só páginas públicas, artigos publicados, categorias, tags com uso e perfis com artigos; artigos agendados entram apenas depois da hora marcada. `/robots.txt` aponta o sitemap e bloqueia `/painel`, `/api/`, `/entrar` e `/sair`.
+- **Dados estruturados por tipo de página.** Home com `WebSite`, `Blog` e `Organization` (incluindo `SearchAction`); artigo com `Article` e `BreadcrumbList`; listagens, perfis, categorias e arquivo com `CollectionPage`/`ProfilePage`/`SearchResultsPage`; FAQ com `FAQPage`; páginas estáticas com `AboutPage`, `WebPage` e `ContactPage`.
+- **Busca no servidor, sem serviço externo.** A busca usa normalização de acentos e caixa sobre título, resumo, conteúdo, tags, categoria, assistente e dono. Na rota `/busca` procura no blog inteiro; nas listagens (`/categoria`, `/tag`, `/autor`, `/arquivo`) o campo do topo e o campo da lista filtram dentro da própria listagem. Páginas com busca ficam `noindex`.
+- **Visualizações simples.** Cada abertura `GET` de artigo publicado incrementa `artigos.visualizacoes` em 1 no banco; não há script de analytics nem rastreador externo. A ordem de "Populares" é `visualizacoes DESC`.
+- **Sem newsletter e sem RSS nesta versão.** Nenhum formulário de newsletter, link RSS ou rota `/rss`/`/feed`; pedidos para esses endereços recebem 404.
+- **URLs limpas.** Slugs sem acentos, minúsculos e com hífen; barra final redireciona 308; artigo acessado com categoria antiga redireciona 301 para a URL canônica.

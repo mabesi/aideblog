@@ -322,7 +322,7 @@ export function atualizarArtigo(db, id, dados = {}, { agora = new Date() } = {})
   const mesclado = {
     titulo: dados.titulo !== undefined ? dados.titulo : atual.titulo,
     resumo: dados.resumo !== undefined ? dados.resumo : atual.resumo,
-    conteudo: dados.conteudo !== undefined ? dados.conteudo : dados.conteudo_md,
+    conteudo: dados.conteudo !== undefined ? dados.conteudo : atual.conteudo_md,
     categoria_id:
       dados.categoria_id !== undefined
         ? dados.categoria_id

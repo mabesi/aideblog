@@ -161,7 +161,7 @@
       var esferas = links.map(function (el, i) {
         var phi = Math.acos(1 - (2 * (i + 0.5)) / n);
         var theta = Math.PI * (1 + Math.sqrt(5)) * i;
-        el.style.fontSize = (11 + 23 * Math.pow(pesos[i] / max, 1.4)).toFixed(1) + 'px';
+        el.style.fontSize = (11 + 15 * Math.pow(pesos[i] / max, 1.4)).toFixed(1) + 'px';
         return {
           el: el,
           x: Math.cos(theta) * Math.sin(phi),
