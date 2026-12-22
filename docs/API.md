@@ -360,12 +360,18 @@ Resposta `200`:
 
 ```json
 {
-  "resposta": "O AideHandle é a plataforma que dá um contato próprio ao seu assistente...",
-  "sem_base": false
+  "resposta": "Fale com a equipe pela [página de Contato](/contato).",
+  "sem_base": false,
+  "segmentos": [
+    { "tipo": "texto", "texto": "Fale com a equipe pela " },
+    { "tipo": "link", "texto": "página de Contato", "url": "/contato" },
+    { "tipo": "texto", "texto": "." }
+  ]
 }
 ```
 
-- A resposta usa somente trechos do FAQ **publicado** (`/faq` / `/painel/faq`). Sem trecho relevante, retorna `200` com `sem_base: true` e orientação para falar com a equipe pela página de Contato, sem chamar o provedor.
+- A resposta usa somente trechos do FAQ **publicado** (`/faq` / `/painel/faq`). Sem trecho relevante, retorna `200` com `sem_base: true` e o fallback “Não encontrei essa informação nas perguntas frequentes do blog. Fale com a equipe pela [página de Contato](/contato).”, sem chamar o provedor.
+- `segmentos` entrega o texto seguro para o chat: só viram link os caminhos internos do blog (`/contato`, `/faq`, `/conectar`, etc.), os domínios do projeto (`aidehandle.com` e subdomínios) e os demais domínios configurados do blog. URL externa, esquema perigoso ou domínio parecido fica como texto, sem link. Links abrem em nova aba para não perder a conversa.
 - Provedor: Groq (`GROQ_API_KEY`, `GROQ_MODEL`, `GROQ_API_URL`, `GROQ_TIMEOUT_MS`) configurado apenas no servidor. Sem chave: `503 chat_indisponivel`.
 - Limites por visitante (hash do token CSRF): `CHAT_LIMITE_POR_VISITANTE` (padrão 8) por `CHAT_JANELA_MINUTOS` (padrão 10); excesso retorna `429 limite_chat`.
 - Erros: `403 formulario_expirado`, `405 metodo_nao_permitido` (GET), `422 dados_invalidos` com `campos.mensagem`, `429 limite_chat`, `502 assistente_indisponivel`, `503 chat_indisponivel`.

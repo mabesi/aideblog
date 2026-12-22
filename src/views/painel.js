@@ -1157,7 +1157,7 @@ export function renderPainelFaq(ctx, { grupos = [], erroFormulario = null }) {
     err.tipo === 'pergunta' &&
     err.id === null &&
     !grupos.some((g) => Number(g.id) === Number(err.valores?.grupo_id));
-  const conteudo = `<p class="dica">O FAQ publicado nesta tela é a página pública /faq, a base do chat do blog e o JSON /faq.json consumido pelo AideHandle. Cada pergunta pode ter destino blog, AideHandle ou ambos; na resposta, use {site} para o nome do site que exibe (AideBlog ou AideHandle) ser preenchido automaticamente. Ordene grupos e perguntas pelos campos de ordem; desmarque “publicado” para ocultar sem excluir.</p>
+  const conteudo = `<p class="dica">O FAQ publicado nesta tela é a página pública /faq, a base do chat do blog e o JSON /faq.json consumido pelo AideHandle. Cada pergunta pode ter destino blog, AideHandle ou ambos; na resposta, use {site} para o nome do site que exibe (AideBlog ou AideHandle) ser preenchido automaticamente. Links internos e de aidehandle.com nas respostas (como [página de Contato](/contato) ou https://aidehandle.com/conectar) viram links clicáveis no chat; outros domínios ficam como texto. Ordene grupos e perguntas pelos campos de ordem; desmarque “publicado” para ocultar sem excluir.</p>
     ${
       erroNovaPerguntaSemGrupo
         ? `<div class="bloco-form"><h2>Nova pergunta</h2><div class="aviso aviso-erro" role="alert">${esc(

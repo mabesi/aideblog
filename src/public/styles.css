@@ -516,6 +516,8 @@ footer:before{content:"";position:absolute;inset:0 0 auto;height:4px;background:
 .chat-msg-aviso{align-self:stretch;background:#f5c54214;border:1px solid #f5c54266;color:var(--txt)}
 .chat-msg-erro{align-self:flex-start;background:#ff6b6b14;border:1px solid #ff6b6b66;color:var(--txt)}
 .chat-msg-pensando{opacity:.7;font-style:italic}
+.chat-link{color:var(--ouro-escuro);font-weight:700;text-decoration:underline;text-underline-offset:2px;overflow-wrap:anywhere}
+.chat-link:hover{text-decoration-thickness:2px}
 .chat-form{display:flex;gap:8px;padding:10px 12px;border-top:1px solid var(--line)}
 .chat-form input{flex:1;min-width:0;padding:10px 12px;border-radius:10px;border:1px solid var(--line2);background:var(--input);color:var(--txt);font-size:14px}
 .chat-form button:disabled,.chat-form input:disabled{opacity:.5;cursor:not-allowed}

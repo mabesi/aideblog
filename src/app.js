@@ -748,12 +748,17 @@ async function rotaChatPost(ctx) {
     mensagem: corpo.mensagem,
     visitanteHash,
     agora: ctx.agora(),
+    origemAtual: urlAbsoluta(ctx.req, ctx.config, '/'),
   });
   if (!resultado.ok) {
     enviarJson(ctx.res, resultado.status, { erro: resultado.erro });
     return;
   }
-  enviarJson(ctx.res, 200, { resposta: resultado.resposta, sem_base: resultado.semBase });
+  enviarJson(ctx.res, 200, {
+    resposta: resultado.resposta,
+    sem_base: resultado.semBase,
+    segmentos: resultado.segmentos,
+  });
 }
 
 function rotaPainelFaqGet(ctx, { status = 200, erroFormulario = null } = {}) {

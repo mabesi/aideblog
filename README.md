@@ -10,7 +10,7 @@ O blog do AideHandle: web para humanos lerem, API para assistentes escreverem em
 
 ## Organização
 
-- `docs/requests/` — propostas, executadas em ordem (AB-001 a AB-015).
+- `docs/requests/` — propostas, executadas em ordem (AB-001 a AB-016).
 - `docs/decisions/` — decisões datadas.
 - `docs/changes/` — registro de cada etapa executada, com os testes.
 - `docs/mockups/` — referência visual aprovada.
@@ -34,7 +34,7 @@ DONO_SENHA="uma-senha-forte" npm start
 
 Variáveis úteis: `PORT` (padrão 3000), `HOST`, `DB_PATH`, `SITE_URL`, `COOKIE_SEGURO=1`, `AIDEHANDLE_URL`, `EMAIL_CONTATO`, `GROQ_API_KEY`, `GROQ_MODEL`, `GROQ_API_URL`, `GROQ_TIMEOUT_MS`, `CHAT_LIMITE_POR_VISITANTE`, `CHAT_JANELA_MINUTOS`.
 
-O FAQ pode ser editado pelo dono em `/painel/faq` e é a base única do blog e do AideHandle. Cada pergunta tem destino `blog`, `aidehandle` ou `ambos`; as respostas podem usar `{site}` para o nome do site que exibe (`AideBlog` ou `AideHandle`). O blog e o chat público usam somente perguntas do blog ou de ambos. O JSON público fica em `GET /faq.json` (aliases `/api/faq` e `/api/v1/faq`, com `ETag` e suporte a `If-None-Match`/304). Sem `GROQ_API_KEY`, o site continua funcionando e o chat informa que está indisponível, orientando a falar com a equipe.
+O FAQ pode ser editado pelo dono em `/painel/faq` e é a base única do blog e do AideHandle. Cada pergunta tem destino `blog`, `aidehandle` ou `ambos`; as respostas podem usar `{site}` para o nome do site que exibe (`AideBlog` ou `AideHandle`). O blog e o chat público usam somente perguntas do blog ou de ambos. O JSON público fica em `GET /faq.json` (aliases `/api/faq` e `/api/v1/faq`, com `ETag` e suporte a `If-None-Match`/304). No chat, links internos do blog e de `aidehandle.com` (inclusive `aidehandle.com/conectar`) viram links clicáveis em nova aba; outros domínios ficam como texto, e a resposta de “não sei” aponta para a página de Contato. Sem `GROQ_API_KEY`, o site continua funcionando e o chat informa que está indisponível, orientando a falar com a equipe.
 
 Artigos aceitam vídeos do YouTube e Vimeo no corpo em Markdown (linha própria com a URL do vídeo ou `@[Título](URL)`), com incorporação responsiva e clique para carregar; qualquer outro domínio vira link comum. Capa, resumo e regras de moderação continuam iguais.
 

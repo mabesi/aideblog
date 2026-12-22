@@ -344,11 +344,33 @@
       botao.focus();
     }
 
-    function adicionarMensagem(texto, tipo) {
+    function adicionarMensagem(texto, tipo, segmentos) {
       if (!mensagens) return null;
       var el = document.createElement('div');
       el.className = 'chat-msg chat-msg-' + tipo;
-      el.textContent = texto;
+      if (tipo === 'assistente' && Array.isArray(segmentos) && segmentos.length > 0) {
+        segmentos.forEach(function (segmento) {
+          if (
+            segmento &&
+            segmento.tipo === 'link' &&
+            typeof segmento.url === 'string' &&
+            typeof segmento.texto === 'string'
+          ) {
+            var link = document.createElement('a');
+            link.className = 'chat-link';
+            link.href = segmento.url;
+            link.textContent = segmento.texto;
+            link.target = '_blank';
+            link.rel = 'noopener noreferrer';
+            el.appendChild(link);
+          } else if (segmento && segmento.tipo === 'texto' && typeof segmento.texto === 'string') {
+            el.appendChild(document.createTextNode(segmento.texto));
+          }
+        });
+        if (!el.childNodes.length) el.textContent = texto;
+      } else {
+        el.textContent = texto;
+      }
       mensagens.appendChild(el);
       mensagens.scrollTop = mensagens.scrollHeight;
       return el;
@@ -398,7 +420,7 @@
         .then(function (resultado) {
           if (pensando && pensando.parentNode) pensando.remove();
           if (resultado.ok && resultado.dados && typeof resultado.dados.resposta === 'string') {
-            adicionarMensagem(resultado.dados.resposta, 'assistente');
+            adicionarMensagem(resultado.dados.resposta, 'assistente', resultado.dados.segmentos);
           } else {
             var mensagemErro =
               resultado.dados && resultado.dados.erro && typeof resultado.dados.erro.mensagem === 'string'

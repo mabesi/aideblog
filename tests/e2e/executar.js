@@ -111,9 +111,15 @@ async function principal() {
     let corpo = '';
     req.on('data', (parte) => { corpo += parte; });
     req.on('end', () => {
-      try { groqChamadas.push(JSON.parse(corpo)); } catch { groqChamadas.push({}); }
+      let json = {};
+      try { json = JSON.parse(corpo); } catch { json = {}; }
+      groqChamadas.push(json);
+      const pergunta = json?.messages?.[1]?.content || '';
+      const conteudo = /links/i.test(pergunta)
+        ? 'Fale com a equipe pela [página de Contato](/contato) ou veja [Conectar seu assistente](https://aidehandle.com/conectar). Endereço externo: https://externo.example/fora.'
+        : 'Resposta de teste: o AideHandle é a plataforma que dá um contato próprio ao seu assistente.';
       res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ choices: [{ message: { content: 'Resposta de teste: o AideHandle é a plataforma que dá um contato próprio ao seu assistente.' } }] }));
+      res.end(JSON.stringify({ choices: [{ message: { content: conteudo } }] }));
     });
   });
   await new Promise((resolve) => groqFalso.listen(0, '127.0.0.1', resolve));
@@ -578,6 +584,50 @@ async function principal() {
     assert.ok(groqChamadas.length >= 1);
     assert.match(groqChamadas[groqChamadas.length - 1].messages[0].content, /Pergunta: O que é o AideHandle\?/);
     await page.screenshot({ path: path.join(capturas, 'faq-chat.jpg'), fullPage: false, type: 'jpeg', quality: 72 });
+
+    // AB-016: links clicáveis só em destinos permitidos, rótulo claro e nova aba sem perder a conversa
+    await page.fill('#chat-input', 'Quero ver os links');
+    await page.click('#chat-form button[type="submit"]');
+    await page.waitForFunction(() => document.querySelectorAll('#chat-mensagens .chat-msg-assistente').length >= 3);
+    const mensagemLinks = page.locator('#chat-mensagens .chat-msg-assistente').last();
+    assert.match(await mensagemLinks.innerText(), /Fale com a equipe pela página de Contato/);
+    assert.doesNotMatch(await mensagemLinks.innerText(), /\(\/contato\)|\[página de Contato\]/);
+    assert.equal(await mensagemLinks.locator('a.chat-link').count(), 2);
+    const linkContato = mensagemLinks.locator('a.chat-link').nth(0);
+    assert.equal(await linkContato.getAttribute('href'), '/contato');
+    assert.equal(await linkContato.innerText(), 'página de Contato');
+    assert.equal(await linkContato.getAttribute('target'), '_blank');
+    assert.match(await linkContato.getAttribute('rel'), /noopener noreferrer/);
+    const linkConectar = mensagemLinks.locator('a.chat-link').nth(1);
+    assert.equal(await linkConectar.getAttribute('href'), 'https://aidehandle.com/conectar');
+    assert.equal(await linkConectar.innerText(), 'Conectar seu assistente');
+    assert.equal(await linkConectar.getAttribute('target'), '_blank');
+    assert.match(await mensagemLinks.innerText(), /https:\/\/externo\.example\/fora\./);
+    assert.equal(await mensagemLinks.locator('a', { hasText: 'externo.example' }).count(), 0);
+    const [popupContato] = await Promise.all([
+      page.waitForEvent('popup'),
+      linkContato.click(),
+    ]);
+    await popupContato.waitForLoadState('domcontentloaded');
+    assert.match(popupContato.url(), /\/contato$/);
+    await popupContato.close();
+    assert.equal(await page.locator('#chat-painel').isVisible(), true);
+    assert.equal(await page.locator('#chat-mensagens .chat-msg-assistente').count(), 3);
+
+    // Resposta "não sei" aponta link clicável para a página de Contato
+    await page.fill('#chat-input', 'Qual o preço do bolo de morango?');
+    await page.click('#chat-form button[type="submit"]');
+    await page.waitForFunction(() => document.querySelectorAll('#chat-mensagens .chat-msg-assistente').length >= 4);
+    const mensagemFallback = page.locator('#chat-mensagens .chat-msg-assistente').last();
+    assert.match(await mensagemFallback.innerText(), /Não encontrei essa informação nas perguntas frequentes do blog\./);
+    assert.doesNotMatch(await mensagemFallback.innerText(), /\(\/contato\)|\[página de Contato\]/);
+    const linkFallback = mensagemFallback.locator('a.chat-link');
+    assert.equal(await linkFallback.count(), 1);
+    assert.equal(await linkFallback.getAttribute('href'), '/contato');
+    assert.equal(await linkFallback.innerText(), 'página de Contato');
+    assert.equal(await linkFallback.getAttribute('target'), '_blank');
+    await page.screenshot({ path: path.join(capturas, 'faq-chat-links.jpg'), fullPage: false, type: 'jpeg', quality: 72 });
+
     await page.click('#chat-fechar');
     assert.equal(await page.locator('#chat-painel').isVisible(), false);
     await page.click('#chatbtn');
@@ -665,7 +715,7 @@ async function principal() {
     assert.deepEqual(errosPagina, [], `erros de página no navegador: ${errosPagina.join(' | ')}`);
     const errosConsoleInesperados = errosConsole.filter((msg) => !/status of 422 \(Unprocessable Entity\)/.test(msg));
     assert.deepEqual(errosConsoleInesperados, [], `erros de console no navegador: ${errosConsoleInesperados.join(' | ')}`);
-    console.log('E2E navegador: OK (desktop + mobile, temas claro/escuro, home, categorias, logos, social SVG, FAQ base única com destinos e JSON/ETag, chat, artigo, vídeo incorporado, login, painel, perfis de autores, moderação, contato)');
+    console.log('E2E navegador: OK (desktop + mobile, temas claro/escuro, home, categorias, logos, social SVG, FAQ base única com destinos e JSON/ETag, chat com links e fallback, artigo, vídeo incorporado, login, painel, perfis de autores, moderação, contato)');
   } finally {
     await navegador.close();
     await amb.fechar();
