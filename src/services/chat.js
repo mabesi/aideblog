@@ -308,10 +308,29 @@ export function montarBaseChat(db, { agora = new Date() } = {}) {
   return { qa, documents };
 }
 
-function montarConfigModeloChat(config) {
+function nomesModelosChat(config) {
+  const lista = Array.isArray(config.chatModelNames)
+    ? config.chatModelNames.map((valor) => String(valor ?? '').trim()).filter(Boolean)
+    : [];
+  if (lista.length > 0) {
+    const vistos = new Set();
+    const modelos = [];
+    for (const nome of lista) {
+      const chave = nome.toLowerCase();
+      if (vistos.has(chave)) continue;
+      vistos.add(chave);
+      modelos.push(nome);
+    }
+    return modelos;
+  }
+  const unico = String(config.chatModelName ?? '').trim();
+  return unico ? [unico] : [''];
+}
+
+function montarConfigModeloChat(config, modelName) {
   return {
     provider: config.chatModelProvider || undefined,
-    model: config.chatModelName || '',
+    model: modelName || '',
     apiKey: config.chatModelApiKey || '',
     baseUrl: config.chatModelBaseUrl || undefined,
     timeoutMs: Math.max(1000, Number(config.chatModelTimeoutMs) || 30000),
@@ -320,7 +339,7 @@ function montarConfigModeloChat(config) {
   };
 }
 
-function assinaturaConfiguracaoChat(config, model, synonyms) {
+function assinaturaConfiguracaoChat(config, models, synonyms) {
   return crypto
     .createHash('sha256')
     .update(JSON.stringify({
@@ -330,7 +349,14 @@ function assinaturaConfiguracaoChat(config, model, synonyms) {
       writingRules: REGRAS_REDACAO_CHAT,
       contato: CONTATO_CHAT,
       retrieval: { directMarginRatio: 1.02, directMarginDelta: 0.02 },
-      model: { ...model, apiKey: crypto.createHash('sha256').update(String(model.apiKey)).digest('hex') },
+      provider: config.chatModelProvider || '',
+      baseUrl: config.chatModelBaseUrl || '',
+      timeoutMs: Math.max(1000, Number(config.chatModelTimeoutMs) || 30000),
+      modelos: models,
+      apiKeyHash: crypto
+        .createHash('sha256')
+        .update(String(config.chatModelApiKey || ''))
+        .digest('hex'),
     }))
     .digest('hex');
 }
@@ -339,34 +365,7 @@ function assinaturaBaseChat(base) {
   return crypto.createHash('sha256').update(JSON.stringify(base)).digest('hex');
 }
 
-export function obterMotorChat({ db, config, agora = new Date(), fetchImpl = fetch }) {
-  const base = montarBaseChat(db, { agora });
-  const synonyms = montarSinonimosMotorChat(db);
-  const model = montarConfigModeloChat(config);
-  const configAssinatura = assinaturaConfiguracaoChat(config, model, synonyms);
-  const baseAssinatura = assinaturaBaseChat(base);
-  const atual = cacheChatPorBanco.get(db);
-  if (atual && atual.fetchImpl === fetchImpl && atual.configAssinatura === configAssinatura) {
-    if (atual.baseAssinatura === baseAssinatura) return atual;
-    try {
-      atual.motor.updateBase(base);
-      const atualizada = {
-        ...atual,
-        base,
-        baseAssinatura,
-        topicosQa: [...new Set(base.qa.map((item) => item.topic).filter(Boolean))],
-        avisosVistos: new Set(),
-      };
-      cacheChatPorBanco.set(db, atualizada);
-      return atualizada;
-    } catch (erro) {
-      console.warn(
-        'Falha ao preparar a nova base do ragmotor; mantendo a base anterior:',
-        erro?.message || String(erro),
-      );
-      return atual;
-    }
-  }
+function criarRegistroMotorChat({ base, config, modelName, indice, baseAssinatura, synonyms, fetchImpl }) {
   const motor = createRagMotor({
     base,
     terms: { product: [...TERMOS_PRODUTO_CHAT] },
@@ -375,18 +374,85 @@ export function obterMotorChat({ db, config, agora = new Date(), fetchImpl = fet
     writingRules: [...REGRAS_REDACAO_CHAT],
     contact: { ...CONTATO_CHAT },
     retrieval: { directMarginRatio: 1.02, directMarginDelta: 0.02 },
-    model,
+    model: montarConfigModeloChat(config, modelName),
     fetch: fetchImpl,
   });
-  const entrada = {
+  return {
+    indice,
+    nome: modelName,
     motor,
+    baseAssinatura,
+    avisosVistos: new Set(),
+  };
+}
+
+function montarEntradaChat({ base, topicosQa, motores, configAssinatura, baseAssinatura, fetchImpl }) {
+  return {
+    motor: motores[0]?.motor || null,
+    motores,
     configAssinatura,
     baseAssinatura,
     fetchImpl,
-    topicosQa: [...new Set(base.qa.map((item) => item.topic).filter(Boolean))],
+    topicosQa,
     base,
-    avisosVistos: new Set(),
   };
+}
+
+export function obterMotorChat({ db, config, agora = new Date(), fetchImpl = fetch }) {
+  const base = montarBaseChat(db, { agora });
+  const synonyms = montarSinonimosMotorChat(db);
+  const models = nomesModelosChat(config);
+  const configAssinatura = assinaturaConfiguracaoChat(config, models, synonyms);
+  const baseAssinatura = assinaturaBaseChat(base);
+  const topicosQa = [...new Set(base.qa.map((item) => item.topic).filter(Boolean))];
+  const atual = cacheChatPorBanco.get(db);
+  if (atual && atual.fetchImpl === fetchImpl && atual.configAssinatura === configAssinatura) {
+    if (atual.baseAssinatura === baseAssinatura) return atual;
+    let algumFalhou = false;
+    const motoresAtualizados = atual.motores.map((registro) => {
+      if (registro.baseAssinatura === baseAssinatura) return registro;
+      try {
+        registro.motor.updateBase(base);
+        return { ...registro, baseAssinatura, avisosVistos: new Set() };
+      } catch (erro) {
+        algumFalhou = true;
+        console.warn(
+          `Falha ao preparar a nova base do ragmotor (modelo ${registro.indice}); mantendo a base anterior:`,
+          erro?.name || 'erro',
+        );
+        return registro;
+      }
+    });
+    const atualizada = montarEntradaChat({
+      base: algumFalhou ? atual.base : base,
+      topicosQa: algumFalhou ? atual.topicosQa : topicosQa,
+      motores: motoresAtualizados,
+      configAssinatura,
+      baseAssinatura: algumFalhou ? atual.baseAssinatura : baseAssinatura,
+      fetchImpl,
+    });
+    cacheChatPorBanco.set(db, atualizada);
+    return atualizada;
+  }
+  const motores = models.map((modelName, index) =>
+    criarRegistroMotorChat({
+      base,
+      config,
+      modelName,
+      indice: index + 1,
+      baseAssinatura,
+      synonyms,
+      fetchImpl,
+    }),
+  );
+  const entrada = montarEntradaChat({
+    base,
+    topicosQa,
+    motores,
+    configAssinatura,
+    baseAssinatura,
+    fetchImpl,
+  });
   cacheChatPorBanco.set(db, entrada);
   return entrada;
 }
@@ -601,8 +667,48 @@ export async function gerarRespostaChat({
   const inicio = Date.now();
   const entrada = obterMotorChat({ db, config, agora, fetchImpl });
   const contextoMotor = montarContextoMotorChat(contextoSanitizado);
-  const resultado = await entrada.motor.ask(texto, { context: contextoMotor });
-  registrarAvisosMotor(resultado, entrada);
+  const motores = entrada.motores?.length
+    ? entrada.motores
+    : [{ indice: 1, motor: entrada.motor, avisosVistos: new Set() }];
+  let resultado = null;
+  let menorEsperaQuota = null;
+  for (const registro of motores) {
+    resultado = await registro.motor.ask(texto, { context: contextoMotor });
+    registrarAvisosMotor(resultado, registro);
+    if (motores.length > 1) {
+      const situacao = !resultado.ok
+        ? `erro ${resultado.error?.type || 'temporary'}`
+        : resultado.semResposta
+          ? 'sem_resposta'
+          : resultado.source === 'direct'
+            ? 'direto'
+            : 'respondido';
+      console.info(`Chat: modelo ${registro.indice} - ${situacao}.`);
+    }
+    if (resultado.ok) break;
+    if (resultado.error?.type !== 'quota') break;
+    const bruto = resultado.error?.retryAfterSeconds;
+    const espera = bruto !== undefined && bruto !== null && Number.isFinite(Number(bruto))
+      ? Math.max(0, Math.ceil(Number(bruto)))
+      : null;
+    if (espera !== null) {
+      menorEsperaQuota = menorEsperaQuota === null ? espera : Math.min(menorEsperaQuota, espera);
+    }
+  }
+  if (!resultado.ok && resultado.error?.type === 'quota') {
+    const bruto = resultado.error?.retryAfterSeconds;
+    const esperaUltimo = bruto !== undefined && bruto !== null && Number.isFinite(Number(bruto))
+      ? Math.max(0, Math.ceil(Number(bruto)))
+      : null;
+    const esperaFinal = esperaUltimo !== null ? esperaUltimo : menorEsperaQuota;
+    resultado = {
+      ...resultado,
+      error: {
+        ...resultado.error,
+        ...(esperaFinal !== null ? { retryAfterSeconds: esperaFinal } : {}),
+      },
+    };
+  }
   const topicoHint = resumoTemaResultadoChat(resultado);
   const nivelResumo = resultado.level || detectLevel(texto, contextoMotor, topicoHint);
   const contextoResumo = {

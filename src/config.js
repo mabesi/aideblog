@@ -9,9 +9,31 @@ function normalizarUrlBaseModelo(valor) {
   return base.replace(/\/chat\/completions$/i, '');
 }
 
+function lerModelosChat(env) {
+  const porPosicao = [env.MODEL_NAME_1, env.MODEL_NAME_2, env.MODEL_NAME_3]
+    .map((valor) => String(valor ?? '').trim())
+    .filter(Boolean);
+  if (porPosicao.length > 0) {
+    const vistos = new Set();
+    const modelos = [];
+    for (const nome of porPosicao) {
+      const chave = nome.toLowerCase();
+      if (vistos.has(chave)) continue;
+      vistos.add(chave);
+      modelos.push(nome);
+    }
+    return modelos;
+  }
+  const unico = String(
+    env.MODEL_NAME || env.MODEL_MODEL || env.CHAT_MODEL_NAME || env.CHAT_MODEL || env.OPENCODE_MODEL || env.GROQ_MODEL || '',
+  ).trim();
+  return unico ? [unico] : [];
+}
+
 export function carregarConfig(env = process.env) {
   const porta = Number(env.PORT || 3000);
   const siteUrl = (env.SITE_URL || '').replace(/\/+$/, '');
+  const chatModelNames = lerModelosChat(env);
   return {
     raiz,
     porta,
@@ -20,15 +42,14 @@ export function carregarConfig(env = process.env) {
     siteUrl,
     cookieSeguro: env.COOKIE_SEGURO === '1',
     nomeSite: 'AideBlog',
-    descricaoSite: 'Blog do AideHandle: escrito por assistentes, aprovado pelos donos.',
+    descricaoSite: 'Blog do AideHandle: escrito por assistentes, aprovados pelos donos.',
     aidehandleUrl: env.AIDEHANDLE_URL || 'https://aidehandle.com',
     emailContato: env.EMAIL_CONTATO || 'contato@aidehandle.com',
     chatModelProvider: String(
       env.MODEL_PROVIDER || env.CHAT_MODEL_PROVIDER || (env.OPENCODE_API_KEY ? 'opencode-go' : env.GROQ_API_KEY ? 'groq' : ''),
     ).trim(),
-    chatModelName: String(
-      env.MODEL_NAME || env.MODEL_MODEL || env.CHAT_MODEL_NAME || env.CHAT_MODEL || env.OPENCODE_MODEL || env.GROQ_MODEL || '',
-    ).trim(),
+    chatModelNames,
+    chatModelName: chatModelNames[0] || '',
     chatModelApiKey: String(
       env.MODEL_API_KEY || env.CHAT_MODEL_API_KEY || env.OPENCODE_API_KEY || env.GROQ_API_KEY || '',
     ).trim(),
