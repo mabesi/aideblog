@@ -72,15 +72,15 @@ function modelosDasChamadas(servidor) {
   return servidor.estado.chamadas.map((c) => `${c.grupo}:${c.modelo}`);
 }
 
-test('AB-031: ragmotor instalado do npm é 0.3.0 exato e o chat usa evidence oficial sem retrieval.debug', () => {
+test('AB-031/AB-036: ragmotor instalado do npm é 0.4.0 exato e o chat usa evidence oficial sem retrieval.debug', () => {
   const pkg = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
-  assert.deepEqual(pkg.dependencies, { ragmotor: '0.3.0' });
+  assert.deepEqual(pkg.dependencies, { ragmotor: '0.4.0' });
   const lock = JSON.parse(fs.readFileSync(new URL('../package-lock.json', import.meta.url), 'utf8'));
-  assert.equal(lock.packages[''].dependencies.ragmotor, '0.3.0');
-  assert.equal(lock.packages['node_modules/ragmotor'].version, '0.3.0');
-  assert.match(lock.packages['node_modules/ragmotor'].resolved, /ragmotor-0\.3\.0\.tgz$/);
+  assert.equal(lock.packages[''].dependencies.ragmotor, '0.4.0');
+  assert.equal(lock.packages['node_modules/ragmotor'].version, '0.4.0');
+  assert.match(lock.packages['node_modules/ragmotor'].resolved, /ragmotor-0\.4\.0\.tgz$/);
   const motorPkg = JSON.parse(fs.readFileSync(new URL('../node_modules/ragmotor/package.json', import.meta.url), 'utf8'));
-  assert.equal(motorPkg.version, '0.3.0');
+  assert.equal(motorPkg.version, '0.4.0');
 
   const fonte = fs.readFileSync(new URL('../src/services/chat.js', import.meta.url), 'utf8');
   assert.doesNotMatch(fonte, /retrieval\.debug|debug\s*:\s*true/);

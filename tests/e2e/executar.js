@@ -215,7 +215,7 @@ async function principal() {
       try { json = JSON.parse(corpo); } catch { json = {}; }
       groqChamadas.push(json);
       const pergunta = json?.messages?.at(-1)?.content || '';
-      const conteudo = /bolo de morango|xilofone/i.test(pergunta)
+      const conteudo = /bolo de cenoura|xilofone/i.test(pergunta)
         ? 'SEM_RESPOSTA'
         : 'Resposta de teste do modelo para: ' + pergunta;
       res.writeHead(200, { 'Content-Type': 'application/json' });
@@ -765,7 +765,7 @@ async function principal() {
     assert.equal(contexto2.historico[1].pergunta, 'Por onde começo no AideBlog e no AideHandle?');
 
     // AB-018/AB-023: "não sei" do modelo volta como sem resposta acolhedora com temas, opções e Contato
-    await page.fill('#chat-input', 'Qual o preço do bolo de morango?');
+    await page.fill('#chat-input', 'Como faço um bolo de cenoura?');
     await page.click('#chat-form button[type="submit"]');
     await aguardarRespostasChat(page, 3);
     const respostaFallback = await ultimaRespostaChat(page);
@@ -795,7 +795,7 @@ async function principal() {
     assert.doesNotMatch(promptComContexto, /chave_e2e_nao_vazar/);
     const contexto3 = await page.evaluate(() => JSON.parse(localStorage.getItem('aideblog-chat-contexto') || 'null'));
     assert.equal(contexto3.historico.length, 3);
-    assert.equal(contexto3.historico[2].pergunta, 'Qual o preço do bolo de morango?');
+    assert.equal(contexto3.historico[2].pergunta, 'Como faço um bolo de cenoura?');
     await page.screenshot({ path: path.join(capturas, 'faq-chat-links.jpg'), fullPage: false, type: 'jpeg', quality: 72 });
 
     // AB-020: pergunta ambígua responde pela plataforma; pergunta do blog responde como blog (direto da base)
@@ -926,7 +926,7 @@ async function principal() {
     await Promise.all([page.waitForURL(/\/painel$/), page.click('.entrar-caixa button[type="submit"]')]);
     await page.goto(`${amb.baseUrl}/painel/faq`, { waitUntil: 'networkidle' });
     const secaoSemResposta = page.locator('#faq-sem-resposta + .bloco-form');
-    assert.match(await secaoSemResposta.innerText(), /Qual o preço do bolo de morango\?/);
+    assert.match(await secaoSemResposta.innerText(), /Como faço um bolo de cenoura\?/);
     assert.match(await secaoSemResposta.innerText(), /1 vez \(tema parecido\)/);
     assert.match(await secaoSemResposta.innerText(), /22\/12\/2026 às 12:00 UTC/);
     assert.match(await secaoSemResposta.innerText(), /sem identificar o visitante/);

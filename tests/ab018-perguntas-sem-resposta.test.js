@@ -86,7 +86,8 @@ test('pergunta sem resposta é guardada só pelo texto, com origem blog, sem vis
     const outra = await c.postJson('/chat', { _csrf: token, mensagem: 'Como faço um bolo de cenoura?' });
     assert.equal(outra.json.sem_base, true);
     assert.equal(db.prepare('SELECT COUNT(*) AS n FROM chat_perguntas_sem_resposta').get().n, 3);
-    assert.ok(modelo.estado.chamadas.length >= 3);
+    // 0.4.0: evidência fraca já vira sem resposta acolhedor sem acionar o modelo
+    assert.equal(modelo.estado.chamadas.length, 1);
 
     const grupos = listarPerguntasSemRespostaChat(db, { agora: new Date(AGORA), retencaoDias: 30 });
     const grupoBolo = grupos.find((g) => g.perguntas.includes('Qual o preço do bolo de morango?'));
@@ -211,7 +212,7 @@ test('erro de configuração ou do provedor não guarda pergunta; política de p
     assert.match(privacidade.texto, /prazo limitado/);
     assert.match(privacidade.texto, /Perguntas revisadas ou vencidas são removidas/);
     const token = await tokenChat(c);
-    const semModelo = await c.postJson('/chat', { _csrf: token, mensagem: 'Qual o preço do bolo de morango?' });
+    const semModelo = await c.postJson('/chat', { _csrf: token, mensagem: 'Como faço um bolo de cenoura?' });
     assert.equal(semModelo.status, 503);
     assert.equal(semModelo.json.erro.tipo, 'configuration');
     assert.equal(amb.db.prepare('SELECT COUNT(*) AS n FROM chat_perguntas_sem_resposta').get().n, 0);
@@ -229,7 +230,7 @@ test('erro de configuração ou do provedor não guarda pergunta; política de p
         chatJanelaMinutos: 10,
         chatRetencaoPerguntasDias: 30,
       },
-      mensagem: 'Qual o preço do bolo de morango?',
+      mensagem: 'Como faço um bolo de cenoura?',
       visitanteHash: 'hash-teste',
       agora: AGORA,
     });

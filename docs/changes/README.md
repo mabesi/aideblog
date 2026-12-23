@@ -36,3 +36,4 @@ Cada proposta executada ganha um registro aqui, numerado, com o que foi constru�
 - [AB-033 — Ícone do chat sem X sobre o robô e CSS versionado](./AB-033-icone-chat-sem-x.md)
 - [AB-034 — Base do chat com foco no lado bom](./AB-034-base-foco-beneficios.md)
 - [AB-035 — Complemento relacionado, diálogo e ritmo do chat](./AB-035-complemento-dialogo-ritmo.md)
+- [AB-036 — Atualizar o chat para ragmotor 0.4.0](./AB-036-ragmotor-0-4-0.md)
