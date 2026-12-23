@@ -33,3 +33,4 @@ Cada proposta executada ganha um registro aqui, numerado, com o que foi constru�
 - [AB-030 — Espera vencida não bloqueia o chat](./AB-030-espera-vencida-chat.md)
 - [AB-031 — Atualizar o chat para ragmotor 0.3.0](./AB-031-ragmotor-0-3.md)
 - [AB-032 — Ícone do chat como carinha de robô assistente](./AB-032-icone-chat-robo.md)
+- [AB-033 — Ícone do chat sem X sobre o robô e CSS versionado](./AB-033-icone-chat-sem-x.md)

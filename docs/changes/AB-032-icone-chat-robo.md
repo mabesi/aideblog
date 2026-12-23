@@ -2,6 +2,8 @@
 
 Data: 23/12/2026
 
+> O selo com “×” sobre o robô foi removido pela [AB-033](./AB-033-icone-chat-sem-x.md); o restante do ícone, cores e estados contínuos valem com a correção de cache da AB-033.
+
 ## O que mudou
 
 - **Ícone do botão flutuante (`src/views/layout.js`):**

@@ -148,7 +148,6 @@ async function medirBotaoChatAb032(page) {
     const rectSvg = svg ? svg.getBoundingClientRect() : null;
     const cabeca = btn.querySelector('.chat-robo-cara rect');
     const rectCabeca = cabeca ? cabeca.getBoundingClientRect() : null;
-    const fechar = btn.querySelector('.chat-robo-fechar');
     return {
       ariaExpanded: btn.getAttribute('aria-expanded'),
       ariaLabel: btn.getAttribute('aria-label'),
@@ -169,7 +168,8 @@ async function medirBotaoChatAb032(page) {
       cabecaDentro: Boolean(rectCabeca && rectCabeca.left >= rectBotao.left && rectCabeca.right <= rectBotao.right && rectCabeca.top >= rectBotao.top && rectCabeca.bottom <= rectBotao.bottom),
       cabecaLargura: rectCabeca ? rectCabeca.width : 0,
       caraDisplay: getComputedStyle(btn.querySelector('.chat-robo-cara')).display,
-      fecharDisplay: fechar ? getComputedStyle(fechar).display : null,
+      temSeloX: Boolean(btn.querySelector('.chat-robo-fechar')),
+      temCaminhoX: /chat-robo-fechar|cx="24\.5"|M22\.2 5\.2|M26\.8 5\.2/.test(svg ? svg.outerHTML : ''),
       fundo: cs.backgroundImage,
       corIcone: cs.color,
       corBorda: cs.borderTopColor,
@@ -1143,6 +1143,8 @@ async function principal() {
       assert.equal(dados.svgViewModel, '0 0 32 32');
       assert.equal(dados.temEmoji, false, `${tema}: sem emoji`);
       assert.equal(dados.temImg, 0, `${tema}: sem imagem externa`);
+      assert.equal(dados.temSeloX, false, `${tema}: sem selo X no robô`);
+      assert.equal(dados.temCaminhoX, false, `${tema}: sem desenho de X sobre a cabeça`);
       assert.equal(dados.svgTexto, '');
       assert.equal(dados.ariaControls, 'chat-painel');
       assert.ok(dados.largura >= 51 && dados.largura <= 53, `${tema}: largura do botão ${dados.largura}`);
@@ -1160,20 +1162,27 @@ async function principal() {
         assert.equal(dados.estado, 'aberto');
         assert.match(dados.ariaLabel, /^Fechar chat com a assistente de IA$/);
         assert.equal(dados.title, dados.ariaLabel);
-        assert.notEqual(dados.fecharDisplay, 'none', `${tema}: badge de fechar visível no estado aberto`);
         assert.match(dados.fundo, /linear-gradient/);
       } else {
         assert.equal(dados.ariaExpanded, 'false', `${tema}: fechado`);
         assert.equal(dados.estado, 'fechado');
         assert.match(dados.ariaLabel, /^Falar com a assistente de IA$/);
         assert.equal(dados.title, dados.ariaLabel);
-        assert.equal(dados.fecharDisplay, 'none', `${tema}: badge de fechar escondido no estado fechado`);
         assert.match(dados.fundo, /linear-gradient/);
       }
       return dados;
     }
 
     await pageAb032.goto(`${amb.baseUrl}/faq`, { waitUntil: 'networkidle' });
+    const hrefCssVersionado = await pageAb032.locator('link[rel="stylesheet"]').getAttribute('href');
+    assert.match(hrefCssVersionado, /^\/estaticos\/styles\.css\?v=[a-f0-9]{12}$/, 'CSS deve ser referenciado com versão por hash');
+    const respostaCssVersionado = await pageAb032.request.get(`${amb.baseUrl}${hrefCssVersionado}`);
+    assert.equal(respostaCssVersionado.status(), 200, 'CSS versionado deve responder 200');
+    const textoCssVersionado = await respostaCssVersionado.text();
+    assert.doesNotMatch(textoCssVersionado, /chat-robo-fechar/, 'CSS novo não pode conter selo X');
+    const scriptsVersionados = await pageAb032.locator('script[src^="/estaticos/"]').evaluateAll((itens) => itens.map((item) => item.getAttribute('src')));
+    assert.ok(scriptsVersionados.length >= 2);
+    assert.ok(scriptsVersionados.every((src) => /^\/estaticos\/(?:tema|app)\.js\?v=[a-f0-9]{12}$/.test(src)));
     for (const tema of ['escuro', 'claro']) {
       await garantirTemaAb032(tema);
       if (await pageAb032.locator('#chat-painel').isVisible()) {

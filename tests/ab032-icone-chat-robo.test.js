@@ -11,7 +11,7 @@ function extrairBotaoChat(html) {
   return html.slice(inicio, fim + '</button>'.length);
 }
 
-test('AB-032: botão do chat usa carinha de robô em SVG inline, decorativo e com nome acessível de abrir o chat', async () => {
+test('AB-032/AB-033: botão do chat usa carinha de robô em SVG inline, decorativo, sem selo X e com nome acessível de abrir o chat', async () => {
   const amb = await criarAmbienteTeste();
   try {
     const c = new Cliente(amb.baseUrl);
@@ -34,8 +34,7 @@ test('AB-032: botão do chat usa carinha de robô em SVG inline, decorativo e co
     assert.match(botao, /<circle cx="16" cy="4\.4" r="1\.8"/);
     assert.equal((botao.match(/<circle cx="1[12]\.\d" cy="16\.6" r="2\.1"/g) || []).length, 1);
     assert.match(botao, /<circle cx="20\.6" cy="16\.6" r="2\.1"/);
-    assert.match(botao, /class="chat-robo-fechar"/);
-    assert.match(botao, /M22\.2 5\.2l4\.6 4\.6M26\.8 5\.2l-4\.6 4\.6/);
+    assert.doesNotMatch(botao, /chat-robo-fechar|cx="24\.5" cy="7\.5"|M22\.2 5\.2|M26\.8 5\.2|>×<|✕|✖/);
     assert.doesNotMatch(botao, /🤖|[\u{1F300}-\u{1FAFF}]/u);
     assert.doesNotMatch(botao, /<img\b|data:image|https?:\/\//i);
     assert.equal(botao.replace(/<[^>]+>/g, '').trim(), '', 'ícone não deve expor texto/emoji');
@@ -44,7 +43,7 @@ test('AB-032: botão do chat usa carinha de robô em SVG inline, decorativo e co
   }
 });
 
-test('AB-032: estilos do botão garantem cor chamativa, contraste nos dois temas e estado aberto distinto', () => {
+test('AB-032/AB-033: estilos do botão garantem cor chamativa, contraste nos dois temas e estado aberto distinto sem X', () => {
   const css = fs.readFileSync(new URL('../src/public/styles.css', import.meta.url), 'utf8');
   const app = fs.readFileSync(new URL('../src/public/app.js', import.meta.url), 'utf8');
   const regraBase = css.match(/#chatbtn\{[^}]+\}/)?.[0] || '';
@@ -54,9 +53,9 @@ test('AB-032: estilos do botão garantem cor chamativa, contraste nos dois temas
   assert.match(regraBase, /linear-gradient\(135deg,#ffe066 0%,#ffb020 52%,#e05a00 100%\)/);
   assert.match(regraBase, /color:#1f1400/);
   assert.match(css, /html\[data-tema="claro"\] #chatbtn\{[^}]*border-color:#4a2600/);
-  assert.match(css, /#chatbtn \.chat-robo-fechar\{display:none\}/);
+  assert.doesNotMatch(css, /chat-robo-fechar/);
   assert.match(css, /#chatbtn\[aria-expanded="true"\]\{[^}]*linear-gradient\(135deg,#ffc857 0%,#fb8500 52%,#dc560d 100%\)/);
-  assert.match(css, /#chatbtn\[aria-expanded="true"\] \.chat-robo-fechar\{display:inline\}/);
+  assert.doesNotMatch(css, /chat-robo-fechar/);
   assert.match(app, /Fechar chat com a assistente de IA/);
   assert.match(app, /Falar com a assistente de IA/);
   assert.match(app, /data-chat-estado/);

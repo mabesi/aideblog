@@ -1,6 +1,7 @@
 import { esc } from '../lib/texto.js';
 import { urlAbsoluta } from '../lib/http.js';
 import { linksRedesSociais } from './redes.js';
+import { urlAssetEstatico } from '../lib/estaticos.js';
 
 const MENU = [
   { chave: 'home', nome: 'Home', href: '/' },
@@ -169,10 +170,6 @@ export function renderLayout(ctx, opcoes = {}) {
       <circle cx="20.6" cy="16.6" r="2.1" fill="currentColor" stroke="none"/>
       <path d="M12.4 21.1c1.8 1.8 5.4 1.8 7.2 0"/>
     </g>
-    <g class="chat-robo-fechar">
-      <circle cx="24.5" cy="7.5" r="6" fill="#1f1400" stroke="#fff3cc" stroke-width="1.1"/>
-      <path d="M22.2 5.2l4.6 4.6M26.8 5.2l-4.6 4.6" fill="none" stroke="#ffe066" stroke-width="1.9" stroke-linecap="round"/>
-    </g>
   </svg>
 </button>
 <section id="chat-painel" class="chat-painel" hidden role="dialog" aria-label="Chat com a assistente de IA do AideBlog" data-chat-disponivel="${chatDisponivel ? 'true' : 'false'}" data-chat-csrf="${esc(ctx.csrf)}">
@@ -251,8 +248,8 @@ ${corpo}
   <meta name="twitter:image" content="${esc(imagemAbsoluta)}">
   ${metaExtra}
   <link rel="icon" href="/estaticos/favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="/estaticos/styles.css">
-  <script src="/estaticos/tema.js"></script>
+  <link rel="stylesheet" href="${esc(urlAssetEstatico('styles.css'))}">
+  <script src="${esc(urlAssetEstatico('tema.js'))}"></script>
   ${scriptsLd}
 </head>
 <body${layoutEmFaixas ? ' class="pagina-home"' : ''}>
@@ -261,7 +258,7 @@ ${corpoPagina}
 ${renderRodape(ctx)}
 <button id="topbtn" type="button" title="Voltar ao topo" aria-label="Voltar ao topo">↑</button>
 ${chatHtml}
-<script src="/estaticos/app.js" defer></script>
+<script src="${esc(urlAssetEstatico('app.js'))}" defer></script>
 </body>
 </html>`;
 }

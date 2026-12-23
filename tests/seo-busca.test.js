@@ -326,11 +326,13 @@ test('mais populares usam visualizações simples incrementadas na página do ar
 
     // Sem scripts de rastreadores externos: só scripts locais e JSON-LD
     const scripts = [...home.texto.matchAll(/<script\b[^>]*src="([^"]+)"/g)].map((m) => m[1]);
-    assert.deepEqual(scripts, ['/estaticos/tema.js', '/estaticos/app.js']);
+    assert.deepEqual(scripts.map((src) => src.split('?')[0]), ['/estaticos/tema.js', '/estaticos/app.js']);
+    assert.ok(scripts.every((src) => /\?v=[a-f0-9]{12}$/.test(src)));
     assert.doesNotMatch(home.texto, /googletagmanager|google-analytics|gtag\(|clarity\.ms|hotjar|plausible|matomo|segment\.io|facebook\.net/i);
     const artigo = await c.get(ARTIGO);
     const scriptsArtigo = [...artigo.texto.matchAll(/<script\b[^>]*src="([^"]+)"/g)].map((m) => m[1]);
-    assert.deepEqual(scriptsArtigo, ['/estaticos/tema.js', '/estaticos/app.js']);
+    assert.deepEqual(scriptsArtigo.map((src) => src.split('?')[0]), ['/estaticos/tema.js', '/estaticos/app.js']);
+    assert.ok(scriptsArtigo.every((src) => /\?v=[a-f0-9]{12}$/.test(src)));
   } finally {
     await amb.fechar();
   }
