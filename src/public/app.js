@@ -397,17 +397,27 @@
 
     carregarContextoChat();
 
+    function atualizarBotaoChat() {
+      var rotulo = aberto
+        ? 'Fechar chat com a assistente de IA'
+        : 'Falar com a assistente de IA';
+      botao.setAttribute('aria-expanded', aberto ? 'true' : 'false');
+      botao.setAttribute('data-chat-estado', aberto ? 'aberto' : 'fechado');
+      botao.setAttribute('aria-label', rotulo);
+      botao.setAttribute('title', rotulo);
+    }
+
     function abrir() {
       painel.removeAttribute('hidden');
       aberto = true;
-      botao.setAttribute('aria-expanded', 'true');
+      atualizarBotaoChat();
       if (disponivel && input) setTimeout(function () { input.focus(); }, 30);
     }
 
     function fecharChat() {
       painel.setAttribute('hidden', '');
       aberto = false;
-      botao.setAttribute('aria-expanded', 'false');
+      atualizarBotaoChat();
       botao.focus();
     }
 

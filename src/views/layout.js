@@ -157,8 +157,23 @@ export function renderLayout(ctx, opcoes = {}) {
   );
   const chatDisponivel = true;
   const chatHtml = mostrarChat
-    ? `<button id="chatbtn" type="button" title="Falar com a assistente de IA" aria-label="Falar com a assistente de IA" aria-controls="chat-painel" aria-expanded="false">
-  <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" focusable="false"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3h11A2.5 2.5 0 0 1 20 5.5v8A2.5 2.5 0 0 1 17.5 16H10l-4.2 3.3c-.6.5-1.3 0-1.3-.8V5.5Z" fill="currentColor"/></svg>
+    ? `<button id="chatbtn" type="button" data-chat-estado="fechado" title="Falar com a assistente de IA" aria-label="Falar com a assistente de IA" aria-controls="chat-painel" aria-expanded="false">
+  <svg class="chatbtn-icone" viewBox="0 0 32 32" width="32" height="32" aria-hidden="true" focusable="false">
+    <g class="chat-robo-cara" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M16 9V5.8"/>
+      <circle cx="16" cy="4.4" r="1.8" fill="currentColor" stroke="none"/>
+      <rect x="4.5" y="9" width="23" height="17" rx="6.5"/>
+      <path d="M2.6 15.5v4"/>
+      <path d="M29.4 15.5v4"/>
+      <circle cx="11.4" cy="16.6" r="2.1" fill="currentColor" stroke="none"/>
+      <circle cx="20.6" cy="16.6" r="2.1" fill="currentColor" stroke="none"/>
+      <path d="M12.4 21.1c1.8 1.8 5.4 1.8 7.2 0"/>
+    </g>
+    <g class="chat-robo-fechar">
+      <circle cx="24.5" cy="7.5" r="6" fill="#1f1400" stroke="#fff3cc" stroke-width="1.1"/>
+      <path d="M22.2 5.2l4.6 4.6M26.8 5.2l-4.6 4.6" fill="none" stroke="#ffe066" stroke-width="1.9" stroke-linecap="round"/>
+    </g>
+  </svg>
 </button>
 <section id="chat-painel" class="chat-painel" hidden role="dialog" aria-label="Chat com a assistente de IA do AideBlog" data-chat-disponivel="${chatDisponivel ? 'true' : 'false'}" data-chat-csrf="${esc(ctx.csrf)}">
   <header class="chat-topo">

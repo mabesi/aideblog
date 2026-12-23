@@ -118,6 +118,68 @@ function respostaMockAb029(textos, { semResposta = false } = {}) {
   };
 }
 
+async function medirBotaoChatAb032(page) {
+  return page.evaluate(() => {
+    const btn = document.getElementById('chatbtn');
+    const svg = btn.querySelector('svg');
+    const cs = getComputedStyle(btn);
+    const parse = (valor) => {
+      const m = String(valor).match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/);
+      return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
+    };
+    const lum = (rgb) => {
+      const canais = rgb.map((v) => {
+        const c = v / 255;
+        return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+      });
+      return 0.2126 * canais[0] + 0.7152 * canais[1] + 0.0722 * canais[2];
+    };
+    const razao = (a, b) => {
+      const la = lum(a);
+      const lb = lum(b);
+      return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
+    };
+    const paradas = [...String(cs.backgroundImage).matchAll(/rgba?\([^)]+\)/g)].map((m) => parse(m[0]));
+    const paleta = paradas.length > 0 ? paradas : [parse(cs.backgroundColor)];
+    const icone = parse(cs.color);
+    const borda = parse(cs.borderTopColor);
+    const fundoPagina = parse(getComputedStyle(document.body).backgroundColor);
+    const rectBotao = btn.getBoundingClientRect();
+    const rectSvg = svg ? svg.getBoundingClientRect() : null;
+    const cabeca = btn.querySelector('.chat-robo-cara rect');
+    const rectCabeca = cabeca ? cabeca.getBoundingClientRect() : null;
+    const fechar = btn.querySelector('.chat-robo-fechar');
+    return {
+      ariaExpanded: btn.getAttribute('aria-expanded'),
+      ariaLabel: btn.getAttribute('aria-label'),
+      title: btn.getAttribute('title'),
+      ariaControls: btn.getAttribute('aria-controls'),
+      estado: btn.getAttribute('data-chat-estado'),
+      svgCount: btn.querySelectorAll('svg').length,
+      svgAriaHidden: svg ? svg.getAttribute('aria-hidden') : null,
+      svgFocusable: svg ? svg.getAttribute('focusable') : null,
+      svgViewModel: svg ? svg.getAttribute('viewBox') : null,
+      svgTexto: svg ? svg.textContent.trim() : '',
+      temEmoji: /[\u{1F300}-\u{1FAFF}]/u.test(btn.textContent),
+      temImg: btn.querySelectorAll('img').length,
+      largura: rectBotao.width,
+      altura: rectBotao.height,
+      svgLargura: rectSvg ? rectSvg.width : 0,
+      svgAltura: rectSvg ? rectSvg.height : 0,
+      cabecaDentro: Boolean(rectCabeca && rectCabeca.left >= rectBotao.left && rectCabeca.right <= rectBotao.right && rectCabeca.top >= rectBotao.top && rectCabeca.bottom <= rectBotao.bottom),
+      cabecaLargura: rectCabeca ? rectCabeca.width : 0,
+      caraDisplay: getComputedStyle(btn.querySelector('.chat-robo-cara')).display,
+      fecharDisplay: fechar ? getComputedStyle(fechar).display : null,
+      fundo: cs.backgroundImage,
+      corIcone: cs.color,
+      corBorda: cs.borderTopColor,
+      opacidade: cs.opacity,
+      contrasteIcone: Math.min(...paleta.map((cor) => razao(icone, cor))),
+      contrasteBotao: Math.max(...paleta.concat([borda]).map((cor) => razao(cor, fundoPagina))),
+    };
+  });
+}
+
 async function principal() {
   const executavel = acharChrome();
   assert.ok(executavel, 'Chrome/Chromium não encontrado; defina CHROME_PATH.');
@@ -1055,6 +1117,121 @@ async function principal() {
     const overflowAbMobile = await pageAb.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     assert.ok(overflowAbMobile <= 2, `overflow horizontal do chat AB-029 no celular: ${overflowAbMobile}px`);
     await contextoAb029.close();
+
+    // AB-032: botão do chat com carinha de robô, cor chamativa, contraste e estados claro/escuro/aberto/fechado
+    const contextoAb032 = await navegador.newContext({ viewport: { width: 1366, height: 900 }, locale: 'pt-BR' });
+    const pageAb032 = await contextoAb032.newPage();
+    pageAb032.on('console', (msg) => {
+      if (msg.type() === 'error') errosConsole.push(`${pageAb032.url()} :: ${msg.text()}`);
+    });
+    pageAb032.on('pageerror', (erro) => errosPagina.push(`${pageAb032.url()} :: ${erro.message}`));
+
+    async function garantirTemaAb032(tema) {
+      const atual = await pageAb032.evaluate(() => document.documentElement.dataset.tema === 'claro' ? 'claro' : 'escuro');
+      if (atual !== tema) {
+        await pageAb032.click('#themebtn');
+        await pageAb032.waitForTimeout(120);
+      }
+      assert.equal(await pageAb032.evaluate(() => document.documentElement.dataset.tema === 'claro' ? 'claro' : 'escuro'), tema);
+    }
+
+    async function conferirBotaoAb032(tema, { aberto }) {
+      const dados = await medirBotaoChatAb032(pageAb032);
+      assert.equal(dados.svgCount, 1, `${tema}: um SVG inline no botão`);
+      assert.equal(dados.svgAriaHidden, 'true', `${tema}: ícone decorativo aria-hidden`);
+      assert.equal(dados.svgFocusable, 'false', `${tema}: ícone fora da tabulação`);
+      assert.equal(dados.svgViewModel, '0 0 32 32');
+      assert.equal(dados.temEmoji, false, `${tema}: sem emoji`);
+      assert.equal(dados.temImg, 0, `${tema}: sem imagem externa`);
+      assert.equal(dados.svgTexto, '');
+      assert.equal(dados.ariaControls, 'chat-painel');
+      assert.ok(dados.largura >= 51 && dados.largura <= 53, `${tema}: largura do botão ${dados.largura}`);
+      assert.ok(dados.altura >= 51 && dados.altura <= 53, `${tema}: altura do botão ${dados.altura}`);
+      assert.ok(dados.svgLargura >= 30 && dados.svgLargura <= 34, `${tema}: ícone legível (${dados.svgLargura})`);
+      assert.ok(Math.abs(dados.svgLargura - dados.svgAltura) <= 0.5, `${tema}: ícone sem deformar`);
+      assert.equal(dados.cabecaDentro, true, `${tema}: cabeça do robô não corta no botão`);
+      assert.ok(dados.cabecaLargura >= 20, `${tema}: rosto reconhecível em tamanho pequeno (${dados.cabecaLargura})`);
+      assert.notEqual(dados.caraDisplay, 'none', `${tema}: carinha do robô visível`);
+      assert.ok(dados.contrasteIcone >= 4.5, `${tema}: contraste do robô no botão ${dados.contrasteIcone.toFixed(2)}`);
+      assert.ok(dados.contrasteBotao >= 3, `${tema}: contraste do botão com a página ${dados.contrasteBotao.toFixed(2)}`);
+      assert.ok(dados.opacidade === '1');
+      if (aberto) {
+        assert.equal(dados.ariaExpanded, 'true', `${tema}: aberto`);
+        assert.equal(dados.estado, 'aberto');
+        assert.match(dados.ariaLabel, /^Fechar chat com a assistente de IA$/);
+        assert.equal(dados.title, dados.ariaLabel);
+        assert.notEqual(dados.fecharDisplay, 'none', `${tema}: badge de fechar visível no estado aberto`);
+        assert.match(dados.fundo, /linear-gradient/);
+      } else {
+        assert.equal(dados.ariaExpanded, 'false', `${tema}: fechado`);
+        assert.equal(dados.estado, 'fechado');
+        assert.match(dados.ariaLabel, /^Falar com a assistente de IA$/);
+        assert.equal(dados.title, dados.ariaLabel);
+        assert.equal(dados.fecharDisplay, 'none', `${tema}: badge de fechar escondido no estado fechado`);
+        assert.match(dados.fundo, /linear-gradient/);
+      }
+      return dados;
+    }
+
+    await pageAb032.goto(`${amb.baseUrl}/faq`, { waitUntil: 'networkidle' });
+    for (const tema of ['escuro', 'claro']) {
+      await garantirTemaAb032(tema);
+      if (await pageAb032.locator('#chat-painel').isVisible()) {
+        await pageAb032.click('#chat-fechar');
+      }
+      const fechado = await conferirBotaoAb032(tema, { aberto: false });
+      await pageAb032.click('#chatbtn');
+      assert.equal(await pageAb032.locator('#chat-painel').isVisible(), true, `${tema}: clique abre o chat`);
+      const aberto = await conferirBotaoAb032(tema, { aberto: true });
+      assert.notEqual(aberto.fundo, fechado.fundo, `${tema}: estado aberto tem cor/fundo distinto`);
+
+      const antes = await pageAb032.locator('#chat-mensagens .chat-msg-assistente').count();
+      await pageAb032.fill('#chat-input', 'O que é IA?');
+      await pageAb032.click('#chat-form button[type="submit"]');
+      await pageAb032.waitForFunction((qtd) => {
+        const lista = document.querySelectorAll('#chat-mensagens .chat-msg-assistente');
+        return lista.length > qtd && /IA é a sigla de inteligência artificial/.test(lista[lista.length - 1].innerText);
+      }, antes, { timeout: 5000 });
+      assert.equal(await pageAb032.locator('#chat-painel').isVisible(), true, `${tema}: conversa aberta`);
+      await pageAb032.click('#chatbtn');
+      assert.equal(await pageAb032.locator('#chat-painel').isVisible(), false, `${tema}: clique no robô aberto fecha o chat`);
+      await conferirBotaoAb032(tema, { aberto: false });
+      await pageAb032.click('#chatbtn');
+      assert.equal(await pageAb032.locator('#chat-painel').isVisible(), true, `${tema}: reabre mantendo conversa`);
+      assert.match(await pageAb032.locator('#chat-mensagens').innerText(), /IA é a sigla de inteligência artificial/);
+      await pageAb032.click('#chat-fechar');
+      await conferirBotaoAb032(tema, { aberto: false });
+    }
+
+    // Celular: mesmo ícone, contraste e estados nos temas escuro e claro, sem cobrir conteúdo ou estourar a tela
+    await pageAb032.setViewportSize({ width: 390, height: 844 });
+    await pageAb032.goto(`${amb.baseUrl}/faq`, { waitUntil: 'networkidle' });
+    for (const tema of ['escuro', 'claro']) {
+      await garantirTemaAb032(tema);
+      if (await pageAb032.locator('#chat-painel').isVisible()) await pageAb032.click('#chat-fechar');
+      const fechado = await conferirBotaoAb032(tema, { aberto: false });
+      const caixaBotao = await pageAb032.locator('#chatbtn').boundingBox();
+      assert.ok(caixaBotao && caixaBotao.x >= 0 && caixaBotao.x + caixaBotao.width <= 390.5, `${tema} celular: botão dentro da tela`);
+      assert.ok(caixaBotao && caixaBotao.y >= 0 && caixaBotao.y + caixaBotao.height <= 844.5, `${tema} celular: botão dentro da altura`);
+      await pageAb032.click('#chatbtn');
+      const aberto = await conferirBotaoAb032(tema, { aberto: true });
+      assert.notEqual(aberto.fundo, fechado.fundo, `${tema} celular: estado distinto`);
+      const caixaPainel = await pageAb032.locator('#chat-painel').boundingBox();
+      assert.ok(caixaPainel && caixaPainel.x >= 0 && caixaPainel.x + caixaPainel.width <= 390.5, `${tema} celular: painel do chat cabe na tela`);
+      assert.ok(caixaPainel && caixaPainel.y >= 0 && caixaPainel.y + caixaPainel.height <= 844.5, `${tema} celular: painel do chat cabe na altura`);
+      const antesCel = await pageAb032.locator('#chat-mensagens .chat-msg-assistente').count();
+      await pageAb032.fill('#chat-input', 'O que é IA?');
+      await pageAb032.click('#chat-form button[type="submit"]');
+      await pageAb032.waitForFunction((qtd) => {
+        const lista = document.querySelectorAll('#chat-mensagens .chat-msg-assistente');
+        return lista.length > qtd && /IA é a sigla de inteligência artificial/.test(lista[lista.length - 1].innerText);
+      }, antesCel, { timeout: 5000 });
+      const overflowAb032 = await pageAb032.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+      assert.ok(overflowAb032 <= 2, `${tema} celular: overflow horizontal ${overflowAb032}px`);
+      await pageAb032.click('#chatbtn');
+      await conferirBotaoAb032(tema, { aberto: false });
+    }
+    await contextoAb032.close();
 
     assert.deepEqual(errosPagina, [], `erros de página no navegador: ${errosPagina.join(' | ')}`);
     const errosConsoleInesperados = errosConsole.filter(
