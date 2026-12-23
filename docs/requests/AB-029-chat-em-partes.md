@@ -43,7 +43,8 @@ Revelar a resposta do chat em segmentos sequenciais, com indicador de digitando 
 4. Menos movimento revela tudo de uma vez.
 5. Erro não bloqueia pergunta direta seguinte na mesma conversa.
 6. Nenhum texto público contém “Não sei essa informação”, “limite do provedor”, provedor, modelo ou identificador interno.
-7. Teste de navegador em desktop e celular, temas claro e escuro.
+7. Segmento revelado nunca corta frase ou palavra no meio; resposta truncada não chega ao visitante.
+8. Teste de navegador em desktop e celular, temas claro e escuro.
 
 Rodar a suíte completa e registrar o total de testes verdes no bloco de mudanças.
 

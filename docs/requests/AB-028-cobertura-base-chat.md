@@ -2,7 +2,7 @@
 
 ## Contexto
 
-Baterias da Mei Lin e do Aide em 22–23/12/2026 mostraram que o gargalo do chat não é mais cota: a rotação segurou a bateria inteira. O gargalo é cobertura. Na retomada da Mei Lin foram 27 perguntas, 6 respondidas e 21 “não sei”. Leiga: 1 de 9 respondida. Aide: 12 de 49 respondidas.
+Baterias da Mei Lin e do Aide em 22–23/12/2026 mostraram que cobertura é o gargalo principal, embora cota e espera interna ainda apareçam e sejam tratadas no AB-030. Na retomada da Mei Lin foram 27 perguntas, 6 respondidas e 21 “não sei”. Leiga: 1 de 9 respondida. Aide: 12 de 49 respondidas.
 
 Este bloco trata só do conteúdo da base pública do chat/FAQ. Não trata de interface nem do pacote ragmotor.
 
