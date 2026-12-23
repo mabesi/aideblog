@@ -464,7 +464,7 @@ test('AB-026: candidato em espera é pulado na pergunta seguinte e volta à posi
   }
 });
 
-test('AB-026: SEM_RESPOSTA, sem resposta da base e limite interno não chamam outro candidato', async () => {
+test('AB-026 (ajustado pela AB-027): sem resposta da base, sem resposta sem evidência e limite interno não chamam outro candidato', async () => {
   const servidor = await iniciarProvedoresFalsos({
     'modelo-g1-1': { modo: 'sem_resposta' },
   });
@@ -497,7 +497,7 @@ test('AB-026: SEM_RESPOSTA, sem resposta da base e limite interno não chamam ou
     const token = await tokenChat(c);
     const semRespostaModelo = await c.postJson('/chat', {
       _csrf: token,
-      mensagem: 'Quero um resumo criativo sobre robótica espacial',
+      mensagem: 'qual a receita de lasanha da vovó?',
     });
     assert.equal(semRespostaModelo.status, 200);
     assert.equal(semRespostaModelo.json.sem_base, true);

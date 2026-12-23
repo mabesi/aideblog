@@ -27,3 +27,4 @@ Cada proposta executada ganha um registro aqui, numerado, com o que foi constru�
 - [AB-024 — Atualizar o chat do AideBlog para ragmotor 0.2.0](./AB-024-atualizar-ragmotor-0-2-0.md)
 - [AB-025 — Fallback de três modelos no chat do AideBlog (substituída pela AB-026)](./AB-025-fallback-tres-modelos.md)
 - [AB-026 — Rotação entre grupos de provedores e modelos no chat](./AB-026-rotacao-provedores-modelos.md)
+- [AB-027 — Rotacionar quando o modelo disser sem resposta com evidência](./AB-027-rotacao-sem-resposta.md)

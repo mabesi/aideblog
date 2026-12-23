@@ -41,6 +41,7 @@ const ROTULOS_URLS_BASE_CHAT = Object.freeze({
 });
 
 const CONTATO_CHAT = Object.freeze({ name: 'página de Contato', address: '/contato' });
+const RETRIEVAL_CHAT = Object.freeze({ directMarginRatio: 1.02, directMarginDelta: 0.02, debug: true });
 const NIVEIS_CONTEXTO = new Set(['simples', 'intermediario', 'avancado', 'tecnico']);
 const cacheChatPorBanco = new WeakMap();
 
@@ -397,7 +398,7 @@ function assinaturaConfiguracaoChat(config, candidatos, synonyms, sessaoOpenCode
       termContext: TERMO_CONTEXTO_CHAT,
       writingRules: REGRAS_REDACAO_CHAT,
       contato: CONTATO_CHAT,
-      retrieval: { directMarginRatio: 1.02, directMarginDelta: 0.02 },
+      retrieval: { ...RETRIEVAL_CHAT },
       timeoutMs: Math.max(1000, Number(config.chatModelTimeoutMs) || 30000),
       openCodeSession: sessaoOpenCode,
       candidatos: candidatos.map((c) => ({
@@ -423,7 +424,7 @@ function criarRegistroMotorChat({ base, config, candidato, indice, posicaoGrupo,
     termContext: TERMO_CONTEXTO_CHAT,
     writingRules: [...REGRAS_REDACAO_CHAT],
     contact: { ...CONTATO_CHAT },
-    retrieval: { directMarginRatio: 1.02, directMarginDelta: 0.02 },
+    retrieval: { ...RETRIEVAL_CHAT },
     model: montarConfigModeloChat(config, candidato, sessaoOpenCode),
     fetch: fetchImpl,
   });
@@ -450,7 +451,7 @@ function criarObservadorDiretoChat({ base, synonyms, fetchImpl }) {
       termContext: TERMO_CONTEXTO_CHAT,
       writingRules: [...REGRAS_REDACAO_CHAT],
       contact: { ...CONTATO_CHAT },
-      retrieval: { directMarginRatio: 1.02, directMarginDelta: 0.02 },
+      retrieval: { ...RETRIEVAL_CHAT },
       fetch: fetchImpl,
     }),
     baseAssinatura: assinaturaBaseChat(base),
@@ -776,11 +777,27 @@ function erroEhModeloIndisponivel(mensagem) {
   return PADROES_MODELO_INDISPONIVEL.some((padrao) => padrao.test(texto));
 }
 
-function registrarTentativaChat(registro, resultado) {
+function removerDiagnosticoChat(resultado) {
+  if (!resultado || typeof resultado !== 'object' || !('diagnostics' in resultado)) return resultado;
+  const { diagnostics, ...limpo } = resultado;
+  void diagnostics;
+  return limpo;
+}
+
+function bancoTemEvidenciaChat(diagnostics) {
+  if (!diagnostics || typeof diagnostics !== 'object') return false;
+  const candidatos = Array.isArray(diagnostics.topCandidates) ? diagnostics.topCandidates : [];
+  const cobertura = Number(diagnostics.weightedCoverage);
+  return candidatos.length > 0 && Number.isFinite(cobertura) && cobertura > 0;
+}
+
+function registrarTentativaChat(registro, resultado, { semRespostaComEvidencia = false } = {}) {
   const situacao = !resultado.ok
     ? `erro ${resultado.error?.type || 'temporary'}`
     : resultado.semResposta
-      ? 'sem_resposta'
+      ? semRespostaComEvidencia
+        ? 'sem_resposta_evidencia'
+        : 'sem_resposta'
       : resultado.source === 'direct'
         ? 'direto'
         : 'respondido';
@@ -862,12 +879,14 @@ export async function gerarRespostaChat({
       cooldownsAtivos.push(detalheCooldownAtivo(cooldownCandidato, agoraMs));
       continue;
     }
+    let diagnostico = null;
     try {
       const bruto = await registro.motor.ask(texto, { context: contextoMotor });
       if (!bruto || typeof bruto !== 'object') {
         throw new TypeError('Resposta interna inválida do motor.');
       }
-      resultado = bruto;
+      diagnostico = bruto.diagnostics;
+      resultado = removerDiagnosticoChat(bruto);
     } catch (erro) {
       erroInterno = true;
       console.error(
@@ -878,10 +897,14 @@ export async function gerarRespostaChat({
       break;
     }
     registrarAvisosMotor(resultado, registro);
-    registrarTentativaChat(registro, resultado);
+    const semRespostaComEvidencia = Boolean(
+      resultado.ok && resultado.semResposta && bancoTemEvidenciaChat(diagnostico),
+    );
+    registrarTentativaChat(registro, resultado, { semRespostaComEvidencia });
     if (resultado.ok) {
       entrada.cooldowns.delete(registro.chaveCandidato);
-      break;
+      if (!semRespostaComEvidencia) break;
+      continue;
     }
     const erro = resultado.error || { type: 'temporary' };
     const tipo = erro.type || 'temporary';
@@ -933,8 +956,9 @@ export async function gerarRespostaChat({
   } else if (!resultado) {
     if (entrada.observador?.motor) {
       try {
-        const direto = await entrada.observador.motor.ask(texto, { context: contextoMotor });
-        if (direto?.ok && direto.source === 'direct') {
+        const brutoDireto = await entrada.observador.motor.ask(texto, { context: contextoMotor });
+        if (brutoDireto?.ok && brutoDireto.source === 'direct') {
+          const direto = removerDiagnosticoChat(brutoDireto);
           registrarAvisosMotor(direto, entrada.observador);
           resultado = direto;
         }

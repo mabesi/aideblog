@@ -2,6 +2,8 @@
 
 Data: 23/12/2026
 
+> Complementada pela [AB-027 — Rotação quando o modelo disser sem resposta com evidência](./AB-027-rotacao-sem-resposta.md): `SEM_RESPOSTA` com evidência na base passa a subir para o próximo candidato.
+
 ## Formato de configuração
 
 - Grupos numerados a partir de 1, sem limite fixo de grupos nem de modelos por grupo:
