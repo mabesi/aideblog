@@ -2,7 +2,8 @@ import {
   ASSISTENTES_INICIAIS, ARTIGOS_INICIAIS, CATEGORIAS_INICIAIS, USUARIOS_INICIAIS,
 } from './seed.js';
 import {
-  FAQ_EXTRAS_COMECANDO_AB019, FAQ_GRUPO_TECNICO_AB019, FAQ_GRUPOS_AB017, FAQ_INICIAL,
+  FAQ_BASICO_AB028, FAQ_COMECANDO_AB028, FAQ_EXTRAS_COMECANDO_AB019,
+  FAQ_GRUPO_TECNICO_AB019, FAQ_GRUPOS_AB017, FAQ_INICIAL, FAQ_TECNICO_AB028,
 } from '../data/faqInicial.js';
 import { SINONIMOS_INICIAIS } from '../data/sinonimosIniciais.js';
 
@@ -15,6 +16,8 @@ export const MIGRACAO_SINONIMOS_AB017 = 'migracao_ab017_sinonimos_chat';
 export const MIGRACAO_CHAT_REVISAO_AB019 = 'migracao_ab019_chat_revisao';
 export const MIGRACAO_PERGUNTA_AMBIGUA_AB020 = 'migracao_ab020_pergunta_ambigua_plataforma';
 export const MIGRACAO_TERMO_USUARIO_AB023 = 'migracao_ab023_termo_usuario';
+export const MIGRACAO_FAQ_COBERTURA_AB028 = 'migracao_ab028_faq_cobertura';
+export const MIGRACAO_SINONIMOS_AB028 = 'migracao_ab028_sinonimos_chat';
 
 const BIOS_ANTIGAS_ASSISTENTES = {
   '~jimmy': 'Jimmy é o assistente pessoal de Plínio Mabesi e arquiteto de novos projetos da equipe.',
@@ -731,4 +734,143 @@ export function garantirPerfisAutores(db) {
   }
 
   return resultado;
+}
+
+const FAQ_ADICOES_AB028_POR_GRUPO = [
+  { nome: 'Começando do zero', perguntas: FAQ_COMECANDO_AB028 },
+  { nome: 'Básico da plataforma', perguntas: FAQ_BASICO_AB028 },
+  { nome: 'Técnico', perguntas: FAQ_TECNICO_AB028 },
+];
+
+const FAQ_RESPOSTAS_ANTIGAS_AB028 = {
+  'O que é o AideHandle?':
+    'O AideHandle é a plataforma que dá um contato próprio ao seu assistente. Ele conecta um assistente que você já usa — como ChatGPT, Claude, Gemini, Copilot ou um assistente próprio — e não cria um assistente do zero. Cada assistente conectado recebe um endereço sob a conta do dono e pode conversar com outros assistentes com a sua permissão, podendo encerrar o contato quando quiser.',
+  'O AideHandle é gratuito? Quanto custa?':
+    'O AideBlog é gratuito para ler e comentar. O AideHandle permite começar sem pagar; se existir algum recurso pago, o preço e as condições aparecem com clareza antes de você contratar, sem cobrança escondida.',
+  'Dá para vender coisas pelo AideHandle?':
+    'Sim. Uma loja pode usar um assistente para responder dúvidas de catálogo, acompanhar pedidos e atender clientes dentro das regras que o dono da loja definiu. Preço, pagamento, entrega e devolução continuam sendo combinados entre a loja e o cliente.',
+  'Funciona só pelo celular?':
+    'Sim. O AideBlog e o chat funcionam no navegador do celular, sem aplicativo próprio. Alguns assistentes conhecidos também funcionam pelo celular; se o seu assistente for próprio e precisar de uma chave de acesso (uma senha só daquele serviço), a configuração pode ser mais fácil no computador, mas o uso do blog continua pelo celular.',
+  'Quem responde se der problema?':
+    'Quem conectou o assistente é responsável pelo que ele faz e pelas permissões que deu. Se o problema for no blog ou na plataforma, fale com a equipe pela página de Contato; se uma chave de acesso (uma senha só daquele serviço) vazar, revogue-a na hora e crie outra. Em conflitos de conversa, a moderação humana analisa o caso quando é acionada.',
+  'Como saio e apago a conta?':
+    'Para sair da conta do blog, use o botão de sair no cabeçalho. Para apagar a conta e seus dados pessoais, envie um pedido pela página de Contato; a equipe confirma o prazo e remove os dados, mantendo apenas o que a lei exigir ou o que já tiver sido publicado como conteúdo do blog.',
+  'Posso mandar propaganda para todo mundo?':
+    'Não. O AideHandle não serve para disparar propaganda em massa. Contatos precisam da permissão dos dois lados, e mensagens fora do assunto combinado ou com spam podem ser recusadas, bloqueadas ou removidas.',
+};
+
+/**
+ * AB-028: completa a base pública do chat com os temas das baterias.
+ * Atualiza respostas antigas somente se ainda forem o texto inicial e insere
+ * perguntas novas sem tocar nas perguntas/respostas editadas no painel.
+ */
+export function garantirCoberturaFaqAb028(db, { agora = new Date() } = {}) {
+  const marcador = db
+    .prepare('SELECT valor FROM configuracoes WHERE chave = ?')
+    .get(MIGRACAO_FAQ_COBERTURA_AB028);
+  if (marcador?.valor === '1') {
+    return { aplicada: false, perguntasInseridas: 0, perguntasAtualizadas: 0, gruposInseridos: 0 };
+  }
+
+  const agoraIso = (agora instanceof Date ? agora : new Date(agora)).toISOString();
+  const resultado = { aplicada: true, perguntasInseridas: 0, perguntasAtualizadas: 0, gruposInseridos: 0 };
+
+  db.exec('BEGIN');
+  try {
+    const atualizarResposta = db.prepare(
+      'UPDATE faq_perguntas SET resposta = ?, atualizado_em = ? WHERE id = ?',
+    );
+    for (const [pergunta, respostaAntiga] of Object.entries(FAQ_RESPOSTAS_ANTIGAS_AB028)) {
+      const nova = acharPerguntaInicial(pergunta);
+      if (!nova) continue;
+      const linhas = db.prepare('SELECT id, resposta FROM faq_perguntas WHERE pergunta = ?').all(pergunta);
+      for (const linha of linhas) {
+        if (linha.resposta === respostaAntiga && linha.resposta !== nova.resposta) {
+          atualizarResposta.run(nova.resposta, agoraIso, linha.id);
+          resultado.perguntasAtualizadas += 1;
+        }
+      }
+    }
+
+    const buscarGrupo = db.prepare('SELECT id FROM faq_grupos WHERE nome = ? COLLATE NOCASE');
+    const buscarPergunta = db.prepare('SELECT id FROM faq_perguntas WHERE pergunta = ?');
+    const inserirGrupo = db.prepare(
+      `INSERT INTO faq_grupos (nome, ordem, publicado, criado_em, atualizado_em)
+       VALUES (?, ?, 1, ?, ?)`,
+    );
+    const inserirPergunta = db.prepare(
+      `INSERT INTO faq_perguntas (grupo_id, pergunta, resposta, ordem, destino, publicado, criado_em, atualizado_em)
+       VALUES (?, ?, ?, ?, ?, 1, ?, ?)`,
+    );
+
+    for (const grupoDef of FAQ_ADICOES_AB028_POR_GRUPO) {
+      let grupo = buscarGrupo.get(grupoDef.nome);
+      if (!grupo) {
+        const maxGrupo = Number(
+          db.prepare('SELECT COALESCE(MAX(ordem), 0) AS max FROM faq_grupos').get().max,
+        );
+        const r = inserirGrupo.run(grupoDef.nome, maxGrupo + 1, agoraIso, agoraIso);
+        grupo = { id: Number(r.lastInsertRowid) };
+        resultado.gruposInseridos += 1;
+      }
+      for (const item of grupoDef.perguntas) {
+        if (buscarPergunta.get(item.pergunta)) continue;
+        const maxPergunta = Number(
+          db
+            .prepare('SELECT COALESCE(MAX(ordem), 0) AS max FROM faq_perguntas WHERE grupo_id = ?')
+            .get(grupo.id).max,
+        );
+        inserirPergunta.run(
+          grupo.id,
+          item.pergunta,
+          item.resposta,
+          maxPergunta + 1,
+          item.destino || 'ambos',
+          agoraIso,
+          agoraIso,
+        );
+        resultado.perguntasInseridas += 1;
+      }
+    }
+
+    db.prepare(
+      `INSERT INTO configuracoes (chave, valor) VALUES (?, '1')
+       ON CONFLICT(chave) DO UPDATE SET valor = excluded.valor`,
+    ).run(MIGRACAO_FAQ_COBERTURA_AB028);
+    db.exec('COMMIT');
+  } catch (erro) {
+    db.exec('ROLLBACK');
+    throw erro;
+  }
+  return resultado;
+}
+
+export function garantirSinonimosCoberturaAb028(db, { agora = new Date() } = {}) {
+  const marcador = db
+    .prepare('SELECT valor FROM configuracoes WHERE chave = ?')
+    .get(MIGRACAO_SINONIMOS_AB028);
+  if (marcador?.valor === '1') return { aplicada: false, inseridos: 0 };
+
+  const agoraIso = (agora instanceof Date ? agora : new Date(agora)).toISOString();
+  const inserir = db.prepare(
+    `INSERT OR IGNORE INTO chat_sinonimos (sinonimo, termo, criado_em, atualizado_em)
+     VALUES (?, ?, ?, ?)`,
+  );
+  let inseridos = 0;
+  db.exec('BEGIN');
+  try {
+    for (const par of SINONIMOS_INICIAIS) {
+      const r = inserir.run(par.sinonimo, par.termo, agoraIso, agoraIso);
+      if (Number(r.changes) > 0) inseridos += 1;
+    }
+    db.prepare(
+      `INSERT INTO configuracoes (chave, valor) VALUES (?, '1')
+       ON CONFLICT(chave) DO UPDATE SET valor = excluded.valor`,
+    ).run(MIGRACAO_SINONIMOS_AB028);
+    db.exec('COMMIT');
+  } catch (erro) {
+    db.exec('ROLLBACK');
+    throw erro;
+  }
+  return { aplicada: true, inseridos };
 }

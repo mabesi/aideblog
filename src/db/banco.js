@@ -7,6 +7,7 @@ import {
   aplicarMigracoesDeDados, garantirFaqInicial, garantirDestinosFaqAb015,
   garantirFaqAmpliadoAb017, garantirSinonimosChatAb017, garantirChatRevisaoAb019,
   garantirPerguntaAmbiguaPlataformaAb020, garantirTermoUsuarioChatAb023, garantirPerfisAutores,
+  garantirCoberturaFaqAb028, garantirSinonimosCoberturaAb028,
 } from './migracoes.js';
 
 export function abrirBanco({
@@ -38,6 +39,8 @@ export function abrirBanco({
   db.infoChatRevisaoAb019 = garantirChatRevisaoAb019(db, { agora });
   db.infoPerguntaAmbiguaAb020 = garantirPerguntaAmbiguaPlataformaAb020(db, { agora });
   db.infoTermoUsuarioAb023 = garantirTermoUsuarioChatAb023(db, { agora });
+  db.infoFaqCoberturaAb028 = garantirCoberturaFaqAb028(db, { agora });
+  db.infoSinonimosAb028 = garantirSinonimosCoberturaAb028(db, { agora });
   db.infoPerfisAutores = garantirPerfisAutores(db);
   db.infoSeed = info;
   return db;

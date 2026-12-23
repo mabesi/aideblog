@@ -108,7 +108,7 @@ test('SEO das páginas públicas: title, description, canonical, robots, Open Gr
     const faq = await c.get('/faq');
     const faqLd = acharTipo(extrairJsonLd(faq.texto), 'FAQPage');
     assert.ok(faqLd);
-    assert.equal(faqLd.mainEntity.length, 43);
+    assert.equal(faqLd.mainEntity.length, 63);
     assert.equal(faqLd.mainEntity[0]['@type'], 'Question');
     assert.ok(faqLd.mainEntity[0].acceptedAnswer.text.length > 20);
 

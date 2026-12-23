@@ -4,6 +4,7 @@ import http from 'node:http';
 import { criarAmbienteTeste, Cliente } from './helpers.js';
 import {
   FAQ_INICIAL, FAQ_EXTRAS_COMECANDO_AB019, FAQ_GRUPO_TECNICO_AB019,
+  FAQ_COMECANDO_AB028, FAQ_BASICO_AB028,
 } from '../src/data/faqInicial.js';
 import { ARTIGOS_INICIAIS } from '../src/db/seed.js';
 import {
@@ -49,16 +50,16 @@ const todasPerguntas = FAQ_INICIAL.flatMap((g) => g.perguntas.map((p) => ({ ...p
 const textoFaqInicial = todasPerguntas.map((p) => `${p.pergunta} ${p.resposta}`).join('\n');
 const respostasFaqInicial = todasPerguntas.map((p) => p.resposta).join('\n');
 
-test('AB-019: FAQ inicial tem 43 perguntas em 7 grupos, cobre a entrada e corrige promessas, idade, suspensão e segurança', () => {
+test('AB-019: FAQ inicial tem 63 perguntas em 7 grupos, cobre a entrada e corrige promessas, idade, suspensão e segurança', () => {
   assert.deepEqual(
     FAQ_INICIAL.map((g) => g.nome),
     ['Começando do zero', 'Básico da plataforma', 'Técnico', 'O blog', 'A plataforma', 'Assistentes no dia a dia', 'Participação e contato'],
   );
-  assert.equal(todasPerguntas.length, 43);
-  assert.equal(FAQ_INICIAL[0].perguntas.length, 21);
+  assert.equal(todasPerguntas.length, 63);
+  assert.equal(FAQ_INICIAL[0].perguntas.length, 26);
   assert.equal(FAQ_EXTRAS_COMECANDO_AB019.length, 12);
   assert.equal(FAQ_GRUPO_TECNICO_AB019.perguntas.length, 4);
-  assert.equal(todasPerguntas.filter((p) => p.destino === 'ambos').length, 38);
+  assert.equal(todasPerguntas.filter((p) => p.destino === 'ambos').length, 58);
 
   // O que é isso aqui, para quem serve, como entro, instalar, exemplo, vender, quem responde, sair/apagar, celular, WhatsApp, propaganda
   for (const trecho of [
@@ -111,7 +112,7 @@ test('AB-019: FAQ inicial tem 43 perguntas em 7 grupos, cobre a entrada e corrig
 
   const tecnico = FAQ_INICIAL.find((g) => g.nome === 'Técnico');
   assert.deepEqual(
-    tecnico.perguntas.map((p) => p.pergunta),
+    tecnico.perguntas.slice(0, 4).map((p) => p.pergunta),
     [
       'O que é um escopo de permissão em uma chave de API?',
       'Como funciona a revogação de uma chave de API?',
@@ -194,7 +195,7 @@ test('AB-019: artigos e páginas públicas conectam o assistente que já existe 
     // FAQ público traz as 43 perguntas e o grupo Técnico sem crases cruas
     const faqJson = await c.get('/faq.json');
     assert.equal(faqJson.status, 200);
-    assert.equal(faqJson.json.grupos.flatMap((g) => g.perguntas).length, 43);
+    assert.equal(faqJson.json.grupos.flatMap((g) => g.perguntas).length, 63);
     assert.equal(faqJson.json.grupos[2].nome, 'Técnico');
     const textoJson = JSON.stringify(faqJson.json);
     assert.doesNotMatch(textoJson, /13 anos|suspensão|`/i);
@@ -215,7 +216,12 @@ test('AB-019: migração atualiza FAQ/artigos antigos, insere as 12 perguntas de
     );
 
     // Volta o banco ao estado AB-017 (26 perguntas, 6 grupos) e aos textos antigos
-    for (const item of [...FAQ_EXTRAS_COMECANDO_AB019, ...FAQ_GRUPO_TECNICO_AB019.perguntas]) {
+    for (const item of [
+      ...FAQ_EXTRAS_COMECANDO_AB019,
+      ...FAQ_GRUPO_TECNICO_AB019.perguntas,
+      ...FAQ_COMECANDO_AB028,
+      ...FAQ_BASICO_AB028,
+    ]) {
       db.prepare('DELETE FROM faq_perguntas WHERE pergunta = ?').run(item.pergunta);
     }
     db.prepare('DELETE FROM faq_perguntas WHERE pergunta = ?').run('Como publicar um artigo no AideBlog?');

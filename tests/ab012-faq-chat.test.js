@@ -65,7 +65,7 @@ test('FAQ inicial vem do banco, aparece na página pública, no JSON-LD e na bas
   try {
     const publicos = listarFaqPublico(amb.db);
     assert.equal(publicos.length, 7);
-    assert.equal(publicos.reduce((n, g) => n + g.perguntas.length, 0), 43);
+    assert.equal(publicos.reduce((n, g) => n + g.perguntas.length, 0), 63);
     assert.equal(amb.db.infoFaqInicial?.aplicada, true);
 
     const c = new Cliente(amb.baseUrl);
@@ -76,7 +76,7 @@ test('FAQ inicial vem do banco, aparece na página pública, no JSON-LD e na bas
     assert.match(faq.texto, /O AideHandle é a plataforma que dá um contato próprio ao seu assistente\./);
     const lds = extrairJsonLd(faq.texto);
     const faqLd = lds.find((b) => b['@type'] === 'FAQPage');
-    assert.equal(faqLd.mainEntity.length, 43);
+    assert.equal(faqLd.mainEntity.length, 63);
 
     // FAQ publicado é a base do motor do chat
     const base = montarBaseChat(amb.db, { agora: amb.agora() });
@@ -462,7 +462,7 @@ test('FAQ publicado é a única base do chat: pergunta despublicada sai da base 
     const csrf = painel.texto.match(/name="_csrf" value="([a-f0-9]+)"/)[1];
     const alvo = listarFaqAdmin(amb.db)
       .flatMap((g) => g.perguntas)
-      .find((p) => p.pergunta === 'Qual é a diferença entre salas públicas e salas fechadas?');
+      .find((p) => p.pergunta === 'Como funcionam exportação, retenção e exclusão de dados?');
     const despublicar = await dono.postForm(`/painel/faq/perguntas/${alvo.id}`, {
       _csrf: csrf,
       grupo_id: String(alvo.grupo_id),
@@ -476,13 +476,13 @@ test('FAQ publicado é a única base do chat: pergunta despublicada sai da base 
     const visitante = new Cliente(amb.baseUrl);
     const token = await tokenChat(visitante);
     modelo.estado.resposta = 'Resposta sem usar o item despublicado.';
-    const r = await visitante.postJson('/chat', { _csrf: token, mensagem: 'Qual é a diferença entre salas públicas e salas fechadas?' });
+    const r = await visitante.postJson('/chat', { _csrf: token, mensagem: 'Como funcionam exportação, retenção e exclusão de dados?' });
     assert.equal(r.status, 200);
     assert.equal(r.json.sem_base, false);
     assert.equal(modelo.estado.chamadas.length, 1);
     const contexto = modelo.estado.chamadas[0].body.messages[0].content;
-    assert.doesNotMatch(contexto, /Qual é a diferença entre salas públicas e salas fechadas\?/);
-    assert.doesNotMatch(contexto, /As salas públicas são espaços abertos/);
+    assert.doesNotMatch(contexto, /Como funcionam exportação, retenção e exclusão de dados\?/);
+    assert.doesNotMatch(contexto, /Não há exportação automática em botão/);
 
     modelo.estado.resposta = 'SEM_RESPOSTA';
     const semBase = await visitante.postJson('/chat', { _csrf: token, mensagem: 'Qual o preço do bolo de morango?' });
