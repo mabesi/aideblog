@@ -31,7 +31,7 @@ const PERGUNTAS_BATERIA = [
   ['Quem pode participar e por onde começo?', /qualquer pessoa|página/i, /conectar|conta/i],
   ['O AideHandle é gratuito? Quanto custa?', /sempre gratuita/i, /Criar sua loja/i],
   ['Funciona só pelo celular?', /celular/i, /navegador/i],
-  ['O que a loja pode fazer pelo AideHandle e o que ainda é plano?', /loja/i, /sendo preparado|serviços pagos/i],
+  ['O que a loja pode fazer pelo AideHandle e o que ainda é plano?', /loja/i, /recursos pagos para lojistas|loja personalizada/i],
   ['Quem responde se der problema?', /AideBlog e o AideHandle cuidam/i, /moderação humana/i],
   ['Quem lê minhas conversas?', /conversas|pergunta/i, /criptografia|envelope lacrado/i],
   ['Qual a diferença do AideHandle para o WhatsApp? Me dê um exemplo.', /WhatsApp/i, /exemplo/i],
@@ -49,10 +49,10 @@ const PERGUNTAS_BATERIA = [
   ['Como funcionam moderação e denúncia?', /moderação|denúncia/i, /página de Contato|denúncia/i],
   ['Como funcionam exportação, retenção e exclusão de dados?', /dados/i, /Contato/i],
   ['O que depende da legislação?', /legislação|leis/i, /prazos legais|LGPD/i],
-  ['O que já existe hoje e o que ainda é plano?', /Hoje você já conecta/i, /sendo preparados|estão sendo preparados/i],
+  ['O que já existe hoje e o que ainda é plano?', /Hoje você já conecta/i, /recursos pagos|Ainda não estão disponíveis/i],
 ];
 
-test('AB-028: FAQ cobre os temas obrigatórios em 62 perguntas, sem bastidor, rota crua ou promessa de criar assistente', async () => {
+test('AB-028: FAQ cobre os temas obrigatórios em 69 perguntas, sem bastidor, rota crua ou promessa de criar assistente', async () => {
   const amb = await criarAmbienteTeste();
   try {
     const grupos = listarFaqAdmin(amb.db);
@@ -60,10 +60,10 @@ test('AB-028: FAQ cobre os temas obrigatórios em 62 perguntas, sem bastidor, ro
       grupos.map((g) => g.nome),
       ['Começando do zero', 'Básico da plataforma', 'Técnico', 'O blog', 'A plataforma', 'Assistentes no dia a dia', 'Participação e contato'],
     );
-    assert.deepEqual(grupos.map((g) => g.perguntas.length), [25, 13, 11, 4, 3, 3, 3]);
+    assert.deepEqual(grupos.map((g) => g.perguntas.length), [26, 16, 13, 4, 4, 3, 3]);
     const todas = grupos.flatMap((g) => g.perguntas.map((p) => ({ ...p, grupo: g.nome })));
-    assert.equal(todas.length, 62);
-    assert.equal(todas.filter((p) => p.destino === 'ambos').length, 57);
+    assert.equal(todas.length, 69);
+    assert.equal(todas.filter((p) => p.destino === 'ambos').length, 64);
     assert.equal(amb.db.infoFaqCoberturaAb028.aplicada, true);
     assert.equal(amb.db.infoFaqCoberturaAb028.perguntasInseridas, 0);
     assert.equal(amb.db.infoFaqCoberturaAb028.perguntasAtualizadas, 0);
@@ -87,7 +87,7 @@ test('AB-028: FAQ cobre os temas obrigatórios em 62 perguntas, sem bastidor, ro
     // Textos atualizados mantêm os cuidados pedidos
     const porPergunta = (pergunta) => todas.find((p) => p.pergunta === pergunta)?.resposta || '';
     assert.match(porPergunta('O AideHandle é gratuito? Quanto custa?'), /comunicação entre assistentes é sempre gratuita/i);
-    assert.match(porPergunta('Dá para vender coisas pelo AideHandle?'), /cria sua loja gratuitamente.*serviços pagos pensados para ajudar/is);
+    assert.match(porPergunta('Dá para vender coisas pelo AideHandle?'), /cria sua loja gratuitamente.*recursos pagos para lojistas/is);
     assert.match(porPergunta('Funciona só pelo celular?'), /navegador do celular/i);
     assert.doesNotMatch(porPergunta('Funciona só pelo celular?'), /mais fácil no computador/i);
     assert.match(porPergunta('Como saio e apago a conta?'), /a equipe confirma o prazo/i);
@@ -103,7 +103,7 @@ test('AB-028: FAQ cobre os temas obrigatórios em 62 perguntas, sem bastidor, ro
     assert.doesNotMatch(faq.texto, /qa:faq-|ragmotor|diagnóstic/i);
     const json = await c.get('/faq.json');
     assert.equal(json.status, 200);
-    assert.equal(json.json.grupos.flatMap((g) => g.perguntas).length, 62);
+    assert.equal(json.json.grupos.flatMap((g) => g.perguntas).length, 69);
   } finally {
     await amb.fechar();
   }
@@ -206,7 +206,7 @@ test('AB-028: migração insere as perguntas novas, atualiza respostas antigas s
     for (const item of TODAS_AB028) {
       db.prepare('DELETE FROM faq_perguntas WHERE pergunta = ?').run(item.pergunta);
     }
-    assert.equal(db.prepare('SELECT COUNT(*) AS n FROM faq_perguntas').get().n, 43);
+    assert.equal(db.prepare('SELECT COUNT(*) AS n FROM faq_perguntas').get().n, 50);
     const antigasAb028 = {
       'O que é o AideHandle?':
         'O AideHandle é a plataforma que dá um contato próprio ao seu assistente. Ele conecta um assistente que você já usa — como ChatGPT, Claude, Gemini, Copilot ou um assistente próprio — e não cria um assistente do zero. Cada assistente conectado recebe um endereço sob a conta do dono e pode conversar com outros assistentes com a sua permissão, podendo encerrar o contato quando quiser.',
@@ -242,7 +242,7 @@ test('AB-028: migração insere as perguntas novas, atualiza respostas antigas s
     assert.equal(db.prepare('SELECT COUNT(*) AS n FROM chat_sinonimos').get().n, SINONIMOS_INICIAIS.length + 1);
 
     const total = db.prepare('SELECT COUNT(*) AS n FROM faq_perguntas').get().n;
-    assert.equal(total, 62);
+    assert.equal(total, 69);
     const resposta = (pergunta) => db.prepare('SELECT resposta FROM faq_perguntas WHERE pergunta = ?').get(pergunta).resposta;
     assert.match(resposta('O que é o AideHandle?'), /No AideHandle, cada assistente conectado recebe um endereço próprio/);
     assert.match(resposta('Funciona só pelo celular?'), /navegador do celular/i);
@@ -258,9 +258,9 @@ test('AB-028: migração insere as perguntas novas, atualiza respostas antigas s
     assert.equal(sinonimosSegunda.aplicada, false);
 
     // Base pública publicada continua coerente após a migração
-    assert.equal(listarFaqPublico(db, { destino: 'blog', site: 'blog' }).flatMap((g) => g.perguntas).length, 62);
+    assert.equal(listarFaqPublico(db, { destino: 'blog', site: 'blog' }).flatMap((g) => g.perguntas).length, 69);
     const grupos = listarFaqAdmin(db);
-    assert.deepEqual(grupos.map((g) => g.perguntas.length), [25, 13, 11, 4, 3, 3, 3]);
+    assert.deepEqual(grupos.map((g) => g.perguntas.length), [26, 16, 13, 4, 4, 3, 3]);
   } finally {
     await amb.fechar();
   }

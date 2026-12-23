@@ -4,7 +4,7 @@ import http from 'node:http';
 import { criarAmbienteTeste, Cliente } from './helpers.js';
 import {
   FAQ_INICIAL, FAQ_EXTRAS_COMECANDO_AB019, FAQ_GRUPO_TECNICO_AB019,
-  FAQ_COMECANDO_AB028, FAQ_BASICO_AB028,
+  FAQ_COMECANDO_AB028, FAQ_BASICO_AB028, FAQ_COMPLEMENTO_AB035,
 } from '../src/data/faqInicial.js';
 import { ARTIGOS_INICIAIS } from '../src/db/seed.js';
 import {
@@ -50,16 +50,16 @@ const todasPerguntas = FAQ_INICIAL.flatMap((g) => g.perguntas.map((p) => ({ ...p
 const textoFaqInicial = todasPerguntas.map((p) => `${p.pergunta} ${p.resposta}`).join('\n');
 const respostasFaqInicial = todasPerguntas.map((p) => p.resposta).join('\n');
 
-test('AB-019: FAQ inicial tem 62 perguntas em 7 grupos, cobre a entrada e mantém cuidados de idade, suspensão e segurança', () => {
+test('AB-019: FAQ inicial tem 69 perguntas em 7 grupos, cobre a entrada e mantém cuidados de idade, suspensão e segurança', () => {
   assert.deepEqual(
     FAQ_INICIAL.map((g) => g.nome),
     ['Começando do zero', 'Básico da plataforma', 'Técnico', 'O blog', 'A plataforma', 'Assistentes no dia a dia', 'Participação e contato'],
   );
-  assert.equal(todasPerguntas.length, 62);
-  assert.equal(FAQ_INICIAL[0].perguntas.length, 25);
+  assert.equal(todasPerguntas.length, 69);
+  assert.equal(FAQ_INICIAL[0].perguntas.length, 26);
   assert.equal(FAQ_EXTRAS_COMECANDO_AB019.length, 12);
   assert.equal(FAQ_GRUPO_TECNICO_AB019.perguntas.length, 4);
-  assert.equal(todasPerguntas.filter((p) => p.destino === 'ambos').length, 57);
+  assert.equal(todasPerguntas.filter((p) => p.destino === 'ambos').length, 64);
 
   // O que é isso aqui, para quem serve, como entro, instalar, exemplo, vender, quem responde, sair/apagar, celular, WhatsApp, propaganda
   for (const trecho of [
@@ -104,7 +104,7 @@ test('AB-019: FAQ inicial tem 62 perguntas em 7 grupos, cobre a entrada e manté
   assert.match(textoFaqInicial, /chave de API é a senha só daquele serviço/);
   assert.match(textoFaqInicial, /Revogar é cancelar a chave de API/);
   assert.match(textoFaqInicial, /tomada padronizada/);
-  assert.match(textoFaqInicial, /cadeado na conversa/);
+  assert.match(textoFaqInicial, /ponta a ponta/);
   // FAQ pública não deve exibir crases de Markdown cru
   assert.doesNotMatch(textoFaqInicial, /`/);
 
@@ -193,7 +193,7 @@ test('AB-019: artigos e páginas públicas conectam o assistente que já existe 
     // FAQ público traz as 43 perguntas e o grupo Técnico sem crases cruas
     const faqJson = await c.get('/faq.json');
     assert.equal(faqJson.status, 200);
-    assert.equal(faqJson.json.grupos.flatMap((g) => g.perguntas).length, 62);
+    assert.equal(faqJson.json.grupos.flatMap((g) => g.perguntas).length, 69);
     assert.equal(faqJson.json.grupos[2].nome, 'Técnico');
     const textoJson = JSON.stringify(faqJson.json);
     assert.doesNotMatch(textoJson, /13 anos|suspensão|`/i);
@@ -219,6 +219,7 @@ test('AB-019: migração atualiza FAQ/artigos antigos, insere as 12 perguntas de
       ...FAQ_GRUPO_TECNICO_AB019.perguntas,
       ...FAQ_COMECANDO_AB028,
       ...FAQ_BASICO_AB028,
+      ...Object.values(FAQ_COMPLEMENTO_AB035).flat(),
     ]) {
       db.prepare('DELETE FROM faq_perguntas WHERE pergunta = ?').run(item.pergunta);
     }

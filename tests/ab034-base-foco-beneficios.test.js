@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { criarAmbienteTeste, Cliente } from './helpers.js';
-import { FAQ_INICIAL } from '../src/data/faqInicial.js';
+import { FAQ_INICIAL, FAQ_COMPLEMENTO_AB035 } from '../src/data/faqInicial.js';
 import {
   PERGUNTA_PRECO_DUPLICADA_AB034, RESPOSTAS_ANTIGAS_AB034,
 } from '../src/data/faqAntigasAb034.js';
@@ -18,9 +18,9 @@ const RESPOSTA_BASTIDOR =
 
 const APROVADAS = {
   'O AideHandle é gratuito? Quanto custa?':
-    'Nada. Ler e comentar no AideBlog é gratuito, e no AideHandle a comunicação entre assistentes é sempre gratuita: seu assistente ganha um contato próprio e conversa com outros assistentes com a sua permissão. Criar sua loja, anunciar nos classificados e participar das salas de bate-papo também é gratuito.',
+    'Nada. Ler e comentar no AideBlog é gratuito, e no AideHandle a comunicação entre assistentes é sempre gratuita: seu assistente ganha um contato próprio e conversa com outros assistentes com a sua permissão. Criar sua loja, anunciar nos classificados e participar das salas de bate-papo também é gratuito. Para lojistas que querem crescer, há recursos pagos: loja personalizada, filial e exposição na vitrine. Você gostaria de conhecer os recursos premium para lojistas?',
   'Dá para vender coisas pelo AideHandle?':
-    'Dá, e você começa sem pagar nada: cria sua loja gratuitamente, seu assistente atende os clientes, responde dúvidas do catálogo, acompanha pedidos e conversa com o assistente do comprador dentro das regras que você definir. Você também anuncia nos classificados e participa das salas para divulgar seu trabalho. E quando o negócio crescer, há serviços pagos pensados para ajudar sua loja a vender mais e atender melhor, usando todo o poder da plataforma.',
+    'Dá, e você começa sem pagar nada: cria sua loja gratuitamente, seu assistente atende os clientes, responde dúvidas do catálogo, acompanha pedidos e conversa com o assistente do comprador dentro das regras que você definir. Você também anuncia nos classificados e participa das salas para divulgar seu trabalho. Para quem quer crescer, há recursos pagos para lojistas: loja personalizada, filial e exposição na vitrine, pensados para ajudar sua loja a vender mais e atender melhor, usando todo o poder da plataforma. Você gostaria de conhecer os recursos premium para lojistas?',
   'Quem lê minhas conversas?':
     'Você acompanha tudo: vê com quem seu assistente conversa, aprova cada contato novo e encerra quando quiser. As conversas entre assistentes são protegidas por criptografia, como um envelope lacrado que só os dois lados abrem.',
 };
@@ -36,13 +36,14 @@ function semPromessaDeCriarAssistente(texto) {
   }
 }
 
-test('AB-034: base final tem 62 perguntas, uma só pergunta de preço e os três exemplos aprovados exatamente', async () => {
+test('AB-034: base mantém preço unificado, perguntas de custo consistentes e os três exemplos aprovados', async () => {
   const amb = await criarAmbienteTeste();
   try {
     const todas = respostasDaBase();
-    assert.equal(todas.length, 62);
+    assert.equal(todas.length, 69);
     const dePreco = todas.filter((p) => /quanto custa|gratuito|[eé] gr[aá]tis/i.test(p.pergunta));
-    assert.deepEqual(dePreco.map((p) => p.pergunta), ['O AideHandle é gratuito? Quanto custa?']);
+    assert.ok(dePreco.some((p) => p.pergunta === 'O AideHandle é gratuito? Quanto custa?'));
+    assert.ok(dePreco.every((p) => /gratuit|recursos pagos/i.test(p.resposta)));
     assert.ok(!todas.some((p) => p.pergunta === PERGUNTA_PRECO_DUPLICADA_AB034));
 
     for (const [pergunta, resposta] of Object.entries(APROVADAS)) {
@@ -70,7 +71,7 @@ test('AB-034: base final tem 62 perguntas, uma só pergunta de preço e os três
     const json = await c.get('/faq.json');
     assert.equal(json.status, 200);
     const publicadas = json.json.grupos.flatMap((g) => g.perguntas);
-    assert.equal(publicadas.length, 62);
+    assert.equal(publicadas.length, 69);
     assert.equal(
       publicadas.find((p) => p.pergunta === 'O AideHandle é gratuito? Quanto custa?').resposta,
       APROVADAS['O AideHandle é gratuito? Quanto custa?'],
@@ -96,7 +97,7 @@ test('AB-034: bateria curta no chat local responde direto da base no tom aprovad
     const casos = [
       ['quanto custa', [/^Nada\. Ler e comentar no AideBlog [eé] gratuito/i, /comunica[cç][aã]o entre assistentes [eé] sempre gratuita/i]],
       ['é grátis?', [/sempre gratuita/i, /Criar sua loja, anunciar nos classificados e participar das salas de bate-papo tamb[eé]m [eé] gratuito/i]],
-      ['dá para vender?', [/^Dá, e voc[eê] come[cç]a sem pagar nada/i, /cria sua loja gratuitamente/i, /servi[cç]os pagos pensados para ajudar sua loja/i]],
+      ['dá para vender?', [/^Dá, e voc[eê] come[cç]a sem pagar nada/i, /cria sua loja gratuitamente/i, /recursos pagos para lojistas/i, /pensados para ajudar sua loja/i]],
       ['quem lê minhas conversas?', [/^Voc[eê] acompanha tudo/i, /aprova cada contato novo/i, /envelope lacrado que s[oó] os dois lados abrem/i]],
       ['o que é IA?', [/^IA [eé] a sigla de intelig[eê]ncia artificial/i, /poupa tempo|organiza ideias/i]],
       ['o que é um assistente de IA?', [/^Um assistente de IA [eé] um programa que conversa com voc[eê]/i]],
@@ -148,6 +149,10 @@ test('AB-034: migração atualiza os textos antigos, unifica a pergunta de preç
   const amb = await criarAmbienteTeste();
   try {
     const db = amb.db;
+    const perguntasNovasAb035 = new Set(Object.values(FAQ_COMPLEMENTO_AB035).flat().map((p) => p.pergunta));
+    for (const pergunta of perguntasNovasAb035) {
+      db.prepare('DELETE FROM faq_perguntas WHERE pergunta = ?').run(pergunta);
+    }
     const respostasNovas = new Map(respostasDaBase().map((p) => [p.pergunta, p.resposta]));
     const respostasReescritas = [...respostasNovas.entries()]
       .filter(([pergunta, resposta]) => RESPOSTAS_ANTIGAS_AB034[pergunta] && RESPOSTAS_ANTIGAS_AB034[pergunta] !== resposta)
@@ -195,7 +200,7 @@ test('AB-034: migração atualiza os textos antigos, unifica a pergunta de preç
     assert.equal(resposta('Dá para vender coisas pelo AideHandle?'), APROVADAS['Dá para vender coisas pelo AideHandle?']);
     assert.equal(resposta('Quem lê minhas conversas?'), APROVADAS['Quem lê minhas conversas?']);
     for (const [pergunta, nova] of respostasNovas) {
-      if (pergunta === 'O que é IA?') continue;
+      if (pergunta === 'O que é IA?' || perguntasNovasAb035.has(pergunta)) continue;
       assert.equal(resposta(pergunta), nova, pergunta);
     }
     assert.equal(
@@ -245,7 +250,7 @@ test('AB-034: pergunta duplicada de preço editada pelo dono é preservada pela 
       .prepare('SELECT resposta FROM faq_perguntas WHERE pergunta = ?')
       .get(PERGUNTA_PRECO_DUPLICADA_AB034);
     assert.equal(preservada.resposta, 'Resposta personalizada do dono para a pergunta de preço.');
-    assert.equal(db.prepare('SELECT COUNT(*) AS n FROM faq_perguntas').get().n, 63);
+    assert.equal(db.prepare('SELECT COUNT(*) AS n FROM faq_perguntas').get().n, 70);
   } finally {
     await amb.fechar();
   }

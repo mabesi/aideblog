@@ -331,6 +331,8 @@
     var aberto = false;
     var enviando = false;
     var revelacaoAtual = null;
+    var CHAT_ESPERA_ENTRE_PARTES_MS = 4000;
+    var proximaRespostaChatId = 0;
     var botaoEnviar = form ? form.querySelector('button[type="submit"]') : null;
     var CHAVE_CONTEXTO_CHAT = 'aideblog-chat-contexto';
     var contextoChat = { historico: [], resumo: { nivel: '', tema: '' } };
@@ -508,16 +510,6 @@
       return parte;
     }
 
-    function criarMensagemAssistenteVazia() {
-      var el = document.createElement('div');
-      el.className = 'chat-msg chat-msg-assistente';
-      el.setAttribute('aria-live', 'off');
-      var conteudo = document.createElement('div');
-      conteudo.className = 'chat-msg-conteudo';
-      el.appendChild(conteudo);
-      return { el: el, conteudo: conteudo };
-    }
-
     function normalizarPartesResposta(dados) {
       if (dados && Array.isArray(dados.partes) && dados.partes.length > 0) {
         var partes = [];
@@ -542,6 +534,29 @@
       return texto ? [[{ tipo: 'texto', texto: texto }]] : [];
     }
 
+    function criarCardAssistente(segmentos, estado, indice) {
+      var el = document.createElement('div');
+      el.className = 'chat-msg chat-msg-assistente chat-parte';
+      el.setAttribute('aria-live', 'off');
+      el.setAttribute('data-chat-partes', String(estado.partes.length));
+      el.setAttribute('data-chat-parte-atual', String(indice + 1));
+      el.setAttribute('data-chat-revelando', estado.completo ? 'false' : 'true');
+      el.setAttribute('data-chat-espera-ms', String(CHAT_ESPERA_ENTRE_PARTES_MS));
+      el.setAttribute('data-chat-resposta', estado.respostaId);
+      (Array.isArray(segmentos) ? segmentos : []).forEach(function (segmento) {
+        el.appendChild(criarSegmentoVisual(segmento));
+      });
+      return el;
+    }
+
+    function atualizarCardsEstado(estado) {
+      estado.cards.forEach(function (card) {
+        card.setAttribute('data-chat-partes', String(estado.partes.length));
+        card.setAttribute('data-chat-parte-atual', String(estado.indice + 1));
+        card.setAttribute('data-chat-revelando', estado.completo ? 'false' : 'true');
+      });
+    }
+
     function revelarRespostaChat(dados) {
       if (!mensagens) return;
       var textoCompleto = dados && typeof dados.resposta === 'string' ? dados.resposta : '';
@@ -557,13 +572,10 @@
       if (!partes.length) return;
 
       var semEspera = partes.length === 1 || prefereMenosMovimento();
-      var criada = criarMensagemAssistenteVazia();
-      var el = criada.el;
-      var conteudo = criada.conteudo;
       var estado = {
-        el: el,
-        conteudo: conteudo,
+        respostaId: String(++proximaRespostaChatId),
         partes: partes,
+        cards: [],
         indice: -1,
         timer: null,
         digitando: null,
@@ -590,9 +602,20 @@
         indicador.className = 'chat-digitando';
         indicador.setAttribute('aria-hidden', 'true');
         indicador.setAttribute('data-espera-ms', String(ms));
-        indicador.textContent = 'Assistente de IA digitando';
-        if (el.parentNode) el.parentNode.insertBefore(indicador, el.nextSibling);
-        else mensagens.appendChild(indicador);
+        var texto = document.createElement('span');
+        texto.className = 'chat-digitando-texto';
+        texto.textContent = 'Assistente de IA digitando';
+        indicador.appendChild(texto);
+        var pontos = document.createElement('span');
+        pontos.className = 'chat-digitando-pontos';
+        pontos.setAttribute('aria-hidden', 'true');
+        for (var i = 0; i < 3; i += 1) {
+          var ponto = document.createElement('span');
+          ponto.textContent = '.';
+          pontos.appendChild(ponto);
+        }
+        indicador.appendChild(pontos);
+        mensagens.appendChild(indicador);
         estado.digitando = indicador;
       }
 
@@ -601,8 +624,7 @@
         estado.completo = true;
         limparTimer();
         removerDigitando();
-        el.classList.remove('chat-msg-revelando');
-        el.setAttribute('data-chat-revelando', 'false');
+        atualizarCardsEstado(estado);
         if (revelacaoAtual === estado) revelacaoAtual = null;
       }
 
@@ -610,8 +632,10 @@
         if (estado.completo) return;
         var noFim = usuarioNoFimChat();
         estado.indice = indice;
-        conteudo.appendChild(criarParteAssistente(partes[indice]));
-        el.setAttribute('data-chat-parte-atual', String(indice + 1));
+        var card = criarCardAssistente(partes[indice], estado, indice);
+        estado.cards.push(card);
+        mensagens.appendChild(card);
+        atualizarCardsEstado(estado);
         rolarChatSeNoFim(noFim);
       }
 
@@ -621,10 +645,7 @@
           finalizar();
           return;
         }
-        var textoAnterior = (partes[estado.indice] || [])
-          .map(function (s) { return s && typeof s.texto === 'string' ? s.texto : ''; })
-          .join('');
-        var ms = Math.round(1200 + Math.min(1, textoAnterior.length / 180) * 800);
+        var ms = CHAT_ESPERA_ENTRE_PARTES_MS;
         var noFim = usuarioNoFimChat();
         mostrarDigitando(ms);
         rolarChatSeNoFim(noFim);
@@ -644,37 +665,34 @@
         if (estado.indice < partes.length - 1) {
           var noFim = usuarioNoFimChat();
           for (var i = estado.indice + 1; i < partes.length; i += 1) {
-            conteudo.appendChild(criarParteAssistente(partes[i]));
+            estado.indice = i;
+            var card = criarCardAssistente(partes[i], estado, i);
+            estado.cards.push(card);
+            mensagens.appendChild(card);
           }
-          estado.indice = partes.length - 1;
-          el.setAttribute('data-chat-parte-atual', String(partes.length));
+          atualizarCardsEstado(estado);
           rolarChatSeNoFim(noFim);
         }
         finalizar();
       };
 
-      el.setAttribute('data-chat-partes', String(partes.length));
       if (semEspera) {
-        partes.forEach(function (segmentos) {
-          conteudo.appendChild(criarParteAssistente(segmentos));
+        var noFimInicio = usuarioNoFimChat();
+        partes.forEach(function (segmentos, indice) {
+          estado.indice = indice;
+          var card = criarCardAssistente(segmentos, estado, indice);
+          estado.cards.push(card);
+          mensagens.appendChild(card);
         });
         estado.indice = partes.length - 1;
-        el.setAttribute('data-chat-parte-atual', String(partes.length));
-        el.setAttribute('data-chat-revelando', 'false');
-        var noFim = usuarioNoFimChat();
-        mensagens.appendChild(el);
-        rolarChatSeNoFim(noFim);
+        estado.completo = true;
+        atualizarCardsEstado(estado);
+        rolarChatSeNoFim(noFimInicio);
         return;
       }
 
-      el.classList.add('chat-msg-revelando');
-      el.setAttribute('data-chat-revelando', 'true');
-      el.setAttribute('data-chat-parte-atual', '0');
-      var noFimInicio = usuarioNoFimChat();
-      mensagens.appendChild(el);
       revelacaoAtual = estado;
       revelarParte(0);
-      rolarChatSeNoFim(noFimInicio);
       agendarProxima();
     }
 

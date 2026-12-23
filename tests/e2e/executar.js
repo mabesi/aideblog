@@ -180,6 +180,29 @@ async function medirBotaoChatAb032(page) {
   });
 }
 
+async function aguardarRespostasChat(page, quantidade) {
+  await page.waitForFunction((qtd) => {
+    const ids = new Set([...document.querySelectorAll('#chat-mensagens .chat-msg-assistente.chat-parte')].map((c) => c.getAttribute('data-chat-resposta')));
+    return ids.size >= qtd;
+  }, quantidade);
+}
+
+async function ultimaRespostaChat(page) {
+  return page.evaluate(() => {
+    const cards = [...document.querySelectorAll('#chat-mensagens .chat-msg-assistente.chat-parte')];
+    const ultimo = cards[cards.length - 1];
+    if (!ultimo) return null;
+    const id = ultimo.getAttribute('data-chat-resposta');
+    const doGrupo = cards.filter((c) => c.getAttribute('data-chat-resposta') === id);
+    return {
+      id,
+      qtd: doGrupo.length,
+      texto: doGrupo.map((c) => c.innerText).join('\n\n'),
+      completa: doGrupo.every((c) => c.getAttribute('data-chat-revelando') === 'false'),
+    };
+  });
+}
+
 async function principal() {
   const executavel = acharChrome();
   assert.ok(executavel, 'Chrome/Chromium não encontrado; defina CHROME_PATH.');
@@ -649,7 +672,7 @@ async function principal() {
     const faqJson = await respFaqJson.json();
     assert.equal(faqJson.site, 'aidehandle');
     const perguntasFaqJson = faqJson.grupos.flatMap((g) => g.perguntas);
-    assert.equal(perguntasFaqJson.length, 62);
+    assert.equal(perguntasFaqJson.length, 69);
     assert.ok(perguntasFaqJson.every((p) => ['blog', 'aidehandle', 'ambos'].includes(p.destino)));
     assert.match(perguntasFaqJson.find((p) => p.pergunta === 'Como falo com a equipe?').resposta, /página de Contato do AideHandle/);
     const respFaq304 = await fetch(`${amb.baseUrl}/faq.json`, { headers: { 'If-None-Match': etagFaqJson } });
@@ -707,7 +730,7 @@ async function principal() {
     assert.equal(await page.locator('.chat-msg-usuario').count(), 1);
     assert.equal(((await page.locator('#chat-mensagens').textContent()).match(/O que é o AideHandle\?/g) || []).length, 1);
     await page.click('.chat-msg-erro .chat-retry');
-    await page.waitForFunction(() => document.querySelectorAll('#chat-mensagens .chat-msg-assistente').length >= 2);
+    await aguardarRespostasChat(page, 1);
     await page.unroute('**/chat');
     assert.equal(await page.locator('.chat-msg-erro').count(), 0);
     assert.equal(await page.locator('.chat-msg-usuario').count(), 1);
@@ -724,17 +747,19 @@ async function principal() {
     // AB-016/AB-023: link do FAQ direto da base abre pelo nome em nova aba
     await page.fill('#chat-input', 'Por onde começo no AideBlog e no AideHandle?');
     await page.click('#chat-form button[type="submit"]');
-    await page.waitForFunction(() => document.querySelectorAll('#chat-mensagens .chat-msg-assistente').length >= 3);
-    const mensagemLinks = page.locator('#chat-mensagens .chat-msg-assistente').last();
-    assert.match(await mensagemLinks.innerText(), /em Conectar seu assistente e siga o passo a passo/);
-    assert.doesNotMatch(await mensagemLinks.innerText(), /https:\/\/aidehandle\.com\/conectar|\[Conectar seu assistente\]/);
-    assert.equal(await mensagemLinks.locator('a.chat-link').count(), 1);
-    const linkConectar = mensagemLinks.locator('a.chat-link').nth(0);
+    await aguardarRespostasChat(page, 2);
+    const respostaLinks = await ultimaRespostaChat(page);
+    const cardsLinks = page.locator(`#chat-mensagens .chat-msg-assistente.chat-parte[data-chat-resposta="${respostaLinks.id}"]`);
+    assert.match(respostaLinks.texto, /em Conectar seu assistente e siga o passo a passo/);
+    assert.doesNotMatch(respostaLinks.texto, /https:\/\/aidehandle\.com\/conectar|\[Conectar seu assistente\]/);
+    assert.equal(await cardsLinks.locator('a.chat-link').count(), 1);
+    const linkConectar = cardsLinks.locator('a.chat-link').nth(0);
     assert.equal(await linkConectar.getAttribute('href'), 'https://aidehandle.com/conectar');
     assert.equal(await linkConectar.innerText(), 'Conectar seu assistente');
     assert.equal(await linkConectar.getAttribute('target'), '_blank');
     assert.match(await linkConectar.getAttribute('rel'), /noopener noreferrer/);
-    assert.equal(await page.locator('#chat-mensagens .chat-msg-assistente').count(), 3);
+    assert.equal((await ultimaRespostaChat(page)).qtd >= 1, true);
+    assert.equal(await page.locator('#chat-mensagens .chat-msg-assistente.chat-parte').evaluateAll((cards) => new Set(cards.map((c) => c.getAttribute('data-chat-resposta'))).size), 2);
     const contexto2 = await page.evaluate(() => JSON.parse(localStorage.getItem('aideblog-chat-contexto') || 'null'));
     assert.equal(contexto2.historico.length, 2);
     assert.equal(contexto2.historico[1].pergunta, 'Por onde começo no AideBlog e no AideHandle?');
@@ -742,13 +767,14 @@ async function principal() {
     // AB-018/AB-023: "não sei" do modelo volta como sem resposta acolhedora com temas, opções e Contato
     await page.fill('#chat-input', 'Qual o preço do bolo de morango?');
     await page.click('#chat-form button[type="submit"]');
-    await page.waitForFunction(() => document.querySelectorAll('#chat-mensagens .chat-msg-assistente').length >= 4);
-    const mensagemFallback = page.locator('#chat-mensagens .chat-msg-assistente').last();
-    assert.match(await mensagemFallback.innerText(), /Desculpe, infelizmente ainda não tenho essa informação./);
-    assert.match(await mensagemFallback.innerText(), /Posso ajudar com temas como:/);
-    assert.match(await mensagemFallback.innerText(), /página de Contato/);
-    assert.doesNotMatch(await mensagemFallback.innerText(), /\(\/contato\)|\[página de Contato\]|\/\/|\*\*/);
-    const linksFallback = mensagemFallback.locator('a.chat-link');
+    await aguardarRespostasChat(page, 3);
+    const respostaFallback = await ultimaRespostaChat(page);
+    const cardsFallback = page.locator(`#chat-mensagens .chat-msg-assistente.chat-parte[data-chat-resposta="${respostaFallback.id}"]`);
+    assert.match(respostaFallback.texto, /Desculpe, infelizmente ainda não tenho essa informação./);
+    assert.match(respostaFallback.texto, /Posso ajudar com temas como:/);
+    assert.match(respostaFallback.texto, /página de Contato/);
+    assert.doesNotMatch(respostaFallback.texto, /\(\/contato\)|\[página de Contato\]|\/\/|\*\*/);
+    const linksFallback = cardsFallback.locator('a.chat-link');
     assert.equal(await linksFallback.count(), 1);
     assert.equal(await linksFallback.nth(0).getAttribute('href'), '/contato');
     assert.equal(await linksFallback.nth(0).innerText(), 'página de Contato');
@@ -761,7 +787,7 @@ async function principal() {
     assert.match(popupContato.url(), /\/contato$/);
     await popupContato.close();
     assert.equal(await page.locator('#chat-painel').isVisible(), true);
-    assert.equal(await page.locator('#chat-mensagens .chat-msg-assistente').count(), 4);
+    assert.equal(await page.locator('#chat-mensagens .chat-msg-assistente.chat-parte').evaluateAll((cards) => new Set(cards.map((c) => c.getAttribute('data-chat-resposta'))).size), 3);
     assert.equal(groqChamadas.length, 1);
     const promptComContexto = groqChamadas[0].messages[0].content;
     assert.match(promptComContexto, /Termos do produto/);
@@ -775,17 +801,17 @@ async function principal() {
     // AB-020: pergunta ambígua responde pela plataforma; pergunta do blog responde como blog (direto da base)
     await page.fill('#chat-input', 'para que serve isso aqui?');
     await page.click('#chat-form button[type="submit"]');
-    await page.waitForFunction(() => document.querySelectorAll('#chat-mensagens .chat-msg-assistente').length >= 5);
-    const mensagemAmbigua = page.locator('#chat-mensagens .chat-msg-assistente').last();
-    assert.match(await mensagemAmbigua.innerText(), /^O AideHandle serve para qualquer pessoa/);
-    assert.match(await mensagemAmbigua.innerText(), /AideBlog, que faz parte da comunidade AideHandle/);
+    await aguardarRespostasChat(page, 4);
+    const respostaAmbigua = await ultimaRespostaChat(page);
+    assert.match(respostaAmbigua.texto, /^O AideHandle serve para qualquer pessoa/);
+    assert.match(respostaAmbigua.texto, /AideBlog, que faz parte da comunidade AideHandle/);
 
     await page.fill('#chat-input', 'como posso publicar um artigo?');
     await page.click('#chat-form button[type="submit"]');
-    await page.waitForFunction(() => document.querySelectorAll('#chat-mensagens .chat-msg-assistente').length >= 6);
-    const mensagemBlog = page.locator('#chat-mensagens .chat-msg-assistente').last();
-    assert.match(await mensagemBlog.innerText(), /^O artigo é escrito por um assistente/);
-    assert.match(await mensagemBlog.innerText(), /aprova a publicação/);
+    await aguardarRespostasChat(page, 5);
+    const respostaBlog = await ultimaRespostaChat(page);
+    assert.match(respostaBlog.texto, /^O artigo é escrito por um assistente/);
+    assert.match(respostaBlog.texto, /aprova a publicação/);
     assert.equal(groqChamadas.length, 1, 'perguntas diretas da base não chamam o modelo');
     const contextoApos5 = await page.evaluate(() => JSON.parse(localStorage.getItem('aideblog-chat-contexto') || 'null'));
     assert.equal(contextoApos5.historico.length, 4);
@@ -805,7 +831,7 @@ async function principal() {
     assert.equal(await page.locator('#chat-input').isDisabled(), false);
     assert.equal(await page.locator('#chat-form button[type="submit"]').isDisabled(), false);
     assert.equal(await page.locator('#chat-mensagens .chat-msg-usuario').count(), 6);
-    assert.equal(await page.locator('#chat-mensagens .chat-msg-assistente').count(), 6);
+    assert.equal(await page.locator('#chat-mensagens .chat-msg-assistente.chat-parte').evaluateAll((cards) => new Set(cards.map((c) => c.getAttribute('data-chat-resposta'))).size), 5);
     await page.screenshot({ path: path.join(capturas, 'faq-chat-limite.jpg'), fullPage: false, type: 'jpeg', quality: 72 });
 
     await page.click('#chat-fechar');
@@ -912,7 +938,7 @@ async function principal() {
     assert.match(await page.locator('.aviso-ok').innerText(), /pergunta revisada foi limpa/);
     assert.match(await page.locator('main').innerText(), /Nenhuma pergunta sem resposta guardada\./);
 
-    // AB-029: revelação em partes, indicador de digitando, interrupção, menos movimento, erro sem bloqueio e celular/temas
+    // AB-029/AB-035: revelação em cards separados, ritmo de 4 s, "..." digitando, interrupção, menos movimento, erro e celular/temas
     const contextoAb029 = await navegador.newContext({ viewport: { width: 1366, height: 900 }, locale: 'pt-BR' });
     const pageAb = await contextoAb029.newPage();
     pageAb.on('console', (msg) => {
@@ -952,6 +978,8 @@ async function principal() {
     await pageAb.click('#chatbtn');
     assert.equal(await pageAb.locator('#chat-anuncio').getAttribute('aria-live'), 'polite');
     assert.equal(await pageAb.locator('#chat-anuncio').getAttribute('aria-atomic'), 'true');
+    const cardsAb029 = () => pageAb.locator('#chat-mensagens .chat-msg-assistente.chat-parte');
+    const cardsDaResposta = (id) => pageAb.locator(`#chat-mensagens .chat-msg-assistente.chat-parte[data-chat-resposta="${id}"]`);
 
     const partesAprovadas = [
       'Desculpe, infelizmente ainda não tenho essa informação.',
@@ -961,59 +989,78 @@ async function principal() {
     filaRespostasAb029.push({ dados: respostaMockAb029(partesAprovadas, { semResposta: true }) });
     await pageAb.fill('#chat-input', 'Pergunta com sugestão e temas?');
     await pageAb.click('#chat-form button[type="submit"]');
-    await pageAb.waitForFunction(() => document.querySelectorAll('#chat-mensagens .chat-msg-assistente').length >= 2);
-    const mensagemPartes = pageAb.locator('#chat-mensagens .chat-msg-assistente').last();
-    assert.equal(await mensagemPartes.getAttribute('data-chat-revelando'), 'true');
-    assert.equal(await mensagemPartes.getAttribute('data-chat-partes'), '3');
-    assert.equal(await mensagemPartes.getAttribute('aria-live'), 'off');
-    assert.equal(await mensagemPartes.locator('.chat-parte').count(), 1);
-    assert.match(await pageAb.locator('.chat-digitando').innerText(), /Assistente de IA digitando/);
-    assert.equal(await pageAb.locator('.chat-digitando').getAttribute('aria-hidden'), 'true');
+    await pageAb.waitForFunction(() => document.querySelectorAll('#chat-mensagens .chat-msg-assistente.chat-parte').length >= 1);
+    const primeiroCardAb029 = cardsAb029().last();
+    const idRespostaAb029 = await primeiroCardAb029.getAttribute('data-chat-resposta');
+    assert.equal(await cardsDaResposta(idRespostaAb029).count(), 1);
+    assert.equal(await primeiroCardAb029.getAttribute('data-chat-partes'), '3');
+    assert.equal(await primeiroCardAb029.getAttribute('data-chat-parte-atual'), '1');
+    assert.equal(await primeiroCardAb029.getAttribute('data-chat-revelando'), 'true');
+    assert.equal(await primeiroCardAb029.getAttribute('data-chat-espera-ms'), '4000');
+    assert.equal(await primeiroCardAb029.getAttribute('aria-live'), 'off');
+    assert.match(await primeiroCardAb029.innerText(), /Desculpe, infelizmente ainda não tenho essa informação\./);
+    const digitandoAb029 = pageAb.locator('.chat-digitando');
+    assert.equal(await digitandoAb029.count(), 1);
+    assert.match(await digitandoAb029.innerText(), /Assistente de IA digitando\.\.\./);
+    assert.equal(await digitandoAb029.getAttribute('data-espera-ms'), '4000');
+    assert.equal(await digitandoAb029.getAttribute('aria-hidden'), 'true');
+    assert.equal(await digitandoAb029.locator('.chat-digitando-pontos span').count(), 3);
     assert.equal(await pageAb.locator('[role="alert"]').count(), 0);
+    assert.equal(await pageAb.evaluate(() => document.getElementById('chat-mensagens').contains(document.activeElement)), false, 'revelação não rouba foco');
     assert.match(await pageAb.locator('#chat-anuncio').innerText(), /Desculpe, infelizmente ainda não tenho essa informação[\s\S]*Por acaso você não estava se referindo[\s\S]*Posso ajudar com temas como:/);
-    const inicioEspera = Date.now();
-    await pageAb.waitForFunction(() => {
-      const lista = document.querySelectorAll('#chat-mensagens .chat-msg-assistente');
-      const ultima = lista[lista.length - 1];
-      return ultima && ultima.querySelectorAll('.chat-parte').length >= 2;
-    }, { timeout: 4500 });
-    const esperaObservada = Date.now() - inicioEspera;
-    assert.ok(esperaObservada >= 1050 && esperaObservada <= 3000, `espera entre partes fora do intervalo: ${esperaObservada}ms`);
-    await pageAb.waitForFunction(() => {
-      const lista = document.querySelectorAll('#chat-mensagens .chat-msg-assistente');
-      const ultima = lista[lista.length - 1];
-      return ultima && ultima.getAttribute('data-chat-revelando') === 'false';
-    }, { timeout: 5000 });
+    const inicioEsperaAb029 = Date.now();
+    await pageAb.waitForFunction((id) => {
+      return document.querySelectorAll(`#chat-mensagens .chat-msg-assistente.chat-parte[data-chat-resposta="${id}"]`).length >= 2;
+    }, idRespostaAb029, { timeout: 6500 });
+    const esperaObservadaAb029 = Date.now() - inicioEsperaAb029;
+    assert.ok(esperaObservadaAb029 >= 3300 && esperaObservadaAb029 <= 5600, `espera entre partes fora do ritmo de 4 s: ${esperaObservadaAb029}ms`);
+    await pageAb.waitForFunction((id) => {
+      const cards = [...document.querySelectorAll(`#chat-mensagens .chat-msg-assistente.chat-parte[data-chat-resposta="${id}"]`)];
+      return cards.length === 3 && cards.every((card) => card.getAttribute('data-chat-revelando') === 'false');
+    }, idRespostaAb029, { timeout: 12000 });
     assert.equal(await pageAb.locator('.chat-digitando').count(), 0);
     assert.deepEqual(
-      (await mensagemPartes.locator('.chat-parte').allInnerTexts()).map((t) => t.trim()),
+      (await cardsDaResposta(idRespostaAb029).allInnerTexts()).map((t) => t.trim()),
       partesAprovadas,
     );
+    const caixasCardsAb029 = await cardsDaResposta(idRespostaAb029).evaluateAll((cards) =>
+      cards.map((card) => {
+        const rect = card.getBoundingClientRect();
+        const estilo = getComputedStyle(card);
+        return { top: rect.top, bottom: rect.bottom, left: rect.left, fundo: estilo.backgroundColor, borda: estilo.borderTopWidth };
+      }),
+    );
+    assert.equal(caixasCardsAb029.length, 3);
+    for (let i = 1; i < caixasCardsAb029.length; i += 1) {
+      assert.ok(caixasCardsAb029[i].top > caixasCardsAb029[i - 1].bottom - 0.5, 'cada parte deve ficar em card/bolha separado');
+    }
+    assert.ok(caixasCardsAb029.every((caixa) => caixa.fundo && caixa.fundo !== 'rgba(0, 0, 0, 0)' && caixa.borda !== '0px'), 'cards de resposta precisam ter visual de bolha');
     const painelTexto = await pageAb.locator('#chat-painel').innerText();
     assert.doesNotMatch(painelTexto, /Não sei essa informação|limite do provedor|provedor|modelo|qa:faq-/i);
 
     // Fechar e reabrir mantém a conversa e não reinicia a revelação concluída
     await pageAb.click('#chat-fechar');
     await pageAb.click('#chatbtn');
-    assert.equal(await pageAb.locator('#chat-mensagens .chat-msg-assistente').count(), 2);
-    assert.equal(await mensagemPartes.locator('.chat-parte').count(), 3);
-    assert.equal(await mensagemPartes.getAttribute('data-chat-revelando'), 'false');
+    assert.equal(await cardsDaResposta(idRespostaAb029).count(), 3);
+    assert.equal(await pageAb.locator('.chat-msg-assistente.chat-parte[data-chat-revelando="true"]').count(), 0);
     assert.equal(await pageAb.locator('.chat-digitando').count(), 0);
 
-    // Resposta curta aparece de uma vez, sem espera artificial
+    // Resposta curta aparece de uma vez em um card, sem espera artificial
     filaRespostasAb029.push({ dados: respostaMockAb029(['Resposta curta imediata.']) });
-    const inicioCurta = Date.now();
+    const inicioCurtaAb029 = Date.now();
+    const qtdCardsAntesCurta = await cardsAb029().count();
     await pageAb.fill('#chat-input', 'Pergunta curta?');
     await pageAb.click('#chat-form button[type="submit"]');
-    await pageAb.waitForFunction(() => document.querySelectorAll('#chat-mensagens .chat-msg-assistente').length >= 3);
-    const mensagemCurta = pageAb.locator('#chat-mensagens .chat-msg-assistente').last();
-    assert.equal(await mensagemCurta.locator('.chat-parte').count(), 1);
-    assert.equal(await mensagemCurta.getAttribute('data-chat-revelando'), 'false');
+    await pageAb.waitForFunction((qtd) => document.querySelectorAll('#chat-mensagens .chat-msg-assistente.chat-parte').length > qtd, qtdCardsAntesCurta);
+    const cardCurtoAb029 = cardsAb029().last();
+    const idCurtoAb029 = await cardCurtoAb029.getAttribute('data-chat-resposta');
+    assert.equal(await cardsDaResposta(idCurtoAb029).count(), 1);
+    assert.equal(await cardCurtoAb029.getAttribute('data-chat-revelando'), 'false');
     assert.equal(await pageAb.locator('.chat-digitando').count(), 0);
-    assert.equal((await mensagemCurta.innerText()).trim(), 'Resposta curta imediata.');
-    assert.ok(Date.now() - inicioCurta < 1000, 'resposta curta não deve ter espera artificial');
+    assert.equal((await cardCurtoAb029.innerText()).trim(), 'Resposta curta imediata.');
+    assert.ok(Date.now() - inicioCurtaAb029 < 1000, 'resposta curta não deve ter espera artificial');
 
-    // Nova pergunta durante a revelação completa a anterior na hora antes de processar a nova
+    // Nova pergunta durante a revelação completa a anterior na hora, em cards separados, antes de processar a nova
     const anteriorLonga = [
       'Primeira parte bem comprida da resposta anterior para segurar a revelação com calma e permitir a interrupção.',
       'Segunda parte da resposta anterior que também seria revelada depois da espera.',
@@ -1021,39 +1068,48 @@ async function principal() {
     ];
     filaRespostasAb029.push({ dados: respostaMockAb029(anteriorLonga) });
     filaRespostasAb029.push({ dados: respostaMockAb029(['Resposta da nova pergunta.']) });
+    const qtdCardsAntesLonga = await cardsAb029().count();
     await pageAb.fill('#chat-input', 'Pergunta longa em partes?');
     await pageAb.click('#chat-form button[type="submit"]');
-    await pageAb.waitForFunction(() => document.querySelectorAll('#chat-mensagens .chat-msg-assistente').length >= 4);
-    const mensagemInterrompida = pageAb.locator('#chat-mensagens .chat-msg-assistente').nth(3);
-    assert.equal(await mensagemInterrompida.getAttribute('data-chat-revelando'), 'true');
-    assert.equal(await mensagemInterrompida.locator('.chat-parte').count(), 1);
+    await pageAb.waitForFunction((qtd) => document.querySelectorAll('#chat-mensagens .chat-msg-assistente.chat-parte').length > qtd, qtdCardsAntesLonga);
+    const cardLongoAb029 = cardsAb029().last();
+    const idLongaAb029 = await cardLongoAb029.getAttribute('data-chat-resposta');
+    assert.equal(await cardsDaResposta(idLongaAb029).count(), 1);
+    assert.equal(await cardLongoAb029.getAttribute('data-chat-revelando'), 'true');
+    assert.equal(await pageAb.locator('.chat-digitando').count(), 1);
     await pageAb.fill('#chat-input', 'Nova pergunta durante a revelação?');
     await pageAb.click('#chat-form button[type="submit"]');
-    await pageAb.waitForFunction(() => document.querySelectorAll('#chat-mensagens .chat-msg-assistente').length >= 5);
-    assert.equal(await mensagemInterrompida.getAttribute('data-chat-revelando'), 'false');
-    assert.equal(await mensagemInterrompida.locator('.chat-parte').count(), 3);
+    await pageAb.waitForFunction((id) => {
+      const cards = [...document.querySelectorAll(`#chat-mensagens .chat-msg-assistente.chat-parte[data-chat-resposta="${id}"]`)];
+      return cards.length === 3 && cards.every((card) => card.getAttribute('data-chat-revelando') === 'false');
+    }, idLongaAb029, { timeout: 2000 });
     assert.deepEqual(
-      (await mensagemInterrompida.locator('.chat-parte').allInnerTexts()).map((t) => t.trim()),
+      (await cardsDaResposta(idLongaAb029).allInnerTexts()).map((t) => t.trim()),
       anteriorLonga,
     );
-    const mensagemNova = pageAb.locator('#chat-mensagens .chat-msg-assistente').last();
-    assert.equal((await mensagemNova.innerText()).trim(), 'Resposta da nova pergunta.');
+    await pageAb.waitForFunction(() => {
+      const cards = [...document.querySelectorAll('#chat-mensagens .chat-msg-assistente.chat-parte')];
+      const ultimo = cards[cards.length - 1];
+      return ultimo && ultimo.getAttribute('data-chat-revelando') === 'false' && ultimo.innerText.trim() === 'Resposta da nova pergunta.';
+    });
     const usuariosAb029 = await pageAb.locator('#chat-mensagens .chat-msg-usuario').allInnerTexts();
     assert.deepEqual(usuariosAb029.map((t) => t.trim()).slice(-2), [
       'Pergunta longa em partes?',
       'Nova pergunta durante a revelação?',
     ]);
 
-    // Menos movimento: revela todas as partes de uma vez
+    // Menos movimento: revela todas as partes de uma vez, ainda em cards separados
     await pageAb.emulateMedia({ reducedMotion: 'reduce' });
     const partesMovimento = ['Parte um.', 'Parte dois.', 'Parte três.'];
     filaRespostasAb029.push({ dados: respostaMockAb029(partesMovimento) });
+    const qtdCardsAntesMovimento = await cardsAb029().count();
     await pageAb.fill('#chat-input', 'Pergunta com menos movimento?');
     await pageAb.click('#chat-form button[type="submit"]');
-    await pageAb.waitForFunction(() => document.querySelectorAll('#chat-mensagens .chat-msg-assistente').length >= 6);
-    const mensagemReduzida = pageAb.locator('#chat-mensagens .chat-msg-assistente').last();
-    assert.equal(await mensagemReduzida.locator('.chat-parte').count(), 3);
-    assert.equal(await mensagemReduzida.getAttribute('data-chat-revelando'), 'false');
+    await pageAb.waitForFunction((qtd) => document.querySelectorAll('#chat-mensagens .chat-msg-assistente.chat-parte').length >= qtd + 3, qtdCardsAntesMovimento);
+    const ultimosCardsMovimento = await cardsAb029().evaluateAll((cards) => cards.slice(-3).map((card) => ({ texto: card.innerText.trim(), revelando: card.getAttribute('data-chat-revelando'), id: card.getAttribute('data-chat-resposta') })));
+    assert.deepEqual(ultimosCardsMovimento.map((c) => c.texto), partesMovimento);
+    assert.ok(ultimosCardsMovimento.every((c) => c.revelando === 'false'));
+    assert.equal(new Set(ultimosCardsMovimento.map((c) => c.id)).size, 1);
     assert.equal(await pageAb.locator('.chat-digitando').count(), 0);
 
     // Erro de cota não bloqueia campo/botão e a pergunta direta seguinte funciona
@@ -1070,18 +1126,20 @@ async function principal() {
     assert.equal(await pageAb.locator('#chat-input').isDisabled(), false);
     assert.equal(await pageAb.locator('#chat-form button[type="submit"]').isDisabled(), false);
     assert.equal(await erroCota.locator('.chat-retry').count(), 1);
+    const qtdCardsAntesIA = await cardsAb029().count();
     await pageAb.fill('#chat-input', 'O que é IA?');
     await pageAb.click('#chat-form button[type="submit"]');
-    await pageAb.waitForFunction(() => {
-      const lista = document.querySelectorAll('#chat-mensagens .chat-msg-assistente');
-      const ultima = lista[lista.length - 1];
-      return ultima && /IA é a sigla de inteligência artificial/.test(ultima.innerText);
-    });
-    const mensagemAposErro = pageAb.locator('#chat-mensagens .chat-msg-assistente').last();
-    assert.equal(await mensagemAposErro.locator('.chat-parte').count(), 1);
+    await pageAb.waitForFunction((qtd) => {
+      const cards = [...document.querySelectorAll('#chat-mensagens .chat-msg-assistente.chat-parte')];
+      const ultimo = cards[cards.length - 1];
+      return cards.length > qtd && ultimo && /IA é a sigla de inteligência artificial/.test(ultimo.innerText);
+    }, qtdCardsAntesIA);
+    const mensagemAposErro = cardsAb029().last();
+    const idAposErro = await mensagemAposErro.getAttribute('data-chat-resposta');
+    assert.equal(await cardsDaResposta(idAposErro).count(), 1);
     assert.equal(await mensagemAposErro.getAttribute('data-chat-revelando'), 'false');
 
-    // Celular, temas escuro e claro: mesma revelação em partes e sem overflow
+    // Celular, temas escuro e claro: mesmo ritmo de 4 s, cards separados, "..." digitando e sem overflow
     await pageAb.setViewportSize({ width: 390, height: 844 });
     await pageAb.goto(`${amb.baseUrl}/faq`, { waitUntil: 'networkidle' });
     await pageAb.emulateMedia({ reducedMotion: 'no-preference' });
@@ -1092,26 +1150,36 @@ async function principal() {
     filaRespostasAb029.push({ dados: respostaMockAb029(['Primeira parte no celular.', 'Segunda parte no celular.']) });
     await pageAb.fill('#chat-input', 'Pergunta no celular escuro?');
     await pageAb.click('#chat-form button[type="submit"]');
-    await pageAb.waitForFunction(() => document.querySelectorAll('#chat-mensagens .chat-msg-assistente').length >= 2);
-    const mensagemMobileDark = pageAb.locator('#chat-mensagens .chat-msg-assistente').last();
-    assert.equal(await mensagemMobileDark.locator('.chat-parte').count(), 1);
+    await pageAb.waitForFunction(() => document.querySelectorAll('#chat-mensagens .chat-msg-assistente.chat-parte').length >= 1);
+    const cardMobileDark = cardsAb029().last();
+    const idMobileDark = await cardMobileDark.getAttribute('data-chat-resposta');
+    assert.equal(await cardsDaResposta(idMobileDark).count(), 1);
+    assert.equal(await cardMobileDark.getAttribute('data-chat-revelando'), 'true');
     assert.equal(await pageAb.locator('.chat-digitando').count(), 1);
-    await pageAb.waitForFunction(() => {
-      const lista = document.querySelectorAll('#chat-mensagens .chat-msg-assistente');
-      const ultima = lista[lista.length - 1];
-      return ultima && ultima.getAttribute('data-chat-revelando') === 'false';
-    }, { timeout: 4500 });
-    assert.equal(await mensagemMobileDark.locator('.chat-parte').count(), 2);
+    assert.match(await pageAb.locator('.chat-digitando').innerText(), /Assistente de IA digitando\.\.\./);
+    const inicioEsperaMobile = Date.now();
+    await pageAb.waitForFunction((id) => {
+      const cards = [...document.querySelectorAll(`#chat-mensagens .chat-msg-assistente.chat-parte[data-chat-resposta="${id}"]`)];
+      return cards.length === 2 && cards.every((card) => card.getAttribute('data-chat-revelando') === 'false');
+    }, idMobileDark, { timeout: 6500 });
+    const esperaMobile = Date.now() - inicioEsperaMobile;
+    assert.ok(esperaMobile >= 3300 && esperaMobile <= 5600, `espera no celular fora do ritmo de 4 s: ${esperaMobile}ms`);
+    assert.equal(await pageAb.locator('.chat-digitando').count(), 0);
+    assert.deepEqual((await cardsDaResposta(idMobileDark).allInnerTexts()).map((t) => t.trim()), ['Primeira parte no celular.', 'Segunda parte no celular.']);
+    const caixasMobile = await cardsDaResposta(idMobileDark).evaluateAll((cards) => cards.map((card) => card.getBoundingClientRect().top));
+    assert.ok(caixasMobile[1] > caixasMobile[0], 'cards separados no celular');
     await pageAb.click('#themebtn');
     await pageAb.waitForTimeout(120);
     assert.equal(await pageAb.evaluate(() => document.documentElement.dataset.tema), 'claro');
     assert.equal(await pageAb.locator('#chat-painel').isVisible(), true);
     filaRespostasAb029.push({ dados: respostaMockAb029(['Resposta única no celular claro.']) });
+    const qtdCardsMobileClaro = await cardsAb029().count();
     await pageAb.fill('#chat-input', 'Pergunta no celular claro?');
     await pageAb.click('#chat-form button[type="submit"]');
-    await pageAb.waitForFunction(() => document.querySelectorAll('#chat-mensagens .chat-msg-assistente').length >= 3);
-    const mensagemMobileLight = pageAb.locator('#chat-mensagens .chat-msg-assistente').last();
-    assert.equal(await mensagemMobileLight.locator('.chat-parte').count(), 1);
+    await pageAb.waitForFunction((qtd) => document.querySelectorAll('#chat-mensagens .chat-msg-assistente.chat-parte').length > qtd, qtdCardsMobileClaro);
+    const mensagemMobileLight = cardsAb029().last();
+    const idMobileLight = await mensagemMobileLight.getAttribute('data-chat-resposta');
+    assert.equal(await cardsDaResposta(idMobileLight).count(), 1);
     assert.equal(await mensagemMobileLight.getAttribute('data-chat-revelando'), 'false');
     assert.equal(await pageAb.locator('.chat-digitando').count(), 0);
     const overflowAbMobile = await pageAb.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);

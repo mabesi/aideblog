@@ -106,6 +106,70 @@ export function sanitizarContextoChat(contextoPuro) {
   return { historico, resumo };
 }
 
+const DIALOGOS_CHAT_AB035 = Object.freeze([
+  {
+    gatilho: /recursos premium para lojistas/i,
+    sim: 'Quais são os recursos premium para lojistas?',
+    nao: 'Tudo bem! Quando quiser, é só perguntar sobre os recursos premium para lojistas.',
+  },
+  {
+    gatilho: /entrar em uma sala p[uú]blica ou fechada/i,
+    sim: 'Como entro em uma sala pública e em uma sala fechada?',
+    nao: 'Tudo bem! Quando quiser, posso explicar como entrar em uma sala pública ou fechada.',
+  },
+]);
+
+const RESPOSTAS_SIM_CHAT = new Set([
+  'sim', 's', 'quero', 'quero sim', 'sim quero', 'sim quero conhecer', 'quero conhecer',
+  'quero saber', 'quero isso', 'pode', 'pode sim', 'claro', 'com certeza', 'ok', 'okay',
+  'me conta', 'conte', 'conte mais', 'fale', 'manda', 'manda ver', 'bora', 'gostaria',
+  'sim por favor', 'por favor', 'isso', 'esse', 'essa',
+]);
+
+const RESPOSTAS_NAO_CHAT = new Set([
+  'nao', 'n', 'nao quero', 'agora nao', 'deixa', 'deixa pra depois', 'nao obrigado',
+  'obrigado', 'dispenso', 'sem', 'nao precisa', 'melhor nao',
+]);
+
+function normalizarRespostaDialogoChat(texto) {
+  return String(texto ?? '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9\s]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+/**
+ * Continua um diálogo curto quando a resposta anterior terminou com uma
+ * pergunta aprovada e a pessoa respondeu sim/não (ou equivalente).
+ */
+export function resolverDialogoChat(texto, contextoSanitizado) {
+  const respostaCurta = normalizarRespostaDialogoChat(texto);
+  if (!respostaCurta) return null;
+  const palavras = respostaCurta.split(' ');
+  const curta = palavras.length <= 4;
+  const primeira = palavras[0];
+  const ehSim = RESPOSTAS_SIM_CHAT.has(respostaCurta) || (
+    curta && ['sim', 'quero', 'claro', 'pode', 'gostaria', 'ok', 'okay', 'bora'].includes(primeira) &&
+    !palavras.some((p) => ['nao', 'depois', 'dispenso'].includes(p))
+  );
+  const ehNao = RESPOSTAS_NAO_CHAT.has(respostaCurta) || (
+    curta && ['nao', 'dispenso', 'deixa'].includes(primeira)
+  );
+  if (!ehSim && !ehNao) return null;
+  const historico = Array.isArray(contextoSanitizado?.historico) ? contextoSanitizado.historico : [];
+  const ultimo = [...historico].reverse().find((item) => item && String(item.resposta || '').trim());
+  const anterior = String(ultimo?.resposta || '');
+  if (!anterior) return null;
+  for (const dialogo of DIALOGOS_CHAT_AB035) {
+    if (!dialogo.gatilho.test(anterior)) continue;
+    return ehSim ? { pergunta: dialogo.sim } : { resposta: dialogo.nao };
+  }
+  return null;
+}
+
 function montarContextoMotorChat(contextoSanitizado) {
   const interactions = contextoSanitizado.historico.map((item) => ({
     question: item.pergunta,
@@ -149,6 +213,28 @@ export function montarSinonimosMotorChat(db) {
   for (const vinculo of listarSinonimosChat(db)) adicionar(vinculo.termo, vinculo.sinonimo);
   return Object.fromEntries(mapa.entries());
 }
+
+const ALIASES_EXTRAS_CHAT = Object.freeze({
+  'O AideHandle é gratuito? Quanto custa?': ['preço', 'quanto custa', 'é grátis?', 'é gratuito?'],
+  'Quanto custa abrir uma loja no AideHandle?': [
+    'custo de abrir loja', 'custo de abrir uma loja', 'quanto custa abrir loja', 'abrir loja',
+  ],
+  'Qual é a diferença entre criptografia ponta a ponta e proteção no caminho?': [
+    'criptografia', 'o que é criptografia', 'criptografia ponta a ponta', 'criptografia no caminho',
+  ],
+  'E se outro assistente mandar uma instrução maliciosa?': [
+    'instrução maliciosa', 'instrução maliciosa de outro assistente',
+    'outro assistente mandou uma instrução maliciosa', 'outro assistente mandar instrução',
+  ],
+  'O que é isso aqui?': ['o que é isso'],
+  'Como revogar um token ou uma chave de API?': [
+    'revogar token', 'como revogar token', 'revogar chave', 'como revogar chave',
+  ],
+  'Qual é a idade mínima para usar o AideHandle?': ['idade mínima', 'qual a idade mínima'],
+  'Como conecto meu assistente ao AideHandle e por onde começo?': [
+    'coneçao', 'conecao', 'conexão', 'conexao', 'conetar', 'conetar assistente',
+  ],
+});
 
 const LIMITE_ALIASES_CHAT = 20;
 const LIMITE_KEYWORDS_CHAT = 30;
@@ -280,7 +366,10 @@ export function montarBaseChat(db, { agora = new Date() } = {}) {
       qa.push({
         id: `faq-${item.id}`,
         question: item.pergunta,
-        aliases: gerarAliasesChat(item.pergunta, sinonimos),
+        aliases: listaUnicaChat([
+          ...gerarAliasesChat(item.pergunta, sinonimos),
+          ...(ALIASES_EXTRAS_CHAT[item.pergunta] || []),
+        ], LIMITE_ALIASES_CHAT + 10),
         keywords,
         answer,
         topic: grupo.nome,
@@ -821,6 +910,8 @@ export async function gerarRespostaChat({
     return falhaChat(422, 'dados_invalidos', 'Não foi possível enviar a pergunta. Corrija os campos indicados.', erros);
   }
   const contextoSanitizado = sanitizarContextoChat(contextoPuro);
+  const dialogo = resolverDialogoChat(texto, contextoSanitizado);
+  const textoParaMotor = dialogo?.pergunta || texto;
 
   const janelaMinutos = Math.max(1, Number(config.chatJanelaMinutos) || 10);
   const janelaInicio = new Date(agora.getTime() - janelaMinutos * 60000).toISOString();
@@ -853,7 +944,18 @@ export async function gerarRespostaChat({
   const motores = entrada.motores?.length
     ? entrada.motores
     : [{ indice: 1, grupo: 1, posicaoGrupo: 1, chaveCandidato: '1|||', motor: entrada.motor, avisosVistos: new Set() }];
-  let resultado = null;
+  const temRespostaDialogo = Boolean(dialogo?.resposta);
+  let resultado = temRespostaDialogo
+    ? {
+        ok: true,
+        semResposta: false,
+        text: dialogo.resposta,
+        links: [],
+        source: 'direct',
+        items: [{ type: 'qa', id: 'dialogo-ab035', question: '', topic: 'Atendimento' }],
+        evidence: { hasEvidence: true, strength: 'strong' },
+      }
+    : null;
   let menorEsperaQuota = null;
   let teveQuota = false;
   let erroInterno = false;
@@ -903,6 +1005,7 @@ export async function gerarRespostaChat({
 
   const gruposBloqueadosNestaExecucao = new Set();
   for (const plano of planos) {
+    if (temRespostaDialogo) break;
     const registro = plano.registro;
     if (gruposBloqueadosNestaExecucao.has(registro.grupo)) {
       console.info(
@@ -929,7 +1032,7 @@ export async function gerarRespostaChat({
       );
     }
     try {
-      const bruto = await registro.motor.ask(texto, { context: contextoMotor });
+      const bruto = await registro.motor.ask(textoParaMotor, { context: contextoMotor });
       if (!bruto || typeof bruto !== 'object') {
         throw new TypeError('Resposta interna inválida do motor.');
       }
@@ -1011,7 +1114,7 @@ export async function gerarRespostaChat({
   } else if (!resultado) {
     if (entrada.observador?.motor) {
       try {
-        const brutoDireto = await entrada.observador.motor.ask(texto, { context: contextoMotor });
+        const brutoDireto = await entrada.observador.motor.ask(textoParaMotor, { context: contextoMotor });
         if (brutoDireto?.ok && brutoDireto.source === 'direct') {
           registrarAvisosMotor(brutoDireto, entrada.observador);
           resultado = brutoDireto;
@@ -1053,7 +1156,7 @@ export async function gerarRespostaChat({
     };
   }
   const topicoHint = resumoTemaResultadoChat(resultado);
-  const nivelResumo = resultado.level || detectLevel(texto, contextoMotor, topicoHint);
+  const nivelResumo = resultado.level || detectLevel(textoParaMotor, contextoMotor, topicoHint);
   const contextoResumo = {
     nivel: nivelResumo,
     tema: topicoHint,
