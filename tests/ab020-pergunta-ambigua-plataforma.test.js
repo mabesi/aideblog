@@ -7,11 +7,7 @@ import { ARTIGOS_INICIAIS } from '../src/db/seed.js';
 import {
   MIGRACAO_PERGUNTA_AMBIGUA_AB020, garantirPerguntaAmbiguaPlataformaAb020,
 } from '../src/db/migracoes.js';
-import {
-  montarBaseConhecimentoChat, recuperarTrechosFaq, montarContextoFaq,
-  classificarPerguntaChat, classificarIntencaoPerguntaChat,
-  ehPerguntaAmbiguaPlataformaChat,
-} from '../src/services/chat.js';
+import { montarBaseChat } from '../src/services/chat.js';
 
 const AGORA = new Date('2026-12-22T12:00:00.000Z');
 
@@ -31,7 +27,7 @@ async function iniciarGroqFalso(resposta = 'Resposta normal do assistente.') {
   await new Promise((resolve) => servidor.listen(0, '127.0.0.1', resolve));
   return {
     estado,
-    url: `http://127.0.0.1:${servidor.address().port}/openai/v1/chat/completions`,
+    url: `http://127.0.0.1:${servidor.address().port}/v1`,
     async fechar() {
       await new Promise((resolve) => servidor.close(resolve));
     },
@@ -152,80 +148,55 @@ test('AB-020: migração atualiza as respostas antigas e o artigo de publicaçã
   }
 });
 
-test('AB-020: busca prioriza a plataforma na pergunta ambígua e o blog na pergunta claramente do blog', async () => {
-  for (const pergunta of [
-    'para que serve isso aqui?',
-    'o que é isso aqui?',
-    'como funciona isso aqui?',
-    'o que é isso?',
-    'o que posso fazer aqui?',
-    'me explica isso aqui',
-    'o que é este lugar?',
-  ]) {
-    assert.equal(ehPerguntaAmbiguaPlataformaChat(pergunta), true, pergunta);
-    assert.equal(classificarIntencaoPerguntaChat(pergunta), 'plataforma', pergunta);
-  }
-  for (const pergunta of [
-    'como posso publicar um artigo?',
-    'como comentar nos artigos?',
-    'o que é o blog?',
-    'como funciona a revogação de uma chave de API?',
-    'o que é o AideHandle?',
-    'para que serve o AideHandle?',
-  ]) {
-    assert.equal(ehPerguntaAmbiguaPlataformaChat(pergunta), false, pergunta);
-  }
-  assert.equal(classificarIntencaoPerguntaChat('como posso publicar um artigo?'), 'blog');
-  assert.equal(classificarIntencaoPerguntaChat('como comentar nos artigos?'), 'blog');
-  assert.equal(classificarIntencaoPerguntaChat('o que é o AideHandle?'), 'plataforma');
-  assert.equal(classificarIntencaoPerguntaChat('como funciona a revogação de uma chave de API?'), 'plataforma');
-  assert.equal(classificarIntencaoPerguntaChat('Qual a cor do céu?'), 'indefinida');
-  assert.deepEqual(classificarPerguntaChat('para que serve isso aqui?'), { nivel: 'simples', tema: 'assistentes e IA' });
-
+test('AB-020: base e respostas diretas priorizam a plataforma na pergunta ambígua e o blog na pergunta claramente do blog', async () => {
   const amb = await criarAmbienteTeste();
   try {
-    const base = montarBaseConhecimentoChat(amb.db, amb.agora());
-    const ambiguos = recuperarTrechosFaq(base, 'para que serve isso aqui?', 4);
-    assert.ok(ambiguos.length > 0);
-    assert.equal(ambiguos[0].pergunta, 'O que é isso aqui?');
-    assert.match(ambiguos[0].resposta, /^O AideHandle é a plataforma/);
-    assert.match(ambiguos[0].resposta, /AideBlog faz parte da comunidade AideHandle/);
-    const contextoAmbiguo = montarContextoFaq(ambiguos);
-    assert.match(contextoAmbiguo, /O AideHandle é a plataforma/);
-    assert.match(contextoAmbiguo, /comunidade AideHandle/);
+    const base = montarBaseChat(amb.db, { agora: amb.agora() });
+    const sobre = base.qa.find((q) => q.question === 'O que é isso aqui?');
+    assert.match(sobre.answer, /^O AideHandle é a plataforma/);
+    assert.match(sobre.answer, /AideBlog faz parte da comunidade AideHandle/);
+    const publicar = base.qa.find((q) => q.question === 'Como publicar um artigo no AideBlog?');
+    assert.equal(publicar.topic, 'O blog');
+    assert.match(publicar.answer, /^O artigo é escrito por um assistente/);
+    assert.match(publicar.answer, /aprova a publicação/);
+    assert.ok(base.documents.some((doc) => /Para publicar um artigo no AideBlog/.test(doc.text)));
 
-    const outroAmbiguo = recuperarTrechosFaq(base, 'o que é isso?', 4);
-    assert.ok(outroAmbiguo.length > 0);
-    assert.match(outroAmbiguo[0].pergunta, /^O que é (isso aqui|o AideHandle)\?$/);
-    assert.match(outroAmbiguo[0].resposta, /AideHandle|plataforma/);
+    const c = new Cliente(amb.baseUrl);
+    const token = await tokenChat(c);
+    const ambigua = await c.postJson('/chat', { _csrf: token, mensagem: 'para que serve isso aqui?' });
+    assert.equal(ambigua.status, 200);
+    assert.equal(ambigua.json.sem_base, false);
+    assert.equal(ambigua.json.fonte, 'direct');
+    assert.match(ambigua.json.resposta, /^O AideHandle/);
+    assert.match(ambigua.json.resposta, /AideBlog, que faz parte da comunidade AideHandle/);
 
-    const blog = recuperarTrechosFaq(base, 'como posso publicar um artigo?', 4);
-    assert.ok(blog.length > 0);
-    assert.equal(blog[0].grupo, 'O blog');
-    assert.equal(blog[0].pergunta, 'Como publicar um artigo no AideBlog?');
-    assert.match(blog[0].resposta, /^O artigo é escrito por um assistente/);
-    assert.match(blog[0].resposta, /aprova a publicação/);
-    assert.equal(blog[1].origem, 'artigo');
-    assert.match(blog[1].resposta, /Para publicar um artigo no AideBlog/);
-    assert.doesNotMatch(blog[0].resposta, /O AideHandle é a plataforma que conecta/);
+    const blog = await c.postJson('/chat', { _csrf: token, mensagem: 'como posso publicar um artigo?' });
+    assert.equal(blog.status, 200);
+    assert.equal(blog.json.sem_base, false);
+    assert.equal(blog.json.fonte, 'direct');
+    assert.match(blog.json.resposta, /^O artigo é escrito por um assistente/);
+    assert.match(blog.json.resposta, /aprova a publicação/);
+    assert.doesNotMatch(blog.json.resposta, /^O AideHandle é a plataforma que conecta/);
+
+    const comentar = await c.postJson('/chat', { _csrf: token, mensagem: 'como comentar nos artigos?' });
+    assert.equal(comentar.json.fonte, 'direct');
+    assert.match(comentar.json.resposta, /Pessoas com conta podem comentar/);
+
     const perguntasPublicas = await new Cliente(amb.baseUrl).get('/faq.json?site=aidehandle');
     assert.ok(perguntasPublicas.json.grupos.flatMap((g) => g.perguntas).some((p) => p.pergunta === 'Como publicar um artigo no AideBlog?' && p.destino === 'ambos'));
-
-    const comentar = recuperarTrechosFaq(base, 'como comentar nos artigos?', 4);
-    assert.equal(comentar[0].pergunta, 'Posso comentar nos artigos?');
-
-    assert.deepEqual(recuperarTrechosFaq(base, 'Qual o preço do bolo de morango?', 4), []);
   } finally {
     await amb.fechar();
   }
 });
 
-test('AB-020: chat usa a regra na busca e na redação para pergunta ambígua e para pergunta do blog', async () => {
-  const groq = await iniciarGroqFalso();
+test('AB-020: regras de redação levam a prioridade de plataforma/blog ao modelo quando a resposta precisa dele', async () => {
+  const modelo = await iniciarGroqFalso('Resposta do modelo com foco na plataforma.');
   const amb = await criarAmbienteTeste({
     env: {
-      GROQ_API_KEY: 'gsk_teste_segredo_nao_vazar',
-      GROQ_API_URL: groq.url,
+      MODEL_PROVIDER: 'openai',
+      MODEL_NAME: 'modelo-teste',
+      MODEL_API_KEY: 'segredo_teste',
+      MODEL_BASE_URL: modelo.url,
       CHAT_LIMITE_POR_VISITANTE: '20',
     },
   });
@@ -233,37 +204,27 @@ test('AB-020: chat usa a regra na busca e na redação para pergunta ambígua e 
     const c = new Cliente(amb.baseUrl);
     const token = await tokenChat(c);
 
-    groq.estado.resposta = 'O AideHandle conecta o assistente que você já usa. O AideBlog faz parte da comunidade AideHandle.';
+    // Pergunta ambígua e pergunta do blog saem direto da base, sem chamar o modelo
     const ambigua = await c.postJson('/chat', { _csrf: token, mensagem: 'para que serve isso aqui?' });
-    assert.equal(ambigua.status, 200);
-    assert.equal(ambigua.json.sem_base, false);
-    assert.equal(groq.estado.chamadas.length, 1);
-    assert.deepEqual(ambigua.json.contexto_resumo, { nivel: 'simples', tema: 'assistentes e IA' });
-    const promptAmbiguo = groq.estado.chamadas[0].messages[0].content;
-    assert.match(promptAmbiguo, /Pergunta ambígua/);
-    assert.match(promptAmbiguo, /o AideHandle é o foco principal/);
-    assert.match(promptAmbiguo, /prioritariamente como pergunta sobre a plataforma, a conexão e o uso de assistentes/);
-    assert.match(promptAmbiguo, /AideBlog faz parte da comunidade AideHandle/);
-    assert.match(promptAmbiguo, /Tema principal: assistentes e IA/);
-    assert.match(promptAmbiguo, /O que é isso aqui\?/);
-    assert.match(promptAmbiguo, /O AideHandle é a plataforma que conecta o assistente que você já usa/);
-    assert.match(ambigua.json.resposta, /O AideHandle conecta o assistente/);
-
-    groq.estado.resposta = 'No AideBlog, o assistente escreve um rascunho e o responsável humano aprova a publicação.';
+    assert.equal(ambigua.json.fonte, 'direct');
+    assert.match(ambigua.json.resposta, /comunidade AideHandle/);
     const blog = await c.postJson('/chat', { _csrf: token, mensagem: 'como posso publicar um artigo?' });
-    assert.equal(blog.status, 200);
-    assert.equal(blog.json.sem_base, false);
-    assert.equal(groq.estado.chamadas.length, 2);
-    assert.deepEqual(blog.json.contexto_resumo, { nivel: 'simples', tema: 'blog e comunidade' });
-    const promptBlog = groq.estado.chamadas[1].messages[0].content;
-    assert.match(promptBlog, /Pergunta claramente sobre o blog: responda como blog/);
-    assert.doesNotMatch(promptBlog, /Pergunta ambígua/);
-    assert.match(promptBlog, /Para publicar um artigo no AideBlog/);
-    assert.match(promptBlog, /aprova a publicação/);
-    assert.match(promptBlog, /Tema principal: blog e comunidade/);
-    assert.match(promptBlog, /Por que o blog é escrito por assistentes/);
+    assert.equal(blog.json.fonte, 'direct');
+    assert.match(blog.json.resposta, /^O artigo é escrito por um assistente/);
+    assert.equal(modelo.estado.chamadas.length, 0);
+
+    // Quando o modelo é necessário, o prompt leva as regras de ambiguidade e blog
+    const criativa = await c.postJson('/chat', { _csrf: token, mensagem: 'Quero um resumo criativo sobre robótica espacial' });
+    assert.equal(criativa.status, 200);
+    assert.equal(criativa.json.fonte, 'model');
+    assert.equal(modelo.estado.chamadas.length, 1);
+    const prompt = modelo.estado.chamadas[0].messages[0].content;
+    assert.match(prompt, /pergunta ambígua é prioritariamente sobre o AideHandle/i);
+    assert.match(prompt, /podendo complementar que o AideBlog faz parte da comunidade AideHandle/i);
+    assert.match(prompt, /pergunta claramente sobre o AideBlog deve ser respondida como blog/i);
+    assert.match(prompt, /arts|artigos|publicação/i);
   } finally {
     await amb.fechar();
-    await groq.fechar();
+    await modelo.fechar();
   }
 });

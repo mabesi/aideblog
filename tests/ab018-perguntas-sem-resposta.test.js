@@ -11,7 +11,7 @@ import { gerarRespostaChat } from '../src/services/chat.js';
 
 const AGORA = new Date('2026-12-22T12:00:00.000Z');
 
-async function iniciarGroqFalso(resposta = 'Resposta normal do assistente.') {
+async function iniciarModeloFalso(resposta = 'SEM_RESPOSTA') {
   const estado = { resposta, chamadas: [] };
   const servidor = http.createServer((req, res) => {
     let corpo = '';
@@ -27,7 +27,7 @@ async function iniciarGroqFalso(resposta = 'Resposta normal do assistente.') {
   await new Promise((resolve) => servidor.listen(0, '127.0.0.1', resolve));
   return {
     estado,
-    url: `http://127.0.0.1:${servidor.address().port}/openai/v1/chat/completions`,
+    url: `http://127.0.0.1:${servidor.address().port}/v1`,
     async fechar() {
       await new Promise((resolve) => servidor.close(resolve));
     },
@@ -41,12 +41,14 @@ async function tokenChat(c) {
   return m[1];
 }
 
-test('pergunta respondida com "não sei" é guardada só pelo texto, sem visitante, e conta temas parecidos', async () => {
-  const groq = await iniciarGroqFalso();
+test('pergunta sem resposta é guardada só pelo texto, com origem blog, sem visitante, e conta temas parecidos', async () => {
+  const modelo = await iniciarModeloFalso();
   const amb = await criarAmbienteTeste({
     env: {
-      GROQ_API_KEY: 'gsk_teste',
-      GROQ_API_URL: groq.url,
+      MODEL_PROVIDER: 'openai',
+      MODEL_NAME: 'modelo-teste',
+      MODEL_API_KEY: 'segredo_teste',
+      MODEL_BASE_URL: modelo.url,
       CHAT_LIMITE_POR_VISITANTE: '20',
       CHAT_RETENCAO_PERGUNTAS_DIAS: '30',
     },
@@ -56,32 +58,35 @@ test('pergunta respondida com "não sei" é guardada só pelo texto, sem visitan
     const c = new Cliente(amb.baseUrl);
     const token = await tokenChat(c);
 
+    // Resposta direta do FAQ não guarda nada e nem chama o modelo
     const normal = await c.postJson('/chat', { _csrf: token, mensagem: 'O que é o AideHandle?' });
     assert.equal(normal.status, 200);
     assert.equal(normal.json.sem_base, false);
+    assert.equal(modelo.estado.chamadas.length, 0);
     assert.equal(db.prepare('SELECT COUNT(*) AS n FROM chat_perguntas_sem_resposta').get().n, 0);
 
     const semResposta = await c.postJson('/chat', { _csrf: token, mensagem: 'Qual o preço do bolo de morango?' });
     assert.equal(semResposta.status, 200);
     assert.equal(semResposta.json.sem_base, true);
+    assert.equal(semResposta.json.sem_resposta, true);
+    assert.match(semResposta.json.resposta, /^Não sei essa informação, desculpa!/);
     const colunas = db.prepare('PRAGMA table_info(chat_perguntas_sem_resposta)').all().map((col) => col.name);
-    assert.deepEqual(colunas, ['id', 'pergunta', 'criado_em', 'revisado_em']);
+    assert.deepEqual(colunas, ['id', 'pergunta', 'criado_em', 'revisado_em', 'origem']);
     const linha = db.prepare('SELECT * FROM chat_perguntas_sem_resposta').get();
     assert.equal(linha.pergunta, 'Qual o preço do bolo de morango?');
     assert.equal(linha.criado_em, AGORA.toISOString());
     assert.equal(linha.revisado_em, null);
+    assert.equal(linha.origem, 'blog');
     const textoLinha = JSON.stringify(linha);
     assert.doesNotMatch(textoLinha, /visitante|hash|cookie|ip|127\.0\.0\.1/i);
 
     const parecida = await c.postJson('/chat', { _csrf: token, mensagem: 'Preço do bolo de morango?' });
     assert.equal(parecida.json.sem_base, true);
 
-    // Provedor respondendo "não sei" (com contexto encontrado) também guarda a pergunta
-    groq.estado.resposta = 'Não sei essa informação, desculpa!';
-    const provedorSemResposta = await c.postJson('/chat', { _csrf: token, mensagem: 'O que é o AideHandle?' });
-    assert.equal(provedorSemResposta.status, 200);
-    assert.equal(provedorSemResposta.json.sem_base, false);
+    const outra = await c.postJson('/chat', { _csrf: token, mensagem: 'Como faço um bolo de cenoura?' });
+    assert.equal(outra.json.sem_base, true);
     assert.equal(db.prepare('SELECT COUNT(*) AS n FROM chat_perguntas_sem_resposta').get().n, 3);
+    assert.ok(modelo.estado.chamadas.length >= 3);
 
     const grupos = listarPerguntasSemRespostaChat(db, { agora: new Date(AGORA), retencaoDias: 30 });
     const grupoBolo = grupos.find((g) => g.perguntas.includes('Qual o preço do bolo de morango?'));
@@ -89,17 +94,19 @@ test('pergunta respondida com "não sei" é guardada só pelo texto, sem visitan
     assert.equal(grupoBolo.vezes, 2);
     assert.equal(grupoBolo.ids.length, 2);
     assert.equal(grupoBolo.ultima_em, AGORA.toISOString());
+    assert.equal(grupoBolo.origem, 'blog');
     assert.ok(grupoBolo.perguntas.includes('Preço do bolo de morango?'));
-    const grupoAide = grupos.find((g) => g.perguntas.includes('O que é o AideHandle?'));
-    assert.ok(grupoAide);
-    assert.equal(grupoAide.vezes, 1);
+    const grupoCenoura = grupos.find((g) => g.perguntas.includes('Como faço um bolo de cenoura?'));
+    assert.ok(grupoCenoura);
+    assert.equal(grupoCenoura.vezes, 1);
+    assert.equal(grupoCenoura.origem, 'blog');
   } finally {
     await amb.fechar();
-    await groq.fechar();
+    await modelo.fechar();
   }
 });
 
-test('painel lista perguntas sem resposta com data e contagem, revisa/limpa, exclui e respeita o prazo de guarda', async () => {
+test('painel lista perguntas sem resposta com data, origem e contagem, revisa/limpa, exclui e respeita o prazo de guarda', async () => {
   const amb = await criarAmbienteTeste({ env: { CHAT_RETENCAO_PERGUNTAS_DIAS: '7' } });
   try {
     const db = amb.db;
@@ -178,8 +185,8 @@ test('painel lista perguntas sem resposta com data e contagem, revisa/limpa, exc
     const painelFinal = await dono.get('/painel/faq');
     assert.match(painelFinal.texto, /Nenhuma pergunta sem resposta guardada\./);
 
-    // Revisão direta no serviço marca a data e a limpeza remove o que já foi revisado
     const marcada = registrarPerguntaSemRespostaChat(db, { pergunta: 'Pergunta revisada direto?', agora: AGORA, retencaoDias: 7 });
+    assert.equal(marcada.origem, 'blog');
     assert.equal(marcarPerguntasSemRespostaRevisadasChat(db, [marcada.id], { agora: AGORA }), 1);
     assert.equal(
       db.prepare('SELECT revisado_em FROM chat_perguntas_sem_resposta WHERE id = ?').get(marcada.id).revisado_em,
@@ -193,7 +200,7 @@ test('painel lista perguntas sem resposta com data e contagem, revisa/limpa, exc
   }
 });
 
-test('sem chave ou com erro do provedor não guarda pergunta; política de privacidade avisa sobre a guarda', async () => {
+test('erro de configuração ou do provedor não guarda pergunta; política de privacidade avisa sobre a guarda', async () => {
   const amb = await criarAmbienteTeste({ env: {} });
   try {
     const c = new Cliente(amb.baseUrl);
@@ -204,29 +211,30 @@ test('sem chave ou com erro do provedor não guarda pergunta; política de priva
     assert.match(privacidade.texto, /prazo limitado/);
     assert.match(privacidade.texto, /Perguntas revisadas ou vencidas são removidas/);
     const token = await tokenChat(c);
-    const semChave = await c.postJson('/chat', { _csrf: token, mensagem: 'Qual o preço do bolo de morango?' });
-    assert.equal(semChave.status, 503);
+    const semModelo = await c.postJson('/chat', { _csrf: token, mensagem: 'Qual o preço do bolo de morango?' });
+    assert.equal(semModelo.status, 503);
+    assert.equal(semModelo.json.erro.tipo, 'configuration');
     assert.equal(amb.db.prepare('SELECT COUNT(*) AS n FROM chat_perguntas_sem_resposta').get().n, 0);
 
     const erroProvedor = await gerarRespostaChat({
       db: amb.db,
       config: {
-        groqApiKey: 'gsk_teste',
-        groqApiUrl: 'http://provedor.fake/chat',
-        groqModel: 'modelo-teste',
-        groqTimeoutMs: 5000,
+        chatModelProvider: 'provedor-inexistente',
+        chatModelName: 'modelo-teste',
+        chatModelApiKey: 'segredo_teste',
+        chatModelBaseUrl: 'http://provedor.fake/v1',
+        chatModelTimeoutMs: 5000,
         chatMaxPergunta: 500,
         chatLimitePorVisitante: 20,
         chatJanelaMinutos: 10,
         chatRetencaoPerguntasDias: 30,
       },
-      mensagem: 'O que é o AideHandle?',
+      mensagem: 'Qual o preço do bolo de morango?',
       visitanteHash: 'hash-teste',
       agora: AGORA,
-      fetchImpl: async () => ({ ok: false, status: 500 }),
     });
     assert.equal(erroProvedor.ok, false);
-    assert.equal(erroProvedor.status, 502);
+    assert.equal(erroProvedor.status, 503);
     assert.equal(amb.db.prepare('SELECT COUNT(*) AS n FROM chat_perguntas_sem_resposta').get().n, 0);
   } finally {
     await amb.fechar();

@@ -3,9 +3,7 @@ import assert from 'node:assert/strict';
 import http from 'node:http';
 import { criarAmbienteTeste, Cliente } from './helpers.js';
 import { listarFaqPublico, listarFaqAdmin } from '../src/services/faq.js';
-import {
-  recuperarTrechosFaq, tokenizar, validarMensagemChat, RESPOSTA_SEM_BASE,
-} from '../src/services/chat.js';
+import { montarBaseChat, validarMensagemChat } from '../src/services/chat.js';
 import { criarComentarioUsuario } from '../src/services/comentarios.js';
 
 function extrairJsonLd(html) {
@@ -80,13 +78,10 @@ test('FAQ inicial vem do banco, aparece na página pública, no JSON-LD e na bas
     const faqLd = lds.find((b) => b['@type'] === 'FAQPage');
     assert.equal(faqLd.mainEntity.length, 43);
 
-    // FAQ é a base da recuperação RAG
-    const trechos = recuperarTrechosFaq(publicos, 'Como falo com a equipe?');
-    assert.ok(trechos.length > 0);
-    assert.equal(trechos[0].pergunta, 'Como falo com a equipe?');
-    assert.match(trechos[0].resposta, /página de Contato/);
-    assert.deepEqual(recuperarTrechosFaq(publicos, 'Qual o preço do bolo de morango?'), []);
-    assert.deepEqual(tokenizar('O que é o AideHandle?'), ['aidehandle']);
+    // FAQ publicado é a base do motor do chat
+    const base = montarBaseChat(amb.db, { agora: amb.agora() });
+    assert.ok(base.qa.some((item) => item.question === 'Como falo com a equipe?'));
+    assert.ok(base.qa.every((item) => item.answer && item.topic));
     assert.equal(validarMensagemChat('').erros.mensagem, 'Escreva uma pergunta para o assistente.');
     assert.match(validarMensagemChat('a'.repeat(501)).erros.mensagem, /no máximo 500 caracteres/);
   } finally {
@@ -202,9 +197,9 @@ test('painel FAQ: dono gerencia grupos, perguntas, ordem e publicação; públic
     assert.doesNotMatch(faq.texto, /Posso ler sem conta\?/);
     const publicos = listarFaqPublico(amb.db);
     assert.ok(!publicos.flatMap((g) => g.perguntas).some((p) => p.id === perguntaOrdem1.id));
-    const trechosOcultos = recuperarTrechosFaq(publicos, 'Posso ler sem conta?');
-    assert.ok(!trechosOcultos.some((t) => t.pergunta === 'Posso ler sem conta?'));
-    assert.ok(!trechosOcultos.some((t) => t.resposta === 'Sim, a leitura de todos os artigos é aberta.'));
+    const baseDepois = montarBaseChat(amb.db, { agora: amb.agora() });
+    assert.ok(!baseDepois.qa.some((t) => t.question === 'Posso ler sem conta?'));
+    assert.ok(!baseDepois.qa.some((t) => t.answer === 'Sim, a leitura de todos os artigos é aberta.'));
     const lds = extrairJsonLd(faq.texto).find((b) => b['@type'] === 'FAQPage');
     assert.ok(!lds.mainEntity.some((q) => q.name === 'Posso ler sem conta?'));
 
@@ -247,7 +242,66 @@ test('painel FAQ: dono gerencia grupos, perguntas, ordem e publicação; públic
   }
 });
 
-test('chat sem chave Groq informa indisponibilidade sem quebrar a página e exige CSRF/validação', async () => {
+async function iniciarModeloFalso() {
+  const estado = {
+    chamadas: [],
+    modo: 'ok',
+    resposta: 'Resposta do modelo de teste.',
+  };
+  const servidor = http.createServer((req, res) => {
+    let corpo = '';
+    req.on('data', (parte) => { corpo += parte; });
+    req.on('end', () => {
+      let json = null;
+      try { json = JSON.parse(corpo); } catch { json = null; }
+      estado.chamadas.push({
+        url: req.url,
+        authorization: req.headers.authorization,
+        contentType: req.headers['content-type'],
+        body: json,
+      });
+      if (estado.modo === 'temporario') {
+        res.writeHead(500, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: { message: 'falha temporária simulada' } }));
+        return;
+      }
+      if (estado.modo === 'cota') {
+        res.writeHead(429, { 'Content-Type': 'application/json', 'Retry-After': '30' });
+        res.end(JSON.stringify({ error: { message: 'rate limit simulado' } }));
+        return;
+      }
+      if (estado.modo === 'configuracao') {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: { message: 'invalid api key simulado' } }));
+        return;
+      }
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ choices: [{ message: { content: estado.resposta }, finish_reason: 'stop' }] }));
+    });
+  });
+  await new Promise((resolve) => servidor.listen(0, '127.0.0.1', resolve));
+  const porta = servidor.address().port;
+  return {
+    estado,
+    url: `http://127.0.0.1:${porta}/v1`,
+    async fechar() {
+      await new Promise((resolve) => servidor.close(resolve));
+    },
+  };
+}
+
+function envModelo(modelo, extras = {}) {
+  return {
+    MODEL_PROVIDER: 'openai',
+    MODEL_NAME: 'modelo-teste',
+    MODEL_API_KEY: 'segredo_modelo_nao_vazar',
+    MODEL_BASE_URL: modelo.url,
+    MODEL_TIMEOUT_MS: '5000',
+    ...extras,
+  };
+}
+
+test('chat sem modelo configurado responde direto da base, mostra erro de configuração educado e exige CSRF/validação', async () => {
   const amb = await criarAmbienteTeste({ env: {} });
   try {
     const c = new Cliente(amb.baseUrl);
@@ -255,10 +309,7 @@ test('chat sem chave Groq informa indisponibilidade sem quebrar a página e exig
     assert.equal(faq.status, 200);
     assert.match(faq.texto, /id="chatbtn"/);
     assert.match(faq.texto, /id="chat-painel"/);
-    assert.match(faq.texto, /data-chat-disponivel="false"/);
-    assert.match(faq.texto, /O chat com o assistente está indisponível no momento\. Fale com a equipe pela página de Contato\./);
-    assert.match(faq.texto, /id="chat-input"[^>]*disabled/);
-    assert.doesNotMatch(faq.texto, /GROQ_API_KEY|gsk_/);
+    assert.match(faq.texto, /data-chat-disponivel="true"/);
     const token = faq.texto.match(/name="_csrf" value="([a-f0-9]+)"/)[1];
 
     const semCsrf = await c.postJson('/chat', { mensagem: 'Oi' });
@@ -275,18 +326,25 @@ test('chat sem chave Groq informa indisponibilidade sem quebrar a página e exig
     assert.equal(longa.status, 422);
     assert.match(longa.json.erro.campos.mensagem, /no máximo 500 caracteres/);
 
-    const semChave = await c.postJson('/chat', { _csrf: token, mensagem: 'O que é o AideHandle?' });
-    assert.equal(semChave.status, 503);
-    assert.equal(semChave.json.erro.codigo, 'chat_indisponivel');
-    assert.match(semChave.json.erro.mensagem, /indisponível no momento/);
-    assert.ok(!JSON.stringify(semChave.json).includes('gsk_'));
+    // Resposta direta do FAQ publicado funciona mesmo sem modelo configurado
+    const direta = await c.postJson('/chat', { _csrf: token, mensagem: 'O que é o AideHandle?' });
+    assert.equal(direta.status, 200);
+    assert.match(direta.json.resposta, /O AideHandle é a plataforma que dá um contato próprio ao seu assistente/);
+
+    // Pergunta que exige o modelo mostra erro de configuração educado, sem detalhe interno
+    const semModelo = await c.postJson('/chat', { _csrf: token, mensagem: 'Quero um resumo criativo sobre robótica espacial' });
+    assert.equal(semModelo.status, 503);
+    assert.equal(semModelo.json.erro.codigo, 'chat_indisponivel');
+    assert.equal(semModelo.json.erro.tipo, 'configuration');
+    assert.match(semModelo.json.erro.mensagem, /indisponível no momento/);
+    assert.doesNotMatch(JSON.stringify(semModelo.json), /chave|modelo|api key|provider/i);
 
     const getChat = await c.get('/chat');
     assert.equal(getChat.status, 405);
     assert.equal(getChat.json.erro.codigo, 'metodo_nao_permitido');
 
-    const log = amb.db.prepare('SELECT * FROM chat_logs ORDER BY id DESC LIMIT 1').get();
-    assert.equal(log.resultado, 'sem_chave');
+    const logs = amb.db.prepare('SELECT * FROM chat_logs ORDER BY id ASC').all();
+    assert.ok(logs.some((l) => l.resultado === 'respondido'));
     const colunas = amb.db.prepare('PRAGMA table_info(chat_logs)').all().map((c) => c.name);
     assert.deepEqual(colunas, ['id', 'visitante_hash', 'criado_em', 'resultado', 'trechos_usados', 'duracao_ms']);
   } finally {
@@ -294,97 +352,107 @@ test('chat sem chave Groq informa indisponibilidade sem quebrar a página e exig
   }
 });
 
-test('chat com Groq chama provedor com contexto do FAQ publicado, aplica limite por visitante, trata erros e não guarda conteúdo sensível', async () => {
-  const groq = await iniciarGroqFalso();
+test('chat responde direto da base sem chamar o modelo, chama quando precisa, trata cota/temporário/configuração e respeita o limite', async () => {
+  const modelo = await iniciarModeloFalso();
   const amb = await criarAmbienteTeste({
-    env: {
-      GROQ_API_KEY: 'gsk_teste_segredo_nao_vazar',
-      GROQ_API_URL: groq.url,
-      GROQ_MODEL: 'modelo-teste',
-      CHAT_LIMITE_POR_VISITANTE: '3',
+    env: envModelo(modelo, {
+      CHAT_LIMITE_POR_VISITANTE: '5',
       CHAT_JANELA_MINUTOS: '10',
-      GROQ_TIMEOUT_MS: '5000',
-    },
+    }),
   });
   try {
     const c = new Cliente(amb.baseUrl);
     const pagina = await c.get('/faq');
     assert.match(pagina.texto, /data-chat-disponivel="true"/);
-    assert.doesNotMatch(pagina.texto, /gsk_teste_segredo_nao_vazar/);
+    assert.doesNotMatch(pagina.texto, /segredo_modelo_nao_vazar/);
     const token = pagina.texto.match(/name="_csrf" value="([a-f0-9]+)"/)[1];
 
-    const resposta = await c.postJson('/chat', { _csrf: token, mensagem: 'O que é o AideHandle?' });
-    assert.equal(resposta.status, 200);
-    assert.equal(resposta.json.resposta, groq.estado.resposta);
-    assert.equal(resposta.json.sem_base, false);
-    assert.ok(!JSON.stringify(resposta.json).includes('gsk_teste_segredo_nao_vazar'));
+    // Resposta direta: não chama o provedor e devolve o texto do FAQ
+    const direta = await c.postJson('/chat', { _csrf: token, mensagem: 'O que é o AideHandle?' });
+    assert.equal(direta.status, 200);
+    assert.equal(direta.json.sem_base, false);
+    assert.equal(direta.json.fonte, 'direct');
+    assert.match(direta.json.resposta, /O AideHandle é a plataforma que dá um contato próprio ao seu assistente/);
+    assert.equal(modelo.estado.chamadas.length, 0);
+    assert.ok(Array.isArray(direta.json.links));
+    assert.ok(!JSON.stringify(direta.json).includes('segredo_modelo_nao_vazar'));
 
-    assert.equal(groq.estado.chamadas.length, 1);
-    const chamada = groq.estado.chamadas[0];
-    assert.equal(chamada.authorization, 'Bearer gsk_teste_segredo_nao_vazar');
+    // Pergunta nova chama o modelo com as regras de redação e a base
+    modelo.estado.resposta = 'Resposta nova do modelo de teste.';
+    const modeloUsado = await c.postJson('/chat', { _csrf: token, mensagem: 'Quero um resumo criativo sobre robótica espacial' });
+    assert.equal(modeloUsado.status, 200);
+    assert.equal(modeloUsado.json.fonte, 'model');
+    assert.equal(modeloUsado.json.resposta, 'Resposta nova do modelo de teste.');
+    assert.equal(modelo.estado.chamadas.length, 1);
+    const chamada = modelo.estado.chamadas[0];
+    assert.equal(chamada.authorization, 'Bearer segredo_modelo_nao_vazar');
     assert.equal(chamada.body.model, 'modelo-teste');
     assert.equal(chamada.body.messages[0].role, 'system');
     assert.equal(chamada.body.messages[1].role, 'user');
-    assert.equal(chamada.body.messages[1].content, 'O que é o AideHandle?');
-    assert.match(chamada.body.messages[0].content, /Use SOMENTE os trechos do FAQ/);
-    assert.match(chamada.body.messages[0].content, /Pergunta: O que é o AideHandle\?/);
-    assert.match(chamada.body.messages[0].content, /O AideHandle é a plataforma que dá um contato próprio ao seu assistente/);
-    assert.match(chamada.body.messages[0].content, /Nunca invente recursos, preços/);
+    assert.equal(chamada.body.messages[1].content, 'Quero um resumo criativo sobre robótica espacial');
+    assert.match(chamada.body.messages[0].content, /plataforma conecta um assistente que a pessoa já usa/);
+    assert.match(chamada.body.messages[0].content, /nunca prometa criar um assistente do zero/i);
+    assert.match(chamada.body.messages[0].content, /senha só daquele serviço/);
+    assert.match(chamada.body.messages[0].content, /~handle é o endereço do assistente/);
+    assert.match(chamada.body.messages[0].content, /@user é a pessoa responsável/);
+    assert.doesNotMatch(chamada.body.messages[0].content, /@handle/);
 
-    // Sem base relevante: não chama o provedor e orienta falar com a equipe
-    const semBase = await c.postJson('/chat', { _csrf: token, mensagem: 'Qual o preço do bolo de morango?' });
-    assert.equal(semBase.status, 200);
-    assert.equal(semBase.json.sem_base, true);
-    assert.equal(semBase.json.resposta, RESPOSTA_SEM_BASE);
-    assert.equal(groq.estado.chamadas.length, 1);
+    // Falha temporária do provedor
+    modelo.estado.modo = 'temporario';
+    const temporario = await c.postJson('/chat', { _csrf: token, mensagem: 'Outra pergunta nova sobre robótica lunar' });
+    assert.equal(temporario.status, 502);
+    assert.equal(temporario.json.erro.codigo, 'assistente_indisponivel');
+    assert.equal(temporario.json.erro.tipo, 'temporary');
+    assert.match(temporario.json.erro.mensagem, /não conseguiu responder agora/);
+    assert.ok(!JSON.stringify(temporario.json).includes('segredo_modelo_nao_vazar'));
 
-    // Erro/ausência de resposta do provedor → erro claro e log mínimo (não vaza segredo)
-    groq.estado.modo = 'erro';
-    const erroProvedor = await c.postJson('/chat', { _csrf: token, mensagem: 'Como falo com a equipe?' });
-    assert.equal(erroProvedor.status, 502);
-    assert.equal(erroProvedor.json.erro.codigo, 'assistente_indisponivel');
-    assert.match(erroProvedor.json.erro.mensagem, /não conseguiu responder agora/);
-    assert.ok(!JSON.stringify(erroProvedor.json).includes('gsk_teste_segredo_nao_vazar'));
-    groq.estado.modo = 'ok';
+    // Cota do provedor com tempo exato de espera
+    modelo.estado.modo = 'cota';
+    const cota = await c.postJson('/chat', { _csrf: token, mensagem: 'Outra pergunta nova sobre robótica marciana' });
+    assert.equal(cota.status, 429);
+    assert.equal(cota.json.erro.codigo, 'limite_provedor');
+    assert.equal(cota.json.erro.tipo, 'quota');
+    assert.equal(cota.json.erro.espera_segundos, 30);
+    assert.match(cota.json.erro.mensagem, /Espere 30 s para perguntar de novo/);
+    assert.equal(cota.headers.get('retry-after'), '30');
 
-    // Limite por visitante: 3 tentativas válidas já usadas (respondido, sem_base, erro_provedor)
-    const limite = await c.postJson('/chat', { _csrf: token, mensagem: 'Quem escreve os artigos?' });
+    // Erro de configuração do provedor não vaza detalhe interno
+    modelo.estado.modo = 'configuracao';
+    const configuracao = await c.postJson('/chat', { _csrf: token, mensagem: 'Outra pergunta nova sobre robótica solar' });
+    assert.equal(configuracao.status, 503);
+    assert.equal(configuracao.json.erro.codigo, 'chat_indisponivel');
+    assert.equal(configuracao.json.erro.tipo, 'configuration');
+    assert.match(configuracao.json.erro.mensagem, /indisponível no momento/);
+    assert.doesNotMatch(JSON.stringify(configuracao.json), /invalid api key|simulado|modelo-teste/i);
+
+    // Limite interno por visitante (5 válidas: 1 direta + 4 modelo)
+    modelo.estado.modo = 'ok';
+    const limite = await c.postJson('/chat', { _csrf: token, mensagem: 'O que é o AideHandle?' });
     assert.equal(limite.status, 429);
     assert.equal(limite.json.erro.codigo, 'limite_chat');
     assert.match(limite.json.erro.mensagem, /muitas perguntas em pouco tempo/);
-    const limite2 = await c.postJson('/chat', { _csrf: token, mensagem: 'Quem escreve os artigos?' });
-    assert.equal(limite2.status, 429);
-    assert.equal(groq.estado.chamadas.length, 2); // +1 chamada do erro_provedor; limite não chama provedor
+    assert.match(limite.json.erro.mensagem, /Limite: 5 perguntas a cada 10 minutos/);
 
-    // Outro visitante (novo cookie/CSRF) não herda o limite do primeiro
+    // Outro visitante não herda o limite
     const outro = new Cliente(amb.baseUrl);
     const tokenOutro = await tokenChat(outro);
     const respostaOutro = await outro.postJson('/chat', { _csrf: tokenOutro, mensagem: 'O que é o AideHandle?' });
     assert.equal(respostaOutro.status, 200);
 
-    // Registros mínimos: sem conteúdo das mensagens/respostas, sem segredo e com hash de visitante
+    // Registros mínimos sem conteúdo nem segredo
     const logs = amb.db.prepare('SELECT * FROM chat_logs ORDER BY id ASC').all();
-    assert.ok(logs.length >= 5);
     const textoLogs = JSON.stringify(logs);
-    assert.doesNotMatch(textoLogs, /AideHandle|bolo|morango|equipe|gsk_teste_segredo_nao_vazar|O que é/);
+    assert.doesNotMatch(textoLogs, /AideHandle|robótica|segredo_modelo_nao_vazar|O que é/);
     assert.ok(logs.every((l) => /^[a-f0-9]{64}$/.test(l.visitante_hash)));
-    const resultados = logs.map((l) => l.resultado);
-    assert.ok(resultados.includes('respondido'));
-    assert.ok(resultados.includes('sem_base'));
-    assert.ok(resultados.includes('erro_provedor'));
-    assert.ok(resultados.includes('limite'));
-    assert.ok(!resultados.some((r) => /segredo|AideHandle/.test(r)));
   } finally {
     await amb.fechar();
-    await groq.fechar();
+    await modelo.fechar();
   }
 });
 
-test('FAQ publicado é a única base do chat: pergunta despublicada não entra no contexto', async () => {
-  const groq = await iniciarGroqFalso();
-  const amb = await criarAmbienteTeste({
-    env: { GROQ_API_KEY: 'gsk_teste', GROQ_API_URL: groq.url },
-  });
+test('FAQ publicado é a única base do chat: pergunta despublicada sai da base e o desconhecido vira sem resposta com origem blog', async () => {
+  const modelo = await iniciarModeloFalso();
+  const amb = await criarAmbienteTeste({ env: envModelo(modelo) });
   try {
     const dono = new Cliente(amb.baseUrl);
     await dono.entrar('plinio@aidehandle.com', 'senha-teste-123');
@@ -392,7 +460,7 @@ test('FAQ publicado é a única base do chat: pergunta despublicada não entra n
     const csrf = painel.texto.match(/name="_csrf" value="([a-f0-9]+)"/)[1];
     const alvo = listarFaqAdmin(amb.db)
       .flatMap((g) => g.perguntas)
-      .find((p) => p.pergunta === 'O que é o AideHandle?');
+      .find((p) => p.pergunta === 'Qual é a diferença entre salas públicas e salas fechadas?');
     const despublicar = await dono.postForm(`/painel/faq/perguntas/${alvo.id}`, {
       _csrf: csrf,
       grupo_id: String(alvo.grupo_id),
@@ -401,25 +469,30 @@ test('FAQ publicado é a única base do chat: pergunta despublicada não entra n
       ordem: String(alvo.ordem),
     });
     assert.equal(despublicar.status, 303);
+    assert.ok(!montarBaseChat(amb.db, { agora: amb.agora() }).qa.some((q) => q.id === `faq-${alvo.id}`));
 
     const visitante = new Cliente(amb.baseUrl);
     const token = await tokenChat(visitante);
-    const r = await visitante.postJson('/chat', { _csrf: token, mensagem: 'O que é o AideHandle?' });
+    modelo.estado.resposta = 'Resposta sem usar o item despublicado.';
+    const r = await visitante.postJson('/chat', { _csrf: token, mensagem: 'Qual é a diferença entre salas públicas e salas fechadas?' });
     assert.equal(r.status, 200);
     assert.equal(r.json.sem_base, false);
-    assert.equal(groq.estado.chamadas.length, 1);
-    const contexto = groq.estado.chamadas[0].body.messages[0].content;
-    assert.doesNotMatch(contexto, /Pergunta: O que é o AideHandle\?/);
-    assert.doesNotMatch(contexto, /O AideHandle é a plataforma que dá um contato próprio ao seu assistente/);
-    // Sem nenhum trecho relevante publicado, o provedor não é chamado
+    assert.equal(modelo.estado.chamadas.length, 1);
+    const contexto = modelo.estado.chamadas[0].body.messages[0].content;
+    assert.doesNotMatch(contexto, /Qual é a diferença entre salas públicas e salas fechadas\?/);
+    assert.doesNotMatch(contexto, /As salas públicas são espaços abertos/);
+
+    modelo.estado.resposta = 'SEM_RESPOSTA';
     const semBase = await visitante.postJson('/chat', { _csrf: token, mensagem: 'Qual o preço do bolo de morango?' });
     assert.equal(semBase.status, 200);
     assert.equal(semBase.json.sem_base, true);
-    assert.equal(semBase.json.resposta, RESPOSTA_SEM_BASE);
-    assert.equal(groq.estado.chamadas.length, 1);
-    assert.ok(!listarFaqPublico(amb.db).flatMap((g) => g.perguntas).some((p) => p.id === alvo.id));
+    assert.equal(semBase.json.sem_resposta, true);
+    assert.match(semBase.json.resposta, /^Não sei essa informação, desculpa!/);
+    const guardada = amb.db.prepare('SELECT pergunta, origem FROM chat_perguntas_sem_resposta').get();
+    assert.equal(guardada.pergunta, 'Qual o preço do bolo de morango?');
+    assert.equal(guardada.origem, 'blog');
   } finally {
     await amb.fechar();
-    await groq.fechar();
+    await modelo.fechar();
   }
 });

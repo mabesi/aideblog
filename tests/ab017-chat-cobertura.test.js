@@ -11,9 +11,7 @@ import {
 } from '../src/db/migracoes.js';
 import { listarFaqPublico, listarFaqAdmin } from '../src/services/faq.js';
 import {
-  recuperarTrechosFaq, montarBaseConhecimentoChat, montarContextoFaq,
-  gerarRespostaChat, ajustarRespostaChat, formatarTempoEsperaChat,
-  RESPOSTA_SEM_BASE,
+  montarBaseChat, montarSinonimosMotorChat, gerarRespostaChat, formatarTempoEsperaChat,
 } from '../src/services/chat.js';
 import { criarArtigoRascunho, aprovarArtigo, atualizarArtigo } from '../src/services/artigos.js';
 import { sha256 } from '../src/lib/senha.js';
@@ -169,19 +167,19 @@ test('migração AB-017 insere os grupos novos no início sem sobrescrever o FAQ
   }
 });
 
-test('sinônimos de usuário e artigos publicados entram na base do chat; artigo fora da base não entra', async () => {
+test('sinônimos de usuário e artigos publicados entram na base do motor; artigo fora da base não entra', async () => {
   const amb = await criarAmbienteTeste();
   try {
     const db = amb.db;
-    const publicos = listarFaqPublico(db, { destino: 'blog', site: 'blog' });
-    const topo = (q) => recuperarTrechosFaq(publicos, q, 4)[0];
-    assert.match(topo('robo').pergunta, /assistente|chatbot/i);
-    assert.match(topo('gratis').pergunta, /gratuito/i);
-    assert.match(topo('bagunca').pergunta, /moderação/i);
-    assert.match(topo('sala').pergunta, /salas públicas/i);
-    assert.match(topo('o que é ia').pergunta, /^O que é IA\?$/);
-    assert.match(topo('O que significam o ~ e o @?').pergunta, /~ \(til\) e o @ \(arroba\)/);
-    assert.deepEqual(recuperarTrechosFaq(publicos, 'Qual o preço do bolo de morango?'), []);
+    const baseInicial = montarBaseChat(db, { agora: amb.agora() });
+    assert.ok(baseInicial.qa.some((item) => item.question === 'O que é o AideHandle?'));
+    const sinonimos = montarSinonimosMotorChat(db);
+    assert.ok(sinonimos.assistente.includes('robô'));
+    assert.ok(sinonimos.assistente.includes('bot'));
+    assert.ok(sinonimos.assistente.includes('chatbot'));
+    assert.ok(sinonimos.gratuito.includes('grátis'));
+    assert.ok(sinonimos.assistente.includes('robo'));
+    assert.deepEqual(baseInicial.documents.length, 12);
 
     const ids = {
       assistente: Number(db.prepare("SELECT id FROM assistentes WHERE handle = '~jimmy'").get().id),
@@ -232,22 +230,15 @@ test('sinônimos de usuário e artigos publicados entram na base do chat; artigo
     assert.equal(desligado.alterado, true);
     assert.equal(desligado.artigo.atualizado_em, null);
 
-    const base = montarBaseConhecimentoChat(db, amb.agora());
-    const trechosArtigo = recuperarTrechosFaq(base, 'xilofonecobalto', 4);
-    assert.ok(trechosArtigo.length > 0);
-    assert.equal(trechosArtigo[0].origem, 'artigo');
-    assert.equal(trechosArtigo[0].titulo, 'O segredo do xilofonecobalto');
-    assert.match(trechosArtigo[0].url, /^\/guias\//);
-    assert.match(trechosArtigo[0].resposta, /xilofonecobalto/);
-    const contexto = montarContextoFaq(trechosArtigo);
-    assert.match(contexto, /Artigo do AideBlog: O segredo do xilofonecobalto/);
-    assert.match(contexto, /O xilofonecobalto é um material inventado/);
-    assert.match(contexto, /Link: \/guias\//);
-    assert.deepEqual(recuperarTrechosFaq(base, 'quartzoesmeralda'), []);
-    assert.deepEqual(recuperarTrechosFaq(base, 'opalaazul'), []);
+    const base = montarBaseChat(db, { agora: amb.agora() });
+    const documentoVisivel = base.documents.find((doc) => doc.title === 'O segredo do xilofonecobalto');
+    assert.ok(documentoVisivel);
+    assert.match(documentoVisivel.text, /O xilofonecobalto é um material inventado/);
+    assert.ok(!base.documents.some((doc) => /quartzoesmeralda/.test(doc.title + doc.text)));
+    assert.ok(!base.documents.some((doc) => /opalaazul/.test(doc.title + doc.text)));
     assert.doesNotMatch(JSON.stringify(base), /@aidehandle\.com|senha_hash|api_chaves/);
 
-    // Painel: checkbox própria do artigo liga/desliga a presença na base do chat
+    // Painel: checkbox própria do artigo liga/desliga a presença na base do motor
     const dono = new Cliente(amb.baseUrl);
     await dono.entrar('plinio@aidehandle.com', 'senha-teste-123');
     const edicao = await dono.get(`/painel/artigos/${artigoVisivel.id}/editar`);
@@ -280,21 +271,22 @@ test('sinônimos de usuário e artigos publicados entram na base do chat; artigo
       edicaoDesmarcada.texto,
       /id="ed-incluir-chat" type="checkbox" name="incluir_no_chat" value="1" checked/,
     );
-    assert.deepEqual(recuperarTrechosFaq(montarBaseConhecimentoChat(db, amb.agora()), 'xilofonecobalto'), []);
+    assert.ok(!montarBaseChat(db, { agora: amb.agora() }).documents.some((doc) => /xilofonecobalto/.test(doc.title + doc.text)));
 
     const chamadas = [];
     const fetchFake = async (url, opcoes) => {
       chamadas.push(JSON.parse(opcoes.body));
       return {
         ok: true,
-        json: async () => ({ choices: [{ message: { content: 'Não está mais na base.' } }] }),
+        json: async () => ({ choices: [{ message: { content: 'SEM_RESPOSTA' } }] }),
       };
     };
     const configChat = {
-      groqApiKey: 'gsk_teste',
-      groqApiUrl: 'http://provedor.fake/chat',
-      groqModel: 'modelo-teste',
-      groqTimeoutMs: 5000,
+      chatModelProvider: 'openai',
+      chatModelName: 'modelo-teste',
+      chatModelApiKey: 'segredo_teste',
+      chatModelBaseUrl: 'http://provedor.fake/v1',
+      chatModelTimeoutMs: 5000,
       chatMaxPergunta: 500,
       chatLimitePorVisitante: 20,
       chatJanelaMinutos: 10,
@@ -308,8 +300,8 @@ test('sinônimos de usuário e artigos publicados entram na base do chat; artigo
       fetchImpl: fetchFake,
     });
     assert.equal(semArtigo.semBase, true);
-    assert.equal(semArtigo.resposta, RESPOSTA_SEM_BASE);
-    assert.equal(chamadas.length, 0);
+    assert.equal(chamadas.length, 1);
+    assert.doesNotMatch(chamadas[0].messages[0].content, /xilofonecobalto/);
 
     const remarcar = await dono.postForm(`/painel/artigos/${artigoVisivel.id}/editar`, {
       ...formulario,
@@ -329,21 +321,16 @@ test('sinônimos de usuário e artigos publicados entram na base do chat; artigo
     });
     assert.equal(comArtigo.ok, true);
     assert.equal(comArtigo.semBase, false);
-    assert.equal(chamadas.length, 1);
-    const prompt = chamadas[0].messages[0].content;
-    assert.match(prompt, /Artigo do AideBlog: O segredo do xilofonecobalto/);
-    assert.match(prompt, /xilofonecobalto/);
-    assert.match(prompt, /Link: \/guias\//);
+    assert.match(comArtigo.resposta, /xilofonecobalto/i);
   } finally {
     await amb.fechar();
   }
 });
 
-test('palavras semelhantes são gerenciadas no painel e ligam o sinônimo ao termo da base na busca do chat', async () => {
+test('palavras semelhantes são gerenciadas no painel e ligam o sinônimo ao termo da base na busca do motor', async () => {
   const amb = await criarAmbienteTeste();
   try {
     const db = amb.db;
-    const publicos = () => listarFaqPublico(db, { destino: 'blog', site: 'blog' });
     const iniciais = db
       .prepare('SELECT sinonimo, termo FROM chat_sinonimos ORDER BY sinonimo ASC')
       .all()
@@ -354,11 +341,40 @@ test('palavras semelhantes são gerenciadas no painel e ligam o sinônimo ao ter
       { sinonimo: 'robo', termo: 'assistente' },
       { sinonimo: 'sala', termo: 'salas' },
     ]);
-    assert.match(recuperarTrechosFaq(publicos(), 'robo')[0].pergunta, /assistente|chatbot/i);
-    assert.match(recuperarTrechosFaq(publicos(), 'gratis')[0].pergunta, /gratuito/i);
-    assert.match(recuperarTrechosFaq(publicos(), 'bagunca')[0].pergunta, /moderação/i);
-    assert.match(recuperarTrechosFaq(publicos(), 'sala')[0].pergunta, /salas públicas/i);
-    assert.deepEqual(recuperarTrechosFaq(publicos(), 'carango'), []);
+    const config = {
+      chatModelProvider: 'openai',
+      chatModelName: 'modelo-teste',
+      chatModelApiKey: 'segredo_teste',
+      chatModelBaseUrl: 'http://provedor.fake/v1',
+      chatModelTimeoutMs: 5000,
+      chatMaxPergunta: 500,
+      chatLimitePorVisitante: 50,
+      chatJanelaMinutos: 10,
+    };
+    const fetchSemResposta = async () => ({
+      ok: true,
+      json: async () => ({ choices: [{ message: { content: 'SEM_RESPOSTA' } }] }),
+    });
+    let contador = 0;
+    const perguntar = (mensagem) => gerarRespostaChat({
+      db,
+      config,
+      mensagem,
+      visitanteHash: sha256(`sinonimo-${contador += 1}`),
+      agora: amb.agora(),
+      fetchImpl: fetchSemResposta,
+    });
+    for (const [pergunta, esperado] of [
+      ['o que é robo', /assistente|chatbot/i],
+      ['o que é gratis', /gratuito/i],
+      ['o que é bagunca', /moderação/i],
+      ['diferença entre sala publica e fechada', /salas públicas/i],
+    ]) {
+      const r = await perguntar(pergunta);
+      assert.equal(r.semBase, false, pergunta);
+      assert.match(r.resposta, pergunta === 'o que é bagunca' ? /modera/i : esperado, pergunta);
+    }
+    assert.equal(await perguntar('o que é carango').then((r) => r.semBase), true);
 
     const membro = new Cliente(amb.baseUrl);
     await membro.entrar('junho@aidehandle.com', 'senha-junho-123');
@@ -408,7 +424,9 @@ test('palavras semelhantes são gerenciadas no painel e ligam o sinônimo ao ter
     const linha = db.prepare("SELECT * FROM chat_sinonimos WHERE sinonimo = 'carango'").get();
     assert.ok(linha);
     assert.equal(linha.termo, 'assistente');
-    assert.match(recuperarTrechosFaq(publicos(), 'carango')[0].pergunta, /assistente|chatbot/i);
+    const rCarango = await perguntar('o que é um carango de ia');
+    assert.equal(rCarango.semBase, false);
+    assert.match(rCarango.resposta, /assistente/i);
 
     const duplicado = await dono.postForm('/painel/faq/sinonimos', {
       _csrf: csrf,
@@ -425,84 +443,46 @@ test('palavras semelhantes são gerenciadas no painel e ligam o sinônimo ao ter
     });
     assert.equal(atualizar.status, 303);
     assert.equal(db.prepare('SELECT termo FROM chat_sinonimos WHERE id = ?').get(linha.id).termo, 'gratuito');
-    assert.match(recuperarTrechosFaq(publicos(), 'carango')[0].pergunta, /gratuito/i);
+    const rCarangoGratis = await perguntar('o aidehandle é carango quanto custa');
+    assert.equal(rCarangoGratis.semBase, false);
+    assert.match(rCarangoGratis.resposta, /gratuito/i);
 
-    // Excluir um vínculo pelo painel faz a busca deixar de usar o sinônimo (quando não há palavra parecida na base)
+    // Excluir um vínculo pelo painel faz a busca deixar de usar o sinônimo
     const bagunca = db.prepare("SELECT * FROM chat_sinonimos WHERE sinonimo = 'bagunca'").get();
     const excluirBagunca = await dono.postForm(`/painel/faq/sinonimos/${bagunca.id}/excluir`, { _csrf: csrf });
     assert.equal(excluirBagunca.status, 303);
-    assert.deepEqual(recuperarTrechosFaq(publicos(), 'bagunca'), []);
+    assert.equal(await perguntar('o que é bagunca').then((r) => r.semBase), true);
 
-    // Chat também usa os vínculos do banco (novo sinônimo criado no painel)
     const criarTrem = await dono.postForm('/painel/faq/sinonimos', {
       _csrf: csrf,
       sinonimo: 'trem',
       termo: 'assistente',
     });
     assert.equal(criarTrem.status, 303);
-    const chamadas = [];
-    const resposta = await gerarRespostaChat({
-      db,
-      config: {
-        groqApiKey: 'gsk_teste',
-        groqApiUrl: 'http://provedor.fake/chat',
-        groqModel: 'modelo-teste',
-        groqTimeoutMs: 5000,
-        chatMaxPergunta: 500,
-        chatLimitePorVisitante: 20,
-        chatJanelaMinutos: 10,
-      },
-      mensagem: 'o que é trem',
-      visitanteHash: sha256('sinonimo-chat'),
-      agora: amb.agora(),
-      fetchImpl: async (url, opcoes) => {
-        chamadas.push(JSON.parse(opcoes.body));
-        return {
-          ok: true,
-          json: async () => ({ choices: [{ message: { content: 'Resposta com o termo da base.' } }] }),
-        };
-      },
-    });
-    assert.equal(resposta.ok, true);
-    assert.equal(resposta.semBase, false);
-    assert.equal(chamadas.length, 1);
-    assert.match(chamadas[0].messages[0].content, /Pergunta: O que é um assistente de IA\?/);
+    const rTrem = await perguntar('o que é um trem de ia');
+    assert.equal(rTrem.semBase, false);
+    assert.match(rTrem.resposta, /assistente|chatbot/i);
   } finally {
     await amb.fechar();
   }
 });
 
-test('chat: identificação e tom sem bastidor no prompt, ajuste de frase cortada, fallback acolhedor e limite com espera exata', async () => {
-  assert.deepEqual(ajustarRespostaChat('Primeira frase completa. Segunda frase cortada no meio da', { cortada: true }).split('. '), [
-    'Primeira frase completa.',
-  ]);
-  const semPonto = ajustarRespostaChat('Uma resposta que foi cortada no meio da frase', { cortada: true });
-  assert.match(semPonto, /\.$/);
-  assert.doesNotMatch(semPonto, /frase\.$|\sda\.$/);
-  const longa = 'Primeira frase maravilhosa. Segunda frase bem comprida para passar do limite. Terceira frase cortada';
-  const cortada = ajustarRespostaChat(longa, { limite: 50 });
-  assert.equal(cortada, 'Primeira frase maravilhosa.');
+test('chat: resposta direta, prompt com regras de redação, saída limpa, fallback acolhedor e limite com espera exata', async () => {
   assert.equal(formatarTempoEsperaChat(600), '10 min');
   assert.equal(formatarTempoEsperaChat(480), '8 min');
   assert.equal(formatarTempoEsperaChat(75), '1 min e 15 s');
   assert.equal(formatarTempoEsperaChat(1), '1 s');
-  assert.match(RESPOSTA_SEM_BASE, /^Não sei essa informação, desculpa!/);
-  assert.match(RESPOSTA_SEM_BASE, /o que é a IA e o AideHandle/);
-  assert.match(RESPOSTA_SEM_BASE, /as salas e os comentários/);
-  assert.match(RESPOSTA_SEM_BASE, /veja o guia Como conectar seu assistente em cinco minutos/);
-  assert.match(RESPOSTA_SEM_BASE, /página de Contato/);
-  assert.doesNotMatch(RESPOSTA_SEM_BASE, /FAQ|trechos disponíveis|perguntas frequentes|fonte|\[|\]\(/i);
 
-  const groq = await iniciarGroqFalso({
-    resposta: 'Primeira frase completa. Segunda frase que foi cortada no meio da',
-    finishReason: 'length',
+  const modelo = await iniciarGroqFalso({
+    resposta: '**Importante:** use a [página de Contato](/contato) e pronto.',
   });
   const amb = await criarAmbienteTeste({
     env: {
-      GROQ_API_KEY: 'gsk_teste_segredo_nao_vazar',
-      GROQ_API_URL: groq.url,
-      GROQ_MODEL: 'modelo-teste',
-      GROQ_TIMEOUT_MS: '5000',
+      MODEL_PROVIDER: 'openai',
+      MODEL_NAME: 'modelo-teste',
+      MODEL_API_KEY: 'gsk_teste_segredo_nao_vazar',
+      MODEL_BASE_URL: modelo.url,
+      MODEL_TIMEOUT_MS: '5000',
       CHAT_LIMITE_POR_VISITANTE: '2',
       CHAT_JANELA_MINUTOS: '10',
     },
@@ -510,43 +490,36 @@ test('chat: identificação e tom sem bastidor no prompt, ajuste de frase cortad
   try {
     const c = new Cliente(amb.baseUrl);
     const token = await tokenChat(c);
-    const primeira = await c.postJson('/chat', { _csrf: token, mensagem: 'O que é o AideHandle?' });
-    assert.equal(primeira.status, 200);
-    assert.equal(primeira.json.sem_base, false);
-    assert.equal(primeira.json.resposta, 'Primeira frase completa.');
-    assert.equal(groq.estado.chamadas.length, 1);
-    const corpoProvedor = groq.estado.chamadas[0];
-    assert.ok(corpoProvedor.max_tokens >= 500);
-    const prompt = corpoProvedor.messages[0].content;
-    assert.match(prompt, /Você é a assistente de IA do AideBlog/);
-    assert.match(prompt, /educação, paciência e didatismo/);
-    assert.match(prompt, /Nunca diga que a resposta vem de um FAQ/);
-    assert.match(prompt, /trechos disponíveis/);
-    assert.match(prompt, /cite fontes/);
-    assert.match(prompt, /termo técnico/);
-    assert.match(prompt, /pergunta for técnica/);
-    assert.match(prompt, /desenho interno, regra interna de moderação ou limites exatos/);
-    assert.match(prompt, /ofereça 2 ou 3 temas/);
-    assert.match(prompt, /link Markdown no formato \[nome claro da página\]\(URL\)/);
-    assert.doesNotMatch(JSON.stringify(primeira.json), /gsk_teste_segredo_nao_vazar/);
+    const direta = await c.postJson('/chat', { _csrf: token, mensagem: 'O que é o AideHandle?' });
+    assert.equal(direta.status, 200);
+    assert.equal(direta.json.sem_base, false);
+    assert.equal(direta.json.fonte, 'direct');
+    assert.match(direta.json.resposta, /O AideHandle é a plataforma que dá um contato próprio ao seu assistente/);
+    assert.equal(modelo.estado.chamadas.length, 0);
 
-    // Fallback acolhedor com temas e link para Contato, sem acionar o provedor
-    const fallback = await c.postJson('/chat', { _csrf: token, mensagem: 'Qual o preço do bolo de morango?' });
-    assert.equal(fallback.status, 200);
-    assert.equal(fallback.json.sem_base, true);
-    assert.equal(fallback.json.resposta, RESPOSTA_SEM_BASE);
-    assert.equal(groq.estado.chamadas.length, 1);
-    assert.deepEqual(
-      fallback.json.segmentos.filter((s) => s.tipo === 'link'),
-      [
-        {
-          tipo: 'link',
-          texto: 'Como conectar seu assistente em cinco minutos',
-          url: '/guias/como-conectar-seu-assistente-em-cinco-minutos',
-        },
-        { tipo: 'link', texto: 'página de Contato', url: '/contato' },
-      ],
-    );
+    // Segunda pergunta: nova, chama o modelo com as regras de redação e devolve saída limpa
+    const criativa = await c.postJson('/chat', { _csrf: token, mensagem: 'Quero um resumo criativo sobre robótica espacial' });
+    assert.equal(criativa.status, 200);
+    assert.equal(criativa.json.sem_base, false);
+    assert.equal(criativa.json.fonte, 'model');
+    assert.equal(criativa.json.resposta, 'Importante: use a página de Contato e pronto.');
+    assert.equal(modelo.estado.chamadas.length, 1);
+    const corpoProvedor = modelo.estado.chamadas[0];
+    assert.equal(corpoProvedor.model, 'modelo-teste');
+    assert.ok(corpoProvedor.max_tokens >= 700);
+    const prompt = corpoProvedor.messages[0].content;
+    assert.match(prompt, /plataforma conecta um assistente que a pessoa já usa/);
+    assert.match(prompt, /nunca prometa criar um assistente do zero/i);
+    assert.match(prompt, /garantia absoluta de segurança/i);
+    assert.match(prompt, /chave vazada ou aparelho comprometido/i);
+    assert.match(prompt, /senha só daquele serviço/);
+    assert.match(prompt, /nome da página em link com nome legível/);
+    assert.match(prompt, /pergunta ambígua é prioritariamente sobre o AideHandle/i);
+    assert.match(prompt, /tela, botão ou passo apenas se estiver literalmente na base/i);
+    assert.match(prompt, /~handle é o endereço do assistente/);
+    assert.match(prompt, /@user é a pessoa responsável/);
+    assert.doesNotMatch(prompt, /@handle/);
+    assert.doesNotMatch(JSON.stringify(criativa.json), /gsk_teste_segredo_nao_vazar/);
 
     // Terceira pergunta na janela: limite com contador e tempo exato
     const limite = await c.postJson('/chat', { _csrf: token, mensagem: 'O que é o AideHandle?' });
@@ -567,16 +540,24 @@ test('chat: identificação e tom sem bastidor no prompt, ajuste de frase cortad
     assert.match(limite2.json.erro.mensagem, /Espere 8 min para perguntar de novo/);
     assert.equal(limite2.headers.get('retry-after'), '480');
 
-    // Passada a janela, o visitante pode perguntar de novo
-    groq.estado.resposta = 'Resposta completa depois da espera.';
-    groq.estado.finish_reason = 'stop';
+    // Passada a janela, o visitante pode perguntar de novo; fallback acolhedor quando o modelo não sabe
+    modelo.estado.resposta = 'SEM_RESPOSTA';
     amb.avancar(8 * 60000 + 1000);
-    const liberado = await c.postJson('/chat', { _csrf: token, mensagem: 'O que é o AideHandle?' });
-    assert.equal(liberado.status, 200);
-    assert.equal(liberado.json.sem_base, false);
-    assert.equal(liberado.json.resposta, 'Resposta completa depois da espera.');
+    const fallback = await c.postJson('/chat', { _csrf: token, mensagem: 'Qual o preço do bolo de morango?' });
+    assert.equal(fallback.status, 200);
+    assert.equal(fallback.json.sem_base, true);
+    assert.equal(fallback.json.sem_resposta, true);
+    assert.match(fallback.json.resposta, /^Não sei essa informação, desculpa!/);
+    assert.match(fallback.json.resposta, /Posso ajudar com temas como:/);
+    assert.match(fallback.json.resposta, /página de Contato/);
+    assert.deepEqual(
+      fallback.json.links,
+      [{ name: 'página de Contato', address: '/contato' }],
+    );
+    assert.ok(Array.isArray(fallback.json.segmentos));
+    assert.ok(fallback.json.segmentos.some((s) => s.tipo === 'link' && s.texto === 'página de Contato'));
   } finally {
     await amb.fechar();
-    await groq.fechar();
+    await modelo.fechar();
   }
 });

@@ -63,16 +63,17 @@ export function limparPerguntasSemRespostaChat(
 
 export function registrarPerguntaSemRespostaChat(
   db,
-  { pergunta, agora = new Date(), retencaoDias = RETENCAO_PADRAO_PERGUNTAS_DIAS } = {},
+  { pergunta, agora = new Date(), retencaoDias = RETENCAO_PADRAO_PERGUNTAS_DIAS, origem = 'blog' } = {},
 ) {
   const texto = String(pergunta ?? '').trim().slice(0, 500);
   if (!texto) return null;
+  const origemFinal = String(origem ?? 'blog').trim().slice(0, 40) || 'blog';
   limparPerguntasSemRespostaChat(db, { agora, retencaoDias });
   const resultado = db
-    .prepare('INSERT INTO chat_perguntas_sem_resposta (pergunta, criado_em) VALUES (?, ?)')
-    .run(texto, iso(agora));
+    .prepare('INSERT INTO chat_perguntas_sem_resposta (pergunta, criado_em, origem) VALUES (?, ?, ?)')
+    .run(texto, iso(agora), origemFinal);
   return db
-    .prepare('SELECT id, pergunta, criado_em, revisado_em FROM chat_perguntas_sem_resposta WHERE id = ?')
+    .prepare('SELECT id, pergunta, criado_em, revisado_em, origem FROM chat_perguntas_sem_resposta WHERE id = ?')
     .get(Number(resultado.lastInsertRowid));
 }
 
@@ -83,7 +84,7 @@ export function listarPerguntasSemRespostaChat(
   limparPerguntasSemRespostaChat(db, { agora, retencaoDias });
   const linhas = db
     .prepare(
-      `SELECT id, pergunta, criado_em
+      `SELECT id, pergunta, criado_em, origem
        FROM chat_perguntas_sem_resposta
        WHERE revisado_em IS NULL
        ORDER BY criado_em DESC, id DESC`,
@@ -98,6 +99,7 @@ export function listarPerguntasSemRespostaChat(
         pergunta: linha.pergunta,
         ultima_em: linha.criado_em,
         primeira_em: linha.criado_em,
+        origem: linha.origem || 'blog',
         vezes: 0,
         ids: [],
         perguntas: [],

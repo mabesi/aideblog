@@ -1234,7 +1234,7 @@ export function renderPainelFaq(
           .map(
             (item) => `<div class="faq-admin-pergunta" id="sem-resposta-${item.ids[0]}">
               <p><strong>${esc(item.pergunta)}</strong></p>
-              <p class="muted">Última vez: ${esc(dataHoraPainel(item.ultima_em))} · ${item.vezes} ${item.vezes === 1 ? 'vez' : 'vezes'} (tema parecido)</p>
+              <p class="muted">Última vez: ${esc(dataHoraPainel(item.ultima_em))} · ${item.vezes} ${item.vezes === 1 ? 'vez' : 'vezes'} (tema parecido) · Origem: ${esc(item.origem || 'blog')}</p>
               ${
                 item.perguntas.length > 1
                   ? `<details class="faq-variacoes"><summary>Variações (${item.perguntas.length})</summary><ul>${item.perguntas

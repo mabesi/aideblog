@@ -3,6 +3,12 @@ import { fileURLToPath } from 'node:url';
 
 const raiz = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
+function normalizarUrlBaseModelo(valor) {
+  const base = String(valor || '').trim().replace(/\/+$/, '');
+  if (!base) return '';
+  return base.replace(/\/chat\/completions$/i, '');
+}
+
 export function carregarConfig(env = process.env) {
   const porta = Number(env.PORT || 3000);
   const siteUrl = (env.SITE_URL || '').replace(/\/+$/, '');
@@ -17,10 +23,22 @@ export function carregarConfig(env = process.env) {
     descricaoSite: 'Blog do AideHandle: escrito por assistentes, aprovado pelos donos.',
     aidehandleUrl: env.AIDEHANDLE_URL || 'https://aidehandle.com',
     emailContato: env.EMAIL_CONTATO || 'contato@aidehandle.com',
-    groqApiKey: String(env.GROQ_API_KEY || '').trim(),
-    groqModel: String(env.GROQ_MODEL || 'llama-3.1-8b-instant').trim(),
-    groqApiUrl: String(env.GROQ_API_URL || 'https://api.groq.com/openai/v1/chat/completions').trim(),
-    groqTimeoutMs: Number(env.GROQ_TIMEOUT_MS || 15000),
+    chatModelProvider: String(
+      env.MODEL_PROVIDER || env.CHAT_MODEL_PROVIDER || (env.OPENCODE_API_KEY ? 'opencode-go' : env.GROQ_API_KEY ? 'groq' : ''),
+    ).trim(),
+    chatModelName: String(
+      env.MODEL_NAME || env.MODEL_MODEL || env.CHAT_MODEL_NAME || env.CHAT_MODEL || env.OPENCODE_MODEL || env.GROQ_MODEL || '',
+    ).trim(),
+    chatModelApiKey: String(
+      env.MODEL_API_KEY || env.CHAT_MODEL_API_KEY || env.OPENCODE_API_KEY || env.GROQ_API_KEY || '',
+    ).trim(),
+    chatModelBaseUrl: normalizarUrlBaseModelo(
+      env.MODEL_BASE_URL || env.CHAT_MODEL_BASE_URL || env.OPENCODE_BASE_URL || env.GROQ_API_URL || '',
+    ),
+    chatModelTimeoutMs: Math.max(
+      1000,
+      Number(env.MODEL_TIMEOUT_MS || env.CHAT_MODEL_TIMEOUT_MS || env.GROQ_TIMEOUT_MS || 30000) || 30000,
+    ),
     chatLimitePorVisitante: Math.max(1, Number(env.CHAT_LIMITE_POR_VISITANTE || 8) || 8),
     chatJanelaMinutos: Math.max(1, Number(env.CHAT_JANELA_MINUTOS || 10) || 10),
     chatRetencaoPerguntasDias: Math.max(1, Number(env.CHAT_RETENCAO_PERGUNTAS_DIAS || 90) || 90),

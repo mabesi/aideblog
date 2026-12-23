@@ -10,7 +10,7 @@ import { MIGRACAO_FAQ_DESTINO_AB015, garantirDestinosFaqAb015 } from '../src/db/
 import {
   listarFaqPublico, listarFaqAdmin, montarFaqPublicoJson, resolverRespostaFaq, normalizarDestinoFaq,
 } from '../src/services/faq.js';
-import { recuperarTrechosFaq, gerarRespostaChat, RESPOSTA_SEM_BASE } from '../src/services/chat.js';
+import { montarBaseChat, gerarRespostaChat } from '../src/services/chat.js';
 import { sha256 } from '../src/lib/senha.js';
 
 const AGORA = new Date('2026-12-22T12:00:00.000Z');
@@ -109,9 +109,10 @@ test('classificação inicial do FAQ por destino e adaptação por site', async 
     const regrasJson = jsonAideHandle.grupos.flatMap((g) => g.perguntas).find((p) => p.pergunta === 'Onde encontro as regras de privacidade e uso?');
     assert.match(regrasJson.resposta, /Termos de Uso do AideHandle/);
 
-    const trechos = recuperarTrechosFaq(publicosBlog, 'Como falo com a equipe?');
-    assert.equal(trechos[0].pergunta, 'Como falo com a equipe?');
-    assert.match(trechos[0].resposta, /página de Contato do AideBlog/);
+    const baseChat = montarBaseChat(db, { agora: amb.agora() });
+    const contatoBase = baseChat.qa.find((item) => item.question === 'Como falo com a equipe?');
+    assert.ok(contatoBase);
+    assert.match(contatoBase.answer, /página de Contato do AideBlog/);
   } finally {
     await amb.fechar();
   }
@@ -405,24 +406,57 @@ test('painel edita destino, blog e chat usam só blog/ambos e JSON entrega todos
     assert.ok(jsonComGrupoPublicado.json.grupos.some((g) => g.nome === 'Grupo oculto do teste'));
     assert.notEqual(jsonComGrupoPublicado.headers.get('etag'), jsonComGrupoOculto.headers.get('etag'));
 
-    // Chat do blog: só blog/ambos, com resposta adaptada ao AideBlog e sem chamar o provedor quando só há item do AideHandle
+    // Chat do blog: só blog/ambos, com resposta adaptada ao AideBlog; item só do AideHandle fica fora da base
     const chamadas = [];
     const fetchFake = async (url, opcoes) => {
       chamadas.push({ url, corpo: JSON.parse(opcoes.body) });
       return {
         ok: true,
-        json: async () => ({ choices: [{ message: { content: 'Resposta de teste do provedor.' } }] }),
+        json: async () => ({ choices: [{ message: { content: 'SEM_RESPOSTA' } }] }),
       };
     };
     const configChat = {
-      groqApiKey: 'gsk_teste',
-      groqApiUrl: 'http://provedor.fake/chat',
-      groqModel: 'modelo-teste',
-      groqTimeoutMs: 5000,
+      chatModelProvider: 'openai',
+      chatModelName: 'modelo-teste',
+      chatModelApiKey: 'segredo_teste',
+      chatModelBaseUrl: 'http://provedor.fake/v1',
+      chatModelTimeoutMs: 5000,
       chatMaxPergunta: 500,
       chatLimitePorVisitante: 20,
       chatJanelaMinutos: 10,
     };
+    const base = montarBaseChat(amb.db, { agora: amb.agora() });
+    const respostasBase = base.qa.map((item) => item.answer).join('\n');
+    assert.match(respostasBase, /Resposta exclusiva segredo verde do blog\./);
+    assert.match(respostasBase, /Resposta para AideBlog sobre segredo comum compartilhado\./);
+    assert.doesNotMatch(respostasBase, /xilofoneazul/);
+    assert.doesNotMatch(respostasBase, /\{site\}/);
+
+    const rBlog = await gerarRespostaChat({
+      db: amb.db,
+      config: configChat,
+      mensagem: 'Pergunta só do blog?',
+      visitanteHash: sha256('visitante-2'),
+      agora: amb.agora(),
+      fetchImpl: fetchFake,
+    });
+    assert.equal(rBlog.ok, true);
+    assert.equal(rBlog.semBase, false);
+    assert.equal(chamadas.length, 0, 'resposta direta do blog não chama o modelo');
+    assert.match(rBlog.resposta, /Resposta exclusiva segredo verde do blog\./);
+
+    const rAmbos = await gerarRespostaChat({
+      db: amb.db,
+      config: configChat,
+      mensagem: 'Pergunta para os dois?',
+      visitanteHash: sha256('visitante-3'),
+      agora: amb.agora(),
+      fetchImpl: fetchFake,
+    });
+    assert.equal(rAmbos.semBase, false);
+    assert.equal(chamadas.length, 0, 'resposta direta de ambos não chama o modelo');
+    assert.match(rAmbos.resposta, /Resposta para AideBlog sobre segredo comum compartilhado\./);
+
     const rSoAideHandle = await gerarRespostaChat({
       db: amb.db,
       config: configChat,
@@ -433,36 +467,9 @@ test('painel edita destino, blog e chat usam só blog/ambos e JSON entrega todos
     });
     assert.equal(rSoAideHandle.ok, true);
     assert.equal(rSoAideHandle.semBase, true);
-    assert.equal(rSoAideHandle.resposta, RESPOSTA_SEM_BASE);
-    assert.equal(chamadas.length, 0, 'item só do AideHandle não pode acionar o chat do blog');
-
-    const rBlog = await gerarRespostaChat({
-      db: amb.db,
-      config: configChat,
-      mensagem: 'segredo verde exclusivo',
-      visitanteHash: sha256('visitante-2'),
-      agora: amb.agora(),
-      fetchImpl: fetchFake,
-    });
-    assert.equal(rBlog.ok, true);
-    assert.equal(rBlog.semBase, false);
-    assert.equal(chamadas.length, 1);
-    assert.match(chamadas[0].corpo.messages[0].content, /Resposta exclusiva segredo verde do blog\./);
-
-    const rAmbos = await gerarRespostaChat({
-      db: amb.db,
-      config: configChat,
-      mensagem: 'segredo comum compartilhado',
-      visitanteHash: sha256('visitante-3'),
-      agora: amb.agora(),
-      fetchImpl: fetchFake,
-    });
-    assert.equal(rAmbos.semBase, false);
-    assert.equal(chamadas.length, 2);
-    const contexto = chamadas[1].corpo.messages[0].content;
-    assert.match(contexto, /Resposta para AideBlog sobre segredo comum compartilhado\./);
-    assert.doesNotMatch(contexto, /\{site\}/);
-    assert.doesNotMatch(contexto, /xilofoneazul/);
+    assert.equal(chamadas.length, 1, 'item só do AideHandle não entra na base do chat do blog');
+    assert.doesNotMatch(chamadas[0].corpo.messages[0].content, /xilofoneazul/);
+    assert.doesNotMatch(chamadas[0].corpo.messages[0].content, /Resposta exclusiva xilofoneazul/);
   } finally {
     await amb.fechar();
   }

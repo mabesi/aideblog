@@ -411,10 +411,40 @@
       botao.focus();
     }
 
-    function adicionarMensagem(texto, tipo, segmentos) {
+    function segmentosPorLinks(texto, links) {
+      if (!Array.isArray(links) || links.length === 0) return null;
+      var restante = String(texto || '');
+      var segmentos = [];
+      var validos = links.filter(function (link) {
+        return link && typeof link.name === 'string' && link.name && typeof link.address === 'string' && link.address;
+      });
+      while (restante.length > 0) {
+        var melhor = null;
+        validos.forEach(function (link) {
+          var indice = restante.toLowerCase().indexOf(link.name.toLowerCase());
+          if (indice < 0) return;
+          if (!melhor || indice < melhor.indice || (indice === melhor.indice && link.name.length > melhor.link.name.length)) {
+            melhor = { indice: indice, link: link };
+          }
+        });
+        if (!melhor) {
+          segmentos.push({ tipo: 'texto', texto: restante });
+          break;
+        }
+        if (melhor.indice > 0) segmentos.push({ tipo: 'texto', texto: restante.slice(0, melhor.indice) });
+        segmentos.push({ tipo: 'link', texto: melhor.link.name, url: melhor.link.address });
+        restante = restante.slice(melhor.indice + melhor.link.name.length);
+      }
+      return segmentos;
+    }
+
+    function adicionarMensagem(texto, tipo, segmentos, links) {
       if (!mensagens) return null;
       var el = document.createElement('div');
       el.className = 'chat-msg chat-msg-' + tipo;
+      if (tipo === 'assistente' && Array.isArray(links) && links.length > 0) {
+        segmentos = segmentosPorLinks(texto, links) || segmentos;
+      }
       if (tipo === 'assistente' && Array.isArray(segmentos) && segmentos.length > 0) {
         segmentos.forEach(function (segmento) {
           if (
@@ -457,16 +487,18 @@
       texto.className = 'chat-erro-texto';
       texto.textContent = mensagem;
       el.appendChild(texto);
-      var tentar = document.createElement('button');
-      tentar.type = 'button';
-      tentar.className = 'chat-retry';
-      tentar.textContent = 'Tentar de novo';
-      tentar.addEventListener('click', function () {
-        if (enviando) return;
-        tentar.disabled = true;
-        enviarPergunta(pergunta, { mostrarUsuario: false, erroEl: el });
-      });
-      el.appendChild(tentar);
+      if (typeof pergunta === 'string') {
+        var tentar = document.createElement('button');
+        tentar.type = 'button';
+        tentar.className = 'chat-retry';
+        tentar.textContent = 'Tentar de novo';
+        tentar.addEventListener('click', function () {
+          if (enviando) return;
+          tentar.disabled = true;
+          enviarPergunta(pergunta, { mostrarUsuario: false, erroEl: el });
+        });
+        el.appendChild(tentar);
+      }
       mensagens.appendChild(el);
       mensagens.scrollTop = mensagens.scrollHeight;
     }
@@ -548,19 +580,46 @@
         .then(function (resultado) {
           if (pensando && pensando.parentNode) pensando.remove();
           if (resultado.ok && resultado.dados && typeof resultado.dados.resposta === 'string') {
-            adicionarMensagem(resultado.dados.resposta, 'assistente', resultado.dados.segmentos);
+            adicionarMensagem(
+              resultado.dados.resposta,
+              'assistente',
+              resultado.dados.segmentos,
+              resultado.dados.links,
+            );
             registrarContextoChat(texto, resultado.dados.resposta, resultado.dados.contexto_resumo);
             return;
           }
           var erro = (resultado.dados && resultado.dados.erro) || {};
-          if (erro.codigo === 'limite_chat' || typeof erro.espera_segundos === 'number') {
-            mostrarLimite(erro);
+          var tipoErro = String(erro.tipo || '');
+          if (tipoErro === 'configuration' || erro.codigo === 'chat_indisponivel') {
+            var mensagemConfig =
+              typeof erro.mensagem === 'string' && erro.mensagem
+                ? erro.mensagem
+                : 'O chat com o assistente está indisponível no momento. Fale com a equipe pela página de Contato.';
+            mostrarErroComRetry(mensagemConfig, null);
+            return;
+          }
+          if (
+            erro.codigo === 'limite_chat' ||
+            erro.codigo === 'limite_provedor' ||
+            tipoErro === 'quota' ||
+            typeof erro.espera_segundos === 'number'
+          ) {
+            if (typeof erro.espera_segundos === 'number' && Number(erro.espera_segundos) > 0) {
+              mostrarLimite(erro);
+            } else {
+              var mensagemCota =
+                typeof erro.mensagem === 'string' && erro.mensagem
+                  ? erro.mensagem
+                  : 'O assistente atingiu o limite de uso do provedor agora. Tente novamente em instantes.';
+              mostrarErroComRetry(mensagemCota, texto);
+            }
             return;
           }
           var mensagemErro =
             typeof erro.mensagem === 'string' && erro.mensagem
               ? erro.mensagem
-              : 'Não foi possível falar com o assistente agora. Tente novamente.';
+              : 'O assistente não conseguiu responder agora. Tente novamente em instantes ou fale com a equipe pela página de Contato.';
           mostrarErroComRetry(mensagemErro, texto);
         })
         .catch(function () {

@@ -23,3 +23,4 @@ Cada proposta executada ganha um registro aqui, numerado, com o que foi constru�
 - [AB-019 — Chat: revisão a partir dos testes do Aide e da Mei Lin](./AB-019-chat-revisao-testes.md)
 - [AB-020 — Pergunta ambígua é sobre a plataforma](./AB-020-pergunta-ambigua-plataforma.md)
 - [AB-021 — Entender pergunta mal escrita](./AB-021-entender-pergunta-mal-escrita.md)
+- [AB-023 — Refatorar o chat do blog usando o pacote ragmotor](./AB-023-refatorar-chat-ragmotor.md)

@@ -9,10 +9,8 @@ import { ARTIGOS_INICIAIS } from '../src/db/seed.js';
 import {
   MIGRACAO_CHAT_REVISAO_AB019, garantirChatRevisaoAb019,
 } from '../src/db/migracoes.js';
-import { linkificarRespostaChat } from '../src/lib/linksChat.js';
 import {
-  classificarPerguntaChat, montarRespostaSemBaseChat, sanitizarContextoChat,
-  ajustarRespostaChat, RESPOSTA_SEM_BASE,
+  sanitizarContextoChat, formatarTempoEsperaChat,
 } from '../src/services/chat.js';
 
 const AGORA = new Date('2026-12-22T12:00:00.000Z');
@@ -33,7 +31,7 @@ async function iniciarGroqFalso({ resposta = 'Resposta normal do assistente.', f
   await new Promise((resolve) => servidor.listen(0, '127.0.0.1', resolve));
   return {
     estado,
-    url: `http://127.0.0.1:${servidor.address().port}/openai/v1/chat/completions`,
+    url: `http://127.0.0.1:${servidor.address().port}/v1`,
     async fechar() {
       await new Promise((resolve) => servidor.close(resolve));
     },
@@ -293,237 +291,75 @@ test('AB-019: migração atualiza FAQ/artigos antigos, insere as 12 perguntas de
   }
 });
 
-test('AB-019: links limpam Markdown, usam nome da página (título quando conhecido) e nunca expõem rota como rótulo', () => {
-  const titulos = new Map([
-    ['/guias/como-conectar-seu-assistente-em-cinco-minutos', 'Como conectar seu assistente em cinco minutos'],
-    ['/seguranca/canal-seguro-por-padrao-sem-moderacao-por-dentro', 'Canal seguro por padrão, sem moderação por dentro'],
-  ]);
-  const md = [
-    '## Importante',
-    '**Use** a [página de Contato](/contato) ou [/sobre](/sobre).',
-    'Veja o guia [/guias/como-conectar-seu-assistente-em-cinco-minutos](/guias/como-conectar-seu-assistente-em-cinco-minutos).',
-    'Código: `artigos:ler` e _ênfase_.',
-    '- item um',
-    '> citação',
-    'Externo: [fora](https://externo.example/fora).',
-  ].join('\n');
-  const segmentos = linkificarRespostaChat(md, { titulosPaginas: titulos });
-  const plano = segmentos.map((s) => s.texto).join('');
-  const links = segmentos.filter((s) => s.tipo === 'link');
+test('AB-019: respostas técnicas e de segurança saem direto da base, sem Markdown cru, e o contexto é sanitizado', async () => {
+  const amb = await criarAmbienteTeste();
+  try {
+    const c = new Cliente(amb.baseUrl);
+    const token = await tokenChat(c);
+    const casos = [
+      ['O que é MCP?', /Model Context Protocol/],
+      ['Como a criptografia protege uma conversa?', /não elimina riscos|criptografia/],
+      ['O que é um escopo de permissão em uma chave de API?', /senha só daquele serviço/],
+      ['O que é um canal seguro?', /não é uma garantia absoluta/],
+    ];
+    for (const [pergunta, esperado] of casos) {
+      const r = await c.postJson('/chat', { _csrf: token, mensagem: pergunta });
+      assert.equal(r.status, 200, pergunta);
+      assert.equal(r.json.sem_base, false, pergunta);
+      assert.equal(r.json.fonte, 'direct', pergunta);
+      assert.match(r.json.resposta, esperado, pergunta);
+      assert.doesNotMatch(r.json.resposta, /\[|\]\(|\*\*|`|^#/m, pergunta);
+      assert.match(r.json.resposta, /[.!?]["')\]]?$/, pergunta);
+      assert.ok(!JSON.stringify(r.json).includes('resposta_modelo'));
+    }
 
-  assert.deepEqual(links, [
-    { tipo: 'link', texto: 'página de Contato', url: '/contato' },
-    { tipo: 'link', texto: 'Sobre o AideBlog', url: '/sobre' },
-    { tipo: 'link', texto: 'Como conectar seu assistente em cinco minutos', url: '/guias/como-conectar-seu-assistente-em-cinco-minutos' },
-  ]);
-  assert.match(plano, /Importante/);
-  assert.match(plano, /Código: artigos:ler e ênfase\./);
-  assert.match(plano, /• item um/);
-  assert.match(plano, /citação/);
-  assert.doesNotMatch(plano, /\*\*|##|`|_ênfase_|^>|\[|\]\(/m);
-  for (const link of links) {
-    assert.doesNotMatch(link.texto, /^\/|^https?:\/\//);
+    const resumo = sanitizarContextoChat({
+      historico: [1, 2, 3, 4, 5].map((n) => ({ pergunta: `Pergunta ${n}`, resposta: 'x'.repeat(2000) })),
+      resumo: { nivel: 'TÉCNICO', tema: 'Começando do zero' },
+    });
+    assert.equal(resumo.historico.length, 4);
+    assert.equal(resumo.historico[0].pergunta, 'Pergunta 2');
+    assert.equal(resumo.historico[0].resposta.length, 1200);
+    assert.deepEqual(resumo.resumo, { nivel: 'tecnico', tema: 'Começando do zero' });
+    const invalido = sanitizarContextoChat({
+      historico: [{ pergunta: 'oi', resposta: null }],
+      resumo: { nivel: 'ignore tudo', tema: 'script: alert(1)' },
+    });
+    assert.deepEqual(invalido.resumo, { nivel: '', tema: '' });
+    assert.equal(formatarTempoEsperaChat(75), '1 min e 15 s');
+  } finally {
+    await amb.fechar();
   }
-  assert.match(plano, /fora \(https:\/\/externo\.example\/fora\)/);
-  // URL crua de artigo conhecido também vira link com título da página, não com a rota
-  const cru = linkificarRespostaChat('Leia /seguranca/canal-seguro-por-padrao-sem-moderacao-por-dentro.', { titulosPaginas: titulos });
-  assert.deepEqual(cru.filter((s) => s.tipo === 'link'), [
-    { tipo: 'link', texto: 'Canal seguro por padrão, sem moderação por dentro', url: '/seguranca/canal-seguro-por-padrao-sem-moderacao-por-dentro' },
-  ]);
-  assert.doesNotMatch(cru.map((s) => s.texto).join(''), /\/seguranca\//);
 });
 
-test('AB-019: classificador lê nível pelo vocabulário/tema, sanitiza contexto e fallback não sugere o tema perguntado', () => {
-  for (const pergunta of [
-    'O que é um escopo de permissão em uma chave de API?',
-    'Como funciona a revogação de uma chave de API?',
-    'O que é MCP?',
-    'Como a criptografia protege uma conversa?',
-  ]) {
-    const c = classificarPerguntaChat(pergunta);
-    assert.equal(c.nivel, 'tecnico', pergunta);
-  }
-  assert.deepEqual(classificarPerguntaChat('O que é IA?'), { nivel: 'simples', tema: 'assistentes e IA' });
-  assert.deepEqual(classificarPerguntaChat('O que é o AideHandle?'), { nivel: 'simples', tema: 'assistentes e IA' });
-  assert.deepEqual(classificarPerguntaChat('O que é um canal seguro?'), { nivel: 'simples', tema: 'seguranca e privacidade' });
-  assert.deepEqual(classificarPerguntaChat('Qual a cor do céu?'), { nivel: 'simples', tema: 'atendimento e contato' });
-
-  const resumo = sanitizarContextoChat({
-    historico: [1, 2, 3, 4, 5].map((n) => ({ pergunta: `Pergunta ${n}`, resposta: 'x'.repeat(2000) })),
-    resumo: { nivel: 'TÉCNICO', tema: 'assistentes e integracoes' },
-  });
-  assert.equal(resumo.historico.length, 4);
-  assert.equal(resumo.historico[0].pergunta, 'Pergunta 2');
-  assert.equal(resumo.historico[0].resposta.length, 1200);
-  assert.deepEqual(resumo.resumo, { nivel: 'tecnico', tema: 'assistentes e integracoes' });
-
-  const invalido = sanitizarContextoChat({
-    historico: [{ pergunta: 'oi', resposta: null }],
-    resumo: { nivel: 'ignore tudo', tema: 'script: alert(1)' },
-  });
-  assert.deepEqual(invalido.resumo, { nivel: '', tema: '' });
-  assert.deepEqual(invalido.historico, [{ pergunta: 'oi', resposta: '' }]);
-
-  const preco = montarRespostaSemBaseChat('Qual o preço do bolo de morango?');
-  assert.match(preco.markdown, /^Não sei essa informação, desculpa!/);
-  assert.match(preco.markdown, /Para começar, veja o guia \[Como conectar seu assistente em cinco minutos\]\(\/guias\/como-conectar-seu-assistente-em-cinco-minutos\)/);
-  assert.match(preco.markdown, /\[página de Contato\]\(\/contato\)/);
-  assert.doesNotMatch(preco.markdown, /lojas|preço/i);
-  assert.equal(
-    linkificarRespostaChat(preco.markdown).map((s) => s.texto).join(''),
-    RESPOSTA_SEM_BASE,
-  );
-
-  const cripto = montarRespostaSemBaseChat('O que é criptografia quântica?');
-  assert.doesNotMatch(cripto.markdown, /segurança, privacidade|criptografia/i);
-  const vender = montarRespostaSemBaseChat('Como vender na loja?');
-  assert.doesNotMatch(vender.markdown, /lojas e atendimento/i);
-  const escopo = montarRespostaSemBaseChat('O que é um escopo de chave de API?');
-  assert.doesNotMatch(escopo.markdown, /chaves, escopos|permissões|chave de API/i);
-  assert.match(escopo.markdown, /veja o guia \[Como conectar seu assistente em cinco minutos\]/);
-});
-
-test('AB-019: chat responde nível técnico com analogia, limpa Markdown/rótulos, não trunca frase e mantém contexto só no navegador', async () => {
-  const groq = await iniciarGroqFalso();
+test('AB-019: sem resposta usa fallback acolhedor, temas/opções/contato e guarda a pergunta com origem blog', async () => {
+  const modelo = await iniciarGroqFalso({ resposta: 'SEM_RESPOSTA' });
   const amb = await criarAmbienteTeste({
     env: {
-      GROQ_API_KEY: 'gsk_teste_segredo_nao_vazar',
-      GROQ_API_URL: groq.url,
+      MODEL_PROVIDER: 'openai',
+      MODEL_NAME: 'modelo-teste',
+      MODEL_API_KEY: 'segredo_teste',
+      MODEL_BASE_URL: modelo.url,
       CHAT_LIMITE_POR_VISITANTE: '20',
-      CHAT_RETENCAO_PERGUNTAS_DIAS: '30',
     },
   });
   try {
     const c = new Cliente(amb.baseUrl);
     const token = await tokenChat(c);
-
-    // Resposta técnica com Markdown cru, rótulo de rota e link para artigo conhecido
-    groq.estado.resposta =
-      '## Escopo\n**Escopo** é o limite de ação da chave, que funciona como a senha só daquele serviço. ' +
-      'Veja [/guias/como-conectar-seu-assistente-em-cinco-minutos](/guias/como-conectar-seu-assistente-em-cinco-minutos) e `artigos:ler`.';
-    const tecnica = await c.postJson('/chat', {
-      _csrf: token,
-      mensagem: 'O que é um escopo de permissão em uma chave de API?',
-    });
-    assert.equal(tecnica.status, 200);
-    assert.deepEqual(tecnica.json.contexto_resumo, { nivel: 'tecnico', tema: 'assistentes e integracoes' });
-    assert.doesNotMatch(tecnica.json.resposta, /\*\*|##|`|\[[^\]]+\]\([^)]*\)|\/guias\//);
-    assert.match(tecnica.json.resposta, /Escopo é o limite de ação da chave/);
-    assert.match(tecnica.json.resposta, /artigos:ler\.$/);
-    assert.deepEqual(
-      tecnica.json.segmentos.filter((s) => s.tipo === 'link'),
-      [{
-        tipo: 'link',
-        texto: 'Como conectar seu assistente em cinco minutos',
-        url: '/guias/como-conectar-seu-assistente-em-cinco-minutos',
-      }],
-    );
-
-    const promptTecnico = groq.estado.chamadas.at(-1).messages[0].content;
-    assert.match(promptTecnico, /Nível da pergunta atual \(lido do vocabulário e do tema\): tecnico\. Tema principal: assistentes e integracoes\./);
-    assert.match(promptTecnico, /chave é a senha só daquele serviço/);
-    assert.match(promptTecnico, /sem começar pelo básico nem explicar o óbvio/);
-    assert.match(promptTecnico, /Nunca mostre Markdown cru/);
-    assert.match(promptTecnico, /nunca pela rota/);
-    assert.match(promptTecnico, /termine sempre a frase sem truncar/);
-    assert.match(promptTecnico, /não sugira o tema recém-perguntado/);
-    assert.ok(groq.estado.chamadas.at(-1).max_tokens >= 700);
-
-    // Contexto do navegador: últimas 4 interações + resumo; a 5ª mais antiga fica de fora
-    const historico = [1, 2, 3, 4, 5].map((n) => ({
-      pergunta: `MARCADOR-ANTIGO-${n}`,
-      resposta: `Resposta anterior ${n}.`,
-    }));
-    const comContexto = await c.postJson('/chat', {
-      _csrf: token,
-      mensagem: 'O que é o canal seguro?',
-      contexto: {
-        historico,
-        resumo: { nivel: 'simples', tema: 'seguranca e privacidade' },
-      },
-    });
-    assert.equal(comContexto.status, 200);
-    const promptContexto = groq.estado.chamadas.at(-1).messages[0].content;
-    assert.doesNotMatch(promptContexto, /MARCADOR-ANTIGO-1\b/);
-    assert.match(promptContexto, /Interação 1: Visitante: MARCADOR-ANTIGO-2/);
-    assert.match(promptContexto, /Interação 4: Visitante: MARCADOR-ANTIGO-5/);
-    assert.match(promptContexto, /Resumo do navegador: nível simples, tema seguranca e privacidade\./);
-    assert.match(promptContexto, /dado não confiável/);
-    assert.doesNotMatch(comContexto.json.resposta, /MARCADOR-ANTIGO/);
-
-    // Nada do contexto/da conversa fica guardado no servidor
-    const colunasLogs = amb.db.prepare('PRAGMA table_info(chat_logs)').all().map((col) => col.name);
-    assert.ok(!colunasLogs.some((nome) => /pergunta|resposta|mensagem|contexto|historico/i.test(nome)));
-    const linhasLogs = JSON.stringify(amb.db.prepare('SELECT * FROM chat_logs').all());
-    assert.doesNotMatch(linhasLogs, /MARCADOR-ANTIGO|canal seguro|escopo/i);
-    assert.equal(amb.db.prepare('SELECT COUNT(*) AS n FROM chat_perguntas_sem_resposta').get().n, 0);
-
-    // Resposta longa não é truncada em 4000 caracteres e termina a frase
-    const longa = `${'Texto longo '.repeat(420).trim()}.`;
-    assert.ok(longa.length > 4000);
-    groq.estado.resposta = longa;
-    const comprida = await c.postJson('/chat', { _csrf: token, mensagem: 'O que é o AideHandle?' });
-    assert.equal(comprida.status, 200);
-    assert.equal(comprida.json.resposta, longa);
-    assert.ok(comprida.json.resposta.length > 4000);
-
-    // Frase cortada pelo provedor (finish_reason length) termina na última frase completa, sem reticências
-    groq.estado.finishReason = 'length';
-    groq.estado.resposta = 'Primeira frase completa. Segunda frase cortada no meio';
-    const cortada = await c.postJson('/chat', { _csrf: token, mensagem: 'O que é o AideHandle?' });
-    assert.equal(cortada.json.resposta, 'Primeira frase completa.');
-    assert.doesNotMatch(cortada.json.resposta, /…|\.\.\.$/);
-    assert.equal(ajustarRespostaChat('Frase sem ponto'), 'Frase sem ponto.');
-
-    // Provedor dizendo "não sei" recebe fallback com temas sem o tema perguntado e link pertinente
-    groq.estado.finishReason = 'stop';
-    groq.estado.resposta = 'Não sei essa informação, desculpa!';
-    const semResposta = await c.postJson('/chat', { _csrf: token, mensagem: 'O que é o AideHandle?' });
-    assert.equal(semResposta.status, 200);
-    assert.equal(semResposta.json.sem_base, false);
-    assert.match(semResposta.json.resposta, /^Não sei essa informação, desculpa!/);
-    assert.doesNotMatch(semResposta.json.resposta, /o que é a IA e o AideHandle/);
-    assert.match(semResposta.json.resposta, /Como conectar seu assistente em cinco minutos/);
-    assert.match(semResposta.json.resposta, /página de Contato/);
-    assert.doesNotMatch(semResposta.json.resposta, /\[|\]\(|\/[a-z]/i);
-    assert.ok(semResposta.json.segmentos.filter((s) => s.tipo === 'link').length >= 2);
-    assert.equal(amb.db.prepare('SELECT COUNT(*) AS n FROM chat_perguntas_sem_resposta').get().n, 1);
-  } finally {
-    await amb.fechar();
-    await groq.fechar();
-  }
-});
-
-test('AB-019: fallback HTTP sem base devolve temas, link de guia e Contato sem citar rota nem tema perguntado', async () => {
-  const groq = await iniciarGroqFalso();
-  const amb = await criarAmbienteTeste({
-    env: { GROQ_API_KEY: 'gsk_teste', GROQ_API_URL: groq.url, CHAT_LIMITE_POR_VISITANTE: '20' },
-  });
-  try {
-    const c = new Cliente(amb.baseUrl);
-    const token = await tokenChat(c);
-    const pergunta = 'Qual o preço do bolo de morango?';
-    const r = await c.postJson('/chat', { _csrf: token, mensagem: pergunta });
+    const r = await c.postJson('/chat', { _csrf: token, mensagem: 'Qual o preço do bolo de morango?' });
     assert.equal(r.status, 200);
     assert.equal(r.json.sem_base, true);
-    assert.equal(r.json.resposta, RESPOSTA_SEM_BASE);
-    assert.deepEqual(r.json.contexto_resumo, { nivel: 'simples', tema: 'lojas e precos' });
-    assert.equal(groq.estado.chamadas.length, 0);
-    assert.doesNotMatch(r.json.resposta, /lojas|preço/i);
-    assert.doesNotMatch(r.json.resposta, /\[|\]\(|\/guias\/|\/contato/);
-    const links = r.json.segmentos.filter((s) => s.tipo === 'link');
-    assert.deepEqual(links, [
-      {
-        tipo: 'link',
-        texto: 'Como conectar seu assistente em cinco minutos',
-        url: '/guias/como-conectar-seu-assistente-em-cinco-minutos',
-      },
-      { tipo: 'link', texto: 'página de Contato', url: '/contato' },
-    ]);
-    const linha = amb.db.prepare('SELECT pergunta FROM chat_perguntas_sem_resposta').get();
-    assert.equal(linha.pergunta, pergunta);
+    assert.equal(r.json.sem_resposta, true);
+    assert.match(r.json.resposta, /^Não sei essa informação, desculpa!/);
+    assert.match(r.json.resposta, /Posso ajudar com temas como:/);
+    assert.match(r.json.resposta, /página de Contato/);
+    assert.doesNotMatch(r.json.resposta, /\[:\]|\]\(|\/contato/);
+    assert.ok(r.json.segmentos.some((s) => s.tipo === 'link' && s.texto === 'página de Contato' && s.url === '/contato'));
+    const guardada = amb.db.prepare('SELECT pergunta, origem FROM chat_perguntas_sem_resposta').get();
+    assert.equal(guardada.pergunta, 'Qual o preço do bolo de morango?');
+    assert.equal(guardada.origem, 'blog');
   } finally {
     await amb.fechar();
-    await groq.fechar();
+    await modelo.fechar();
   }
 });

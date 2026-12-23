@@ -155,7 +155,7 @@ export function renderLayout(ctx, opcoes = {}) {
     ctx.caminho === '/entrar' ||
     ctx.caminho === '/chat'
   );
-  const chatDisponivel = Boolean(ctx.config.groqApiKey);
+  const chatDisponivel = true;
   const chatHtml = mostrarChat
     ? `<button id="chatbtn" type="button" title="Falar com a assistente de IA" aria-label="Falar com a assistente de IA" aria-controls="chat-painel" aria-expanded="false">
   <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" focusable="false"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3h11A2.5 2.5 0 0 1 20 5.5v8A2.5 2.5 0 0 1 17.5 16H10l-4.2 3.3c-.6.5-1.3 0-1.3-.8V5.5Z" fill="currentColor"/></svg>

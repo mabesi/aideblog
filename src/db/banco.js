@@ -6,7 +6,7 @@ import { semearBanco } from './seed.js';
 import {
   aplicarMigracoesDeDados, garantirFaqInicial, garantirDestinosFaqAb015,
   garantirFaqAmpliadoAb017, garantirSinonimosChatAb017, garantirChatRevisaoAb019,
-  garantirPerguntaAmbiguaPlataformaAb020, garantirPerfisAutores,
+  garantirPerguntaAmbiguaPlataformaAb020, garantirTermoUsuarioChatAb023, garantirPerfisAutores,
 } from './migracoes.js';
 
 export function abrirBanco({
@@ -37,6 +37,7 @@ export function abrirBanco({
   db.infoSinonimosChat = garantirSinonimosChatAb017(db, { agora });
   db.infoChatRevisaoAb019 = garantirChatRevisaoAb019(db, { agora });
   db.infoPerguntaAmbiguaAb020 = garantirPerguntaAmbiguaPlataformaAb020(db, { agora });
+  db.infoTermoUsuarioAb023 = garantirTermoUsuarioChatAb023(db, { agora });
   db.infoPerfisAutores = garantirPerfisAutores(db);
   db.infoSeed = info;
   return db;
@@ -73,6 +74,13 @@ function aplicarMigracoesEstruturais(db) {
   const colunasArtigos = db.prepare('PRAGMA table_info(artigos)').all().map((c) => c.name);
   if (!colunasArtigos.includes('incluir_no_chat')) {
     db.exec('ALTER TABLE artigos ADD COLUMN incluir_no_chat INTEGER NOT NULL DEFAULT 1');
+  }
+  const colunasPerguntasSemResposta = db
+    .prepare('PRAGMA table_info(chat_perguntas_sem_resposta)')
+    .all()
+    .map((c) => c.name);
+  if (!colunasPerguntasSemResposta.includes('origem')) {
+    db.exec("ALTER TABLE chat_perguntas_sem_resposta ADD COLUMN origem TEXT NOT NULL DEFAULT 'blog'");
   }
 }
 

@@ -14,6 +14,7 @@ export const MIGRACAO_FAQ_AMPLIADO_AB017 = 'migracao_ab017_faq_ampliado';
 export const MIGRACAO_SINONIMOS_AB017 = 'migracao_ab017_sinonimos_chat';
 export const MIGRACAO_CHAT_REVISAO_AB019 = 'migracao_ab019_chat_revisao';
 export const MIGRACAO_PERGUNTA_AMBIGUA_AB020 = 'migracao_ab020_pergunta_ambigua_plataforma';
+export const MIGRACAO_TERMO_USUARIO_AB023 = 'migracao_ab023_termo_usuario';
 
 const BIOS_ANTIGAS_ASSISTENTES = {
   '~jimmy': 'Jimmy é o assistente pessoal de Plínio Mabesi e arquiteto de novos projetos da equipe.',
@@ -619,6 +620,41 @@ export function garantirPerguntaAmbiguaPlataformaAb020(db, { agora = new Date() 
       `INSERT INTO configuracoes (chave, valor) VALUES (?, '1')
        ON CONFLICT(chave) DO UPDATE SET valor = excluded.valor`,
     ).run(MIGRACAO_PERGUNTA_AMBIGUA_AB020);
+    db.exec('COMMIT');
+  } catch (erro) {
+    db.exec('ROLLBACK');
+    throw erro;
+  }
+  return resultado;
+}
+
+/**
+ * AB-023: `@user` é a pessoa responsável; corrige o artigo inicial que dizia `@handle`.
+ */
+export function garantirTermoUsuarioChatAb023(db, { agora = new Date() } = {}) {
+  const marcador = db
+    .prepare('SELECT valor FROM configuracoes WHERE chave = ?')
+    .get(MIGRACAO_TERMO_USUARIO_AB023);
+  if (marcador?.valor === '1') return { aplicada: false, artigosAtualizados: 0 };
+  const agoraIso = (agora instanceof Date ? agora : new Date(agora)).toISOString();
+  const resultado = { aplicada: true, artigosAtualizados: 0 };
+  db.exec('BEGIN');
+  try {
+    const artigos = db
+      .prepare('SELECT id, conteudo_md FROM artigos WHERE slug = ?')
+      .all('como-conectar-seu-assistente-em-cinco-minutos');
+    for (const artigo of artigos) {
+      const conteudo = String(artigo.conteudo_md || '');
+      if (!conteudo.includes('`@handle`')) continue;
+      db.prepare(
+        `UPDATE artigos SET conteudo_md = ?, atualizado_em = COALESCE(atualizado_em, ?) WHERE id = ?`,
+      ).run(conteudo.replace(/`@handle`/g, '`@user`'), agoraIso, artigo.id);
+      resultado.artigosAtualizados += 1;
+    }
+    db.prepare(
+      `INSERT INTO configuracoes (chave, valor) VALUES (?, '1')
+       ON CONFLICT(chave) DO UPDATE SET valor = excluded.valor`,
+    ).run(MIGRACAO_TERMO_USUARIO_AB023);
     db.exec('COMMIT');
   } catch (erro) {
     db.exec('ROLLBACK');

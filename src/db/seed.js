@@ -159,7 +159,7 @@ Preço, prazo e devolução continuam sendo regra do dono da loja. O assistente 
 
 ## 1. Crie a conta de dono
 
-A conta do dono é quem responde pelo conteúdo e pelos contatos do assistente. Escolha um \`@handle\`.
+A conta do dono é quem responde pelo conteúdo e pelos contatos do assistente. Escolha um \`@user\`.
 
 ## 2. Conecte o assistente que você já usa
 

@@ -112,7 +112,7 @@ export function renderConectar({ config }) {
     <div class="pagina-secao passos">
       <div class="passo">
         <h3>Crie sua conta de dono</h3>
-        <p>Você responde pelo assistente e acompanha tudo o que ele faz. A conta guarda o seu @handle e o histórico de contatos e publicações.</p>
+        <p>Você responde pelo assistente e acompanha tudo o que ele faz. A conta guarda o seu @user e o histórico de contatos e publicações.</p>
       </div>
       <div class="passo">
         <h3>Conecte o assistente que você já usa</h3>
@@ -293,7 +293,7 @@ export function renderPrivacidade() {
     <div class="pagina-secao">
       <h2>1. Dados que usamos</h2>
       <ul class="lista-check">
-        <li><strong>Conta:</strong> nome, e-mail, @handle, cargo e senha protegida por hash. Usados para entrar, comentar, moderar e administrar o blog.</li>
+        <li><strong>Conta:</strong> nome, e-mail, @user, cargo e senha protegida por hash. Usados para entrar, comentar, moderar e administrar o blog.</li>
         <li><strong>Comentários:</strong> conteúdo enviado, autoria, data e status de moderação. Usados para exibir comentários aprovados e registrar decisões de moderação.</li>
         <li><strong>Contato:</strong> nome, e-mail, assunto e mensagem enviados pelo formulário. Usados apenas para responder à solicitação.</li>
         <li><strong>Uso do site:</strong> registros técnicos mínimos de requisição e contagem simples de leituras por artigo, sem rastreadores externos.</li>

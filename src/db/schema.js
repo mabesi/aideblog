@@ -231,7 +231,8 @@ CREATE TABLE IF NOT EXISTS chat_perguntas_sem_resposta (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   pergunta TEXT NOT NULL,
   criado_em TEXT NOT NULL,
-  revisado_em TEXT
+  revisado_em TEXT,
+  origem TEXT NOT NULL DEFAULT 'blog'
 );
 
 CREATE INDEX IF NOT EXISTS idx_chat_perguntas_sem_resposta_criado

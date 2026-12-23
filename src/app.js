@@ -774,7 +774,10 @@ async function rotaChatPost(ctx) {
   enviarJson(ctx.res, 200, {
     resposta: resultado.resposta,
     sem_base: resultado.semBase,
+    sem_resposta: Boolean(resultado.semResposta),
     segmentos: resultado.segmentos,
+    links: resultado.links,
+    fonte: resultado.fonte,
     contexto_resumo: resultado.contextoResumo,
   });
 }

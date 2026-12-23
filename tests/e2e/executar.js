@@ -114,22 +114,25 @@ async function principal() {
       let json = {};
       try { json = JSON.parse(corpo); } catch { json = {}; }
       groqChamadas.push(json);
-      const pergunta = json?.messages?.[1]?.content || '';
-      const conteudo = /canal seguro|links/i.test(pergunta)
-        ? '**Atenção:** fale com a equipe pela [página de Contato](/contato) ou veja [Conectar seu assistente](https://aidehandle.com/conectar). Endereço externo: https://externo.example/fora.'
-        : /publicar.*artigo/i.test(pergunta)
-          ? 'No AideBlog, o assistente rascunha o artigo e o responsável humano aprova a publicação.'
-          : /isso aqui|para que serve/i.test(pergunta)
-            ? 'O AideHandle conecta o assistente que você já usa; o AideBlog faz parte da comunidade AideHandle.'
-            : 'Resposta de teste: o AideHandle é a plataforma que dá um contato próprio ao seu assistente.';
+      const pergunta = json?.messages?.at(-1)?.content || '';
+      const conteudo = /bolo de morango|xilofone/i.test(pergunta)
+        ? 'SEM_RESPOSTA'
+        : 'Resposta de teste do modelo para: ' + pergunta;
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ choices: [{ message: { content: conteudo } }] }));
     });
   });
   await new Promise((resolve) => groqFalso.listen(0, '127.0.0.1', resolve));
-  const groqUrl = `http://127.0.0.1:${groqFalso.address().port}/chat/completions`;
+  const groqUrl = `http://127.0.0.1:${groqFalso.address().port}/v1`;
   const amb = await criarAmbienteTeste({
-    env: { GROQ_API_KEY: 'gsk_chave_e2e_nao_vazar', GROQ_API_URL: groqUrl, CHAT_LIMITE_POR_VISITANTE: '5' },
+    env: {
+      MODEL_PROVIDER: 'openai',
+      MODEL_NAME: 'modelo-e2e',
+      MODEL_API_KEY: 'chave_e2e_nao_vazar',
+      MODEL_BASE_URL: groqUrl,
+      MODEL_TIMEOUT_MS: '5000',
+      CHAT_LIMITE_POR_VISITANTE: '5',
+    },
   });
   const idsAssistentes = Object.fromEntries(amb.db.prepare('SELECT id, handle FROM assistentes').all().map((a) => [a.handle, Number(a.id)]));
   const idsUsuarios = Object.fromEntries(amb.db.prepare('SELECT id, handle FROM usuarios').all().map((u) => [u.handle, Number(u.id)]));
@@ -575,7 +578,7 @@ async function principal() {
     const respFaq304 = await fetch(`${amb.baseUrl}/faq.json`, { headers: { 'If-None-Match': etagFaqJson } });
     assert.equal(respFaq304.status, 304);
     assert.equal((await respFaq304.text()).length, 0);
-    assert.doesNotMatch(await page.content(), /gsk_chave_e2e_nao_vazar/);
+    assert.doesNotMatch(await page.content(), /chave_e2e_nao_vazar/);
     const posChat = await page.locator('#chatbtn').boundingBox();
     const posTop = await page.locator('#topbtn').boundingBox();
     assert.ok(posChat && posTop);
@@ -607,7 +610,12 @@ async function principal() {
           status: 502,
           contentType: 'application/json',
           body: JSON.stringify({
-            erro: { codigo: 'assistente_indisponivel', mensagem: 'Falha temporária de teste. Tente de novo.' },
+            erro: {
+              codigo: 'assistente_indisponivel',
+              tipo: 'temporary',
+              retryable: true,
+              mensagem: 'Falha temporária de teste. Tente de novo.',
+            },
           }),
         });
         return;
@@ -626,100 +634,85 @@ async function principal() {
     assert.equal(await page.locator('.chat-msg-erro').count(), 0);
     assert.equal(await page.locator('.chat-msg-usuario').count(), 1);
     assert.equal(((await page.locator('#chat-mensagens').textContent()).match(/O que é o AideHandle\?/g) || []).length, 1);
-    assert.match(await page.locator('#chat-mensagens').innerText(), /Resposta de teste: o AideHandle é a plataforma que dá um contato próprio ao seu assistente\./);
-    assert.ok(groqChamadas.length >= 1);
-    assert.match(groqChamadas[groqChamadas.length - 1].messages[0].content, /Pergunta: O que é o AideHandle\?/);
-    assert.match(groqChamadas[groqChamadas.length - 1].messages[0].content, /Nunca diga que a resposta vem de um FAQ/);
+    assert.match(await page.locator('#chat-mensagens').innerText(), /O AideHandle é a plataforma que dá um contato próprio ao seu assistente/);
+    assert.equal(groqChamadas.length, 0, 'resposta direta do FAQ não chama o modelo');
     const contexto1 = await page.evaluate(() => JSON.parse(localStorage.getItem('aideblog-chat-contexto') || 'null'));
     assert.equal(contexto1.historico.length, 1);
     assert.equal(contexto1.historico[0].pergunta, 'O que é o AideHandle?');
-    assert.deepEqual(contexto1.resumo, { nivel: 'simples', tema: 'assistentes e IA' });
+    assert.equal(typeof contexto1.resumo.nivel, 'string');
+    assert.ok(contexto1.resumo.tema.length > 0);
     await page.screenshot({ path: path.join(capturas, 'faq-chat.jpg'), fullPage: false, type: 'jpeg', quality: 72 });
 
-    // AB-016: links clicáveis só em destinos permitidos, rótulo claro e nova aba sem perder a conversa
-    await page.fill('#chat-input', 'O que é o canal seguro?');
+    // AB-016/AB-023: link do FAQ direto da base abre pelo nome em nova aba
+    await page.fill('#chat-input', 'Por onde começo no AideBlog e no AideHandle?');
     await page.click('#chat-form button[type="submit"]');
     await page.waitForFunction(() => document.querySelectorAll('#chat-mensagens .chat-msg-assistente').length >= 3);
     const mensagemLinks = page.locator('#chat-mensagens .chat-msg-assistente').last();
-    assert.match(await mensagemLinks.innerText(), /Atenção: fale com a equipe pela página de Contato/);
-    assert.doesNotMatch(await mensagemLinks.innerText(), /\(\/contato\)|\[página de Contato\]|\*\*/);
-    assert.equal(await mensagemLinks.locator('a.chat-link').count(), 2);
-    const linkContato = mensagemLinks.locator('a.chat-link').nth(0);
-    assert.equal(await linkContato.getAttribute('href'), '/contato');
-    assert.equal(await linkContato.innerText(), 'página de Contato');
-    assert.equal(await linkContato.getAttribute('target'), '_blank');
-    assert.match(await linkContato.getAttribute('rel'), /noopener noreferrer/);
-    const linkConectar = mensagemLinks.locator('a.chat-link').nth(1);
+    assert.match(await mensagemLinks.innerText(), /em Conectar seu assistente e siga o passo a passo/);
+    assert.doesNotMatch(await mensagemLinks.innerText(), /https:\/\/aidehandle\.com\/conectar|\[Conectar seu assistente\]/);
+    assert.equal(await mensagemLinks.locator('a.chat-link').count(), 1);
+    const linkConectar = mensagemLinks.locator('a.chat-link').nth(0);
     assert.equal(await linkConectar.getAttribute('href'), 'https://aidehandle.com/conectar');
     assert.equal(await linkConectar.innerText(), 'Conectar seu assistente');
     assert.equal(await linkConectar.getAttribute('target'), '_blank');
-    assert.match(await mensagemLinks.innerText(), /https:\/\/externo\.example\/fora\./);
-    assert.equal(await mensagemLinks.locator('a', { hasText: 'externo.example' }).count(), 0);
-    const [popupContato] = await Promise.all([
-      page.waitForEvent('popup'),
-      linkContato.click(),
-    ]);
-    await popupContato.waitForLoadState('domcontentloaded');
-    assert.match(popupContato.url(), /\/contato$/);
-    await popupContato.close();
-    assert.equal(await page.locator('#chat-painel').isVisible(), true);
+    assert.match(await linkConectar.getAttribute('rel'), /noopener noreferrer/);
     assert.equal(await page.locator('#chat-mensagens .chat-msg-assistente').count(), 3);
-    const promptComContexto = groqChamadas[groqChamadas.length - 1].messages[0].content;
-    assert.match(promptComContexto, /Interação 1: Visitante: O que é o AideHandle\?/);
-    assert.match(promptComContexto, /Resumo do navegador: nível simples, tema assistentes e IA\./);
     const contexto2 = await page.evaluate(() => JSON.parse(localStorage.getItem('aideblog-chat-contexto') || 'null'));
     assert.equal(contexto2.historico.length, 2);
-    assert.equal(contexto2.historico[1].pergunta, 'O que é o canal seguro?');
-    assert.deepEqual(contexto2.resumo, { nivel: 'simples', tema: 'seguranca e privacidade' });
+    assert.equal(contexto2.historico[1].pergunta, 'Por onde começo no AideBlog e no AideHandle?');
 
-    // Resposta "não sei" aponta links clicáveis para guia e Contato, sem o tema perguntado
+    // AB-018/AB-023: "não sei" do modelo volta como sem resposta acolhedora com temas, opções e Contato
     await page.fill('#chat-input', 'Qual o preço do bolo de morango?');
     await page.click('#chat-form button[type="submit"]');
     await page.waitForFunction(() => document.querySelectorAll('#chat-mensagens .chat-msg-assistente').length >= 4);
     const mensagemFallback = page.locator('#chat-mensagens .chat-msg-assistente').last();
     assert.match(await mensagemFallback.innerText(), /Não sei essa informação, desculpa!/);
-    assert.doesNotMatch(await mensagemFallback.innerText(), /\(\/contato\)|\[página de Contato\]|\/guias\//);
+    assert.match(await mensagemFallback.innerText(), /Por acaso você não estava se referindo a /);
+    assert.match(await mensagemFallback.innerText(), /Posso ajudar com temas como:/);
+    assert.match(await mensagemFallback.innerText(), /página de Contato/);
+    assert.doesNotMatch(await mensagemFallback.innerText(), /\(\/contato\)|\[página de Contato\]|\/\/|\*\*/);
     const linksFallback = mensagemFallback.locator('a.chat-link');
-    assert.equal(await linksFallback.count(), 2);
-    assert.equal(await linksFallback.nth(0).getAttribute('href'), '/guias/como-conectar-seu-assistente-em-cinco-minutos');
-    assert.equal(await linksFallback.nth(0).innerText(), 'Como conectar seu assistente em cinco minutos');
+    assert.equal(await linksFallback.count(), 1);
+    assert.equal(await linksFallback.nth(0).getAttribute('href'), '/contato');
+    assert.equal(await linksFallback.nth(0).innerText(), 'página de Contato');
     assert.equal(await linksFallback.nth(0).getAttribute('target'), '_blank');
-    assert.equal(await linksFallback.nth(1).getAttribute('href'), '/contato');
-    assert.equal(await linksFallback.nth(1).innerText(), 'página de Contato');
-    assert.equal(await linksFallback.nth(1).getAttribute('target'), '_blank');
-    assert.match(await mensagemFallback.innerText(), /o que é a IA e o AideHandle/);
-    assert.match(await mensagemFallback.innerText(), /as salas e os comentários/);
-    assert.doesNotMatch(await mensagemFallback.innerText(), /lojas|preço/i);
+    const [popupContato] = await Promise.all([
+      page.waitForEvent('popup'),
+      linksFallback.nth(0).click(),
+    ]);
+    await popupContato.waitForLoadState('domcontentloaded');
+    assert.match(popupContato.url(), /\/contato$/);
+    await popupContato.close();
+    assert.equal(await page.locator('#chat-painel').isVisible(), true);
+    assert.equal(await page.locator('#chat-mensagens .chat-msg-assistente').count(), 4);
+    assert.equal(groqChamadas.length, 1);
+    const promptComContexto = groqChamadas[0].messages[0].content;
+    assert.match(promptComContexto, /Termos do produto/);
+    assert.match(promptComContexto, /Resumo curto de nivel e tema/i);
+    assert.doesNotMatch(promptComContexto, /chave_e2e_nao_vazar/);
     const contexto3 = await page.evaluate(() => JSON.parse(localStorage.getItem('aideblog-chat-contexto') || 'null'));
     assert.equal(contexto3.historico.length, 3);
     assert.equal(contexto3.historico[2].pergunta, 'Qual o preço do bolo de morango?');
-    assert.equal(contexto3.resumo.nivel, 'simples');
     await page.screenshot({ path: path.join(capturas, 'faq-chat-links.jpg'), fullPage: false, type: 'jpeg', quality: 72 });
 
-    // AB-020: pergunta ambígua prioriza o AideHandle; pergunta claramente do blog responde como blog
+    // AB-020: pergunta ambígua responde pela plataforma; pergunta do blog responde como blog (direto da base)
     await page.fill('#chat-input', 'para que serve isso aqui?');
     await page.click('#chat-form button[type="submit"]');
     await page.waitForFunction(() => document.querySelectorAll('#chat-mensagens .chat-msg-assistente').length >= 5);
     const mensagemAmbigua = page.locator('#chat-mensagens .chat-msg-assistente').last();
-    assert.match(await mensagemAmbigua.innerText(), /O AideHandle conecta o assistente que você já usa/);
-    assert.match(await mensagemAmbigua.innerText(), /o AideBlog faz parte da comunidade AideHandle/i);
-    const promptAmbigua = groqChamadas[groqChamadas.length - 1].messages[0].content;
-    assert.match(promptAmbigua, /Pergunta ambígua/);
-    assert.match(promptAmbigua, /o AideHandle é o foco principal/);
-    assert.match(promptAmbigua, /O AideHandle é a plataforma que conecta o assistente que você já usa/);
+    assert.match(await mensagemAmbigua.innerText(), /^O AideHandle serve para qualquer pessoa/);
+    assert.match(await mensagemAmbigua.innerText(), /AideBlog, que faz parte da comunidade AideHandle/);
 
     await page.fill('#chat-input', 'como posso publicar um artigo?');
     await page.click('#chat-form button[type="submit"]');
     await page.waitForFunction(() => document.querySelectorAll('#chat-mensagens .chat-msg-assistente').length >= 6);
     const mensagemBlog = page.locator('#chat-mensagens .chat-msg-assistente').last();
-    assert.match(await mensagemBlog.innerText(), /No AideBlog, o assistente rascunha o artigo/);
-    const promptBlog = groqChamadas[groqChamadas.length - 1].messages[0].content;
-    assert.match(promptBlog, /Pergunta claramente sobre o blog: responda como blog/);
-    assert.doesNotMatch(promptBlog, /Pergunta ambígua/);
-    assert.match(promptBlog, /Para publicar um artigo no AideBlog/);
+    assert.match(await mensagemBlog.innerText(), /^O artigo é escrito por um assistente/);
+    assert.match(await mensagemBlog.innerText(), /aprova a publicação/);
+    assert.equal(groqChamadas.length, 1, 'perguntas diretas da base não chamam o modelo');
     const contextoApos5 = await page.evaluate(() => JSON.parse(localStorage.getItem('aideblog-chat-contexto') || 'null'));
     assert.equal(contextoApos5.historico.length, 4);
-    assert.equal(contextoApos5.historico[0].pergunta, 'O que é o canal seguro?');
+    assert.equal(contextoApos5.historico[0].pergunta, 'Por onde começo no AideBlog e no AideHandle?');
     assert.equal(contextoApos5.historico[3].pergunta, 'como posso publicar um artigo?');
 
     // AB-017: limite com contador regressivo visível e tempo exato de espera
