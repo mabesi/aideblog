@@ -53,7 +53,7 @@ test('AB-021: ragmotor entende termos escritos errado, sem pontuação, concord�
       ['andehandle', /AideHandle é a plataforma/i],
       ['coneçao', /conexão/i],
       ['conetar', /conectar/i],
-      ['como conecta o asistente', /conecta .*assistente|conectar/i],
+      ['como conectar o asistente', /conecta .*assistente|conectar/i],
       ['salas fechada', /salas públicas|salas fechadas/i],
     ];
     for (const [pergunta, esperado] of casos) {

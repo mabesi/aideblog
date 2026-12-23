@@ -72,14 +72,14 @@ function checarLista(lista, limite, rotulo) {
   }
 }
 
-test('AB-024: ragmotor fixado em 0.2.0 exato e única dependência de execução', () => {
+test('AB-024/AB-031: ragmotor fixado em 0.3.0 exato e única dependência de execução', () => {
   const pkg = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
-  assert.deepEqual(pkg.dependencies, { ragmotor: '0.2.0' });
+  assert.deepEqual(pkg.dependencies, { ragmotor: '0.3.0' });
   const lock = JSON.parse(fs.readFileSync(new URL('../package-lock.json', import.meta.url), 'utf8'));
-  assert.equal(lock.packages[''].dependencies.ragmotor, '0.2.0');
-  assert.equal(lock.packages['node_modules/ragmotor'].version, '0.2.0');
+  assert.equal(lock.packages[''].dependencies.ragmotor, '0.3.0');
+  assert.equal(lock.packages['node_modules/ragmotor'].version, '0.3.0');
   const motorPkg = JSON.parse(fs.readFileSync(new URL('../node_modules/ragmotor/package.json', import.meta.url), 'utf8'));
-  assert.equal(motorPkg.version, '0.2.0');
+  assert.equal(motorPkg.version, '0.3.0');
 });
 
 test('AB-024: base entrega aliases e keywords determinísticos, dentro dos limites, derivados de conteúdo e sinônimos', async () => {

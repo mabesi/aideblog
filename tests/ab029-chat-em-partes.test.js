@@ -42,7 +42,7 @@ test('AB-029: sem resposta com sugestão e temas chega em partes separadas na or
     const r = await gerarRespostaChat({
       db: amb.db,
       config: configComModelo(),
-      mensagem: 'Qual o preço do bolo de morango?',
+      mensagem: 'como conecta o asistente',
       visitanteHash: sha256('ab029-parte-1'),
       agora: AGORA,
       fetchImpl: fetchSemResposta(),
@@ -229,9 +229,10 @@ test('AB-029: segmento nunca corta palavra ou frase no meio e resposta truncada 
         }),
       }),
     });
-    assert.equal(palavraCortada.ok, true);
-    assert.match(palavraCortada.resposta, /\.$/);
-    assert.doesNotMatch(palavraCortada.resposta, /\bmet$|\bpela$/);
+    assert.equal(palavraCortada.ok, false);
+    assert.equal(palavraCortada.status, 502);
+    assert.equal(palavraCortada.erro.tipo, 'temporary');
+    assert.doesNotMatch(JSON.stringify(palavraCortada), /A resposta começa bem|última palavra fica/i);
   } finally {
     await amb.fechar();
   }

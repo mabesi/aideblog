@@ -11,7 +11,7 @@ Data: 23/12/2026
   - O Contato continua sendo o último recurso, em parte separada e com link clicável pelo nome (`página de Contato`), sem rota crua no texto.
   - A resposta passou a expor `partes` (lista de blocos, cada bloco com segmentos `texto`/`link`) além de `resposta`, `segmentos` e `links`; respostas longas de modelo/FAQ também são divididas em partes lógicas por parágrafo/frase, e respostas curtas ficam em uma parte só.
 
-- **Sem corte de frase ou palavra e sem resposta truncada:** a divisão em partes só quebra em parágrafo/frase completa, nunca no meio de palavra/frase; o wrapper de resposta do modelo detecta `finish_reason: length` e descarta o rabicho incompleto (termina na última frase completa ou completa a palavra com ponto) antes de entregar ao visitante.
+- **Sem corte de frase ou palavra e sem resposta truncada:** a divisão em partes só quebra em parágrafo/frase completa, nunca no meio de palavra/frase; com o `ragmotor@0.3.0` (AB-031), a proteção oficial `repairTruncatedModelText` descarta o rabicho incompleto ou devolve erro padronizado quando a resposta não pode ser reparada, sem entregar texto cortado ao visitante.
 
 - **Revelação sequencial e indicador (`src/public/app.js`, `src/public/styles.css`):**
   - Resposta de uma parte aparece de uma vez, sem espera artificial.

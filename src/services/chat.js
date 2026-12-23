@@ -41,7 +41,7 @@ const ROTULOS_URLS_BASE_CHAT = Object.freeze({
 });
 
 const CONTATO_CHAT = Object.freeze({ name: 'página de Contato', address: '/contato' });
-const RETRIEVAL_CHAT = Object.freeze({ directMarginRatio: 1.02, directMarginDelta: 0.02, debug: true });
+const RETRIEVAL_CHAT = Object.freeze({ directMarginRatio: 1.02, directMarginDelta: 0.02 });
 const NIVEIS_CONTEXTO = new Set(['simples', 'intermediario', 'avancado', 'tecnico']);
 const cacheChatPorBanco = new WeakMap();
 
@@ -416,84 +416,6 @@ function assinaturaBaseChat(base) {
   return crypto.createHash('sha256').update(JSON.stringify(base)).digest('hex');
 }
 
-function ajustarRespostaTruncadaChat(texto) {
-  let valor = String(texto ?? '').trim();
-  if (!valor) return valor;
-  const fimValido = /[.!?…]["')\]]?$/;
-  const ultimaFrase = (trecho) => {
-    const fins = [...trecho.matchAll(/[.!?](?=\s|$)/g)];
-    if (fins.length === 0) return '';
-    const ultimo = fins[fins.length - 1];
-    return trecho.slice(0, ultimo.index + 1).trim();
-  };
-  if (!fimValido.test(valor)) {
-    const completa = ultimaFrase(valor);
-    if (completa) {
-      valor = completa;
-    } else {
-      let semUltimaPalavra = valor.replace(/\s+\S*$/, '').trim();
-      const paradasFim = /\s+(de|da|do|das|dos|e|ou|para|com|sem|em|no|na|que|um|uma|o|a)$/i;
-      if (paradasFim.test(semUltimaPalavra)) {
-        semUltimaPalavra = semUltimaPalavra.replace(paradasFim, '').trim();
-      }
-      valor = `${semUltimaPalavra || valor}.`;
-    }
-  }
-  return valor;
-}
-
-function respostaComJsonChat(resposta, dados) {
-  return {
-    ...resposta,
-    ok: resposta.ok,
-    status: resposta.status,
-    headers: resposta.headers,
-    json: async () => dados,
-    text: async () => JSON.stringify(dados),
-  };
-}
-
-function fetchComRespostaCompletaChat(fetchImpl) {
-  return async function fetchAjustado(url, options) {
-    const resposta = await fetchImpl(url, options);
-    if (!resposta || typeof resposta !== 'object' || typeof resposta.json !== 'function') {
-      return resposta;
-    }
-    let dados = null;
-    let reconstruir = false;
-    try {
-      if (typeof resposta.clone === 'function') {
-        dados = await resposta.clone().json();
-      } else {
-        dados = await resposta.json();
-        reconstruir = true;
-      }
-    } catch {
-      return resposta;
-    }
-    const escolha = dados && Array.isArray(dados.choices) ? dados.choices[0] : null;
-    const conteudo = escolha?.message?.content;
-    if (typeof conteudo !== 'string') {
-      return reconstruir ? respostaComJsonChat(resposta, dados) : resposta;
-    }
-    const ajustado = escolha.finish_reason === 'length'
-      ? ajustarRespostaTruncadaChat(conteudo)
-      : conteudo;
-    if (ajustado === conteudo) {
-      return reconstruir ? respostaComJsonChat(resposta, dados) : resposta;
-    }
-    escolha.message.content = ajustado;
-    if (reconstruir || typeof Response !== 'function') {
-      return respostaComJsonChat(resposta, dados);
-    }
-    return new Response(JSON.stringify(dados), {
-      status: resposta.status,
-      statusText: resposta.statusText,
-      headers: resposta.headers,
-    });
-  };
-}
-
 function criarRegistroMotorChat({ base, config, candidato, indice, posicaoGrupo, baseAssinatura, synonyms, fetchImpl, sessaoOpenCode }) {
   const motor = createRagMotor({
     base,
@@ -504,7 +426,7 @@ function criarRegistroMotorChat({ base, config, candidato, indice, posicaoGrupo,
     contact: { ...CONTATO_CHAT },
     retrieval: { ...RETRIEVAL_CHAT },
     model: montarConfigModeloChat(config, candidato, sessaoOpenCode),
-    fetch: fetchComRespostaCompletaChat(fetchImpl),
+    fetch: fetchImpl,
   });
   return {
     indice,
@@ -853,18 +775,10 @@ function erroEhModeloIndisponivel(mensagem) {
   return PADROES_MODELO_INDISPONIVEL.some((padrao) => padrao.test(texto));
 }
 
-function removerDiagnosticoChat(resultado) {
-  if (!resultado || typeof resultado !== 'object' || !('diagnostics' in resultado)) return resultado;
-  const { diagnostics, ...limpo } = resultado;
-  void diagnostics;
-  return limpo;
-}
-
-function bancoTemEvidenciaChat(diagnostics) {
-  if (!diagnostics || typeof diagnostics !== 'object') return false;
-  const candidatos = Array.isArray(diagnostics.topCandidates) ? diagnostics.topCandidates : [];
-  const cobertura = Number(diagnostics.weightedCoverage);
-  return candidatos.length > 0 && Number.isFinite(cobertura) && cobertura > 0;
+function resultadoTemEvidenciaChat(evidence) {
+  if (!evidence || typeof evidence !== 'object') return false;
+  if (evidence.hasEvidence !== true) return false;
+  return evidence.strength === 'weak' || evidence.strength === 'strong';
 }
 
 function registrarTentativaChat(registro, resultado, { semRespostaComEvidencia = false } = {}) {
@@ -1014,14 +928,12 @@ export async function gerarRespostaChat({
         `Chat: grupo ${registro.grupo} modelo ${registro.posicaoGrupo} - espera_vencida_rechecada.`,
       );
     }
-    let diagnostico = null;
     try {
       const bruto = await registro.motor.ask(texto, { context: contextoMotor });
       if (!bruto || typeof bruto !== 'object') {
         throw new TypeError('Resposta interna inválida do motor.');
       }
-      diagnostico = bruto.diagnostics;
-      resultado = removerDiagnosticoChat(bruto);
+      resultado = bruto;
     } catch (erro) {
       erroInterno = true;
       console.error(
@@ -1033,7 +945,7 @@ export async function gerarRespostaChat({
     }
     registrarAvisosMotor(resultado, registro);
     const semRespostaComEvidencia = Boolean(
-      resultado.ok && resultado.semResposta && bancoTemEvidenciaChat(diagnostico),
+      resultado.ok && resultado.semResposta && resultadoTemEvidenciaChat(resultado.evidence),
     );
     registrarTentativaChat(registro, resultado, { semRespostaComEvidencia });
     if (resultado.ok) {
@@ -1101,9 +1013,8 @@ export async function gerarRespostaChat({
       try {
         const brutoDireto = await entrada.observador.motor.ask(texto, { context: contextoMotor });
         if (brutoDireto?.ok && brutoDireto.source === 'direct') {
-          const direto = removerDiagnosticoChat(brutoDireto);
-          registrarAvisosMotor(direto, entrada.observador);
-          resultado = direto;
+          registrarAvisosMotor(brutoDireto, entrada.observador);
+          resultado = brutoDireto;
         }
       } catch {
         // Sem candidato disponível: o erro padronizado de indisponibilidade assume.

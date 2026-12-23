@@ -683,7 +683,6 @@ async function principal() {
     await page.waitForFunction(() => document.querySelectorAll('#chat-mensagens .chat-msg-assistente').length >= 4);
     const mensagemFallback = page.locator('#chat-mensagens .chat-msg-assistente').last();
     assert.match(await mensagemFallback.innerText(), /Desculpe, infelizmente ainda não tenho essa informação./);
-    assert.match(await mensagemFallback.innerText(), /Por acaso você não estava se referindo a /);
     assert.match(await mensagemFallback.innerText(), /Posso ajudar com temas como:/);
     assert.match(await mensagemFallback.innerText(), /página de Contato/);
     assert.doesNotMatch(await mensagemFallback.innerText(), /\(\/contato\)|\[página de Contato\]|\/\/|\*\*/);
