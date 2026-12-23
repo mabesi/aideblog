@@ -30,3 +30,4 @@ Cada proposta executada ganha um registro aqui, numerado, com o que foi constru�
 - [AB-027 — Rotacionar quando o modelo disser sem resposta com evidência](./AB-027-rotacao-sem-resposta.md)
 - [AB-028 — Cobertura da base do chat a partir das baterias reais](./AB-028-cobertura-base-chat.md)
 - [AB-029 — Chat em partes e sem resposta acolhedor](./AB-029-chat-em-partes.md)
+- [AB-030 — Espera vencida não bloqueia o chat](./AB-030-espera-vencida-chat.md)

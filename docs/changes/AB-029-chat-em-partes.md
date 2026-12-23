@@ -11,6 +11,8 @@ Data: 23/12/2026
   - O Contato continua sendo o último recurso, em parte separada e com link clicável pelo nome (`página de Contato`), sem rota crua no texto.
   - A resposta passou a expor `partes` (lista de blocos, cada bloco com segmentos `texto`/`link`) além de `resposta`, `segmentos` e `links`; respostas longas de modelo/FAQ também são divididas em partes lógicas por parágrafo/frase, e respostas curtas ficam em uma parte só.
 
+- **Sem corte de frase ou palavra e sem resposta truncada:** a divisão em partes só quebra em parágrafo/frase completa, nunca no meio de palavra/frase; o wrapper de resposta do modelo detecta `finish_reason: length` e descarta o rabicho incompleto (termina na última frase completa ou completa a palavra com ponto) antes de entregar ao visitante.
+
 - **Revelação sequencial e indicador (`src/public/app.js`, `src/public/styles.css`):**
   - Resposta de uma parte aparece de uma vez, sem espera artificial.
   - Resposta com várias partes revela uma parte por vez, com espera entre 1,2 s e 2 s proporcional ao tamanho da parte anterior, limitada a 2 s.
@@ -34,8 +36,8 @@ Data: 23/12/2026
 ## Testes executados
 
 - `node --check` em todos os arquivos `.js` de `src`, `scripts` e `tests`.
-- `npm test` — **146 testes, 146 aprovados, 0 falhas**:
-  - Novo `tests/ab029-chat-em-partes.test.js` (5 testes): sem resposta com sugestão e temas em partes separadas na ordem aprovada e Contato por último com link pelo nome; resposta direta curta em uma única parte e resposta com link mantendo o link pelo nome; divisão de parágrafo longo em partes; erro de cota com mensagem acolhedora sem provedor/modelo/contagem; HTML do chat com região de anúncio acessível separada e sem frases antigas.
+- `npm test` — **153 testes, 153 aprovados, 0 falhas** (147 da AB-029/anteriores + 6 da AB-030):
+  - Novo `tests/ab029-chat-em-partes.test.js` (6 testes): sem resposta com sugestão e temas em partes separadas na ordem aprovada e Contato por último com link pelo nome; resposta direta curta em uma única parte e resposta com link mantendo o link pelo nome; divisão de parágrafo longo em partes sem cortar palavra/frase; erro de cota com mensagem acolhedora sem provedor/modelo/contagem; HTML do chat com região de anúncio acessível separada e sem frases antigas; resposta truncada (`finish_reason: length`) não chega cortada ao visitante.
   - Testes anteriores atualizados para a nova frase padrão de sem resposta, para a nova mensagem acolhedora de cota e para os novos contratos de partes; os 141 testes anteriores seguem verdes.
 - `npm run test:browser` — **OK** em desktop e celular, temas claro/escuro, com cobertura nova de:
   - sem resposta com sugestão e temas revelando três partes na ordem aprovada com indicador de digitando e espera observada dentro da faixa;

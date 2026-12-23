@@ -416,6 +416,84 @@ function assinaturaBaseChat(base) {
   return crypto.createHash('sha256').update(JSON.stringify(base)).digest('hex');
 }
 
+function ajustarRespostaTruncadaChat(texto) {
+  let valor = String(texto ?? '').trim();
+  if (!valor) return valor;
+  const fimValido = /[.!?…]["')\]]?$/;
+  const ultimaFrase = (trecho) => {
+    const fins = [...trecho.matchAll(/[.!?](?=\s|$)/g)];
+    if (fins.length === 0) return '';
+    const ultimo = fins[fins.length - 1];
+    return trecho.slice(0, ultimo.index + 1).trim();
+  };
+  if (!fimValido.test(valor)) {
+    const completa = ultimaFrase(valor);
+    if (completa) {
+      valor = completa;
+    } else {
+      let semUltimaPalavra = valor.replace(/\s+\S*$/, '').trim();
+      const paradasFim = /\s+(de|da|do|das|dos|e|ou|para|com|sem|em|no|na|que|um|uma|o|a)$/i;
+      if (paradasFim.test(semUltimaPalavra)) {
+        semUltimaPalavra = semUltimaPalavra.replace(paradasFim, '').trim();
+      }
+      valor = `${semUltimaPalavra || valor}.`;
+    }
+  }
+  return valor;
+}
+
+function respostaComJsonChat(resposta, dados) {
+  return {
+    ...resposta,
+    ok: resposta.ok,
+    status: resposta.status,
+    headers: resposta.headers,
+    json: async () => dados,
+    text: async () => JSON.stringify(dados),
+  };
+}
+
+function fetchComRespostaCompletaChat(fetchImpl) {
+  return async function fetchAjustado(url, options) {
+    const resposta = await fetchImpl(url, options);
+    if (!resposta || typeof resposta !== 'object' || typeof resposta.json !== 'function') {
+      return resposta;
+    }
+    let dados = null;
+    let reconstruir = false;
+    try {
+      if (typeof resposta.clone === 'function') {
+        dados = await resposta.clone().json();
+      } else {
+        dados = await resposta.json();
+        reconstruir = true;
+      }
+    } catch {
+      return resposta;
+    }
+    const escolha = dados && Array.isArray(dados.choices) ? dados.choices[0] : null;
+    const conteudo = escolha?.message?.content;
+    if (typeof conteudo !== 'string') {
+      return reconstruir ? respostaComJsonChat(resposta, dados) : resposta;
+    }
+    const ajustado = escolha.finish_reason === 'length'
+      ? ajustarRespostaTruncadaChat(conteudo)
+      : conteudo;
+    if (ajustado === conteudo) {
+      return reconstruir ? respostaComJsonChat(resposta, dados) : resposta;
+    }
+    escolha.message.content = ajustado;
+    if (reconstruir || typeof Response !== 'function') {
+      return respostaComJsonChat(resposta, dados);
+    }
+    return new Response(JSON.stringify(dados), {
+      status: resposta.status,
+      statusText: resposta.statusText,
+      headers: resposta.headers,
+    });
+  };
+}
+
 function criarRegistroMotorChat({ base, config, candidato, indice, posicaoGrupo, baseAssinatura, synonyms, fetchImpl, sessaoOpenCode }) {
   const motor = createRagMotor({
     base,
@@ -426,7 +504,7 @@ function criarRegistroMotorChat({ base, config, candidato, indice, posicaoGrupo,
     contact: { ...CONTATO_CHAT },
     retrieval: { ...RETRIEVAL_CHAT },
     model: montarConfigModeloChat(config, candidato, sessaoOpenCode),
-    fetch: fetchImpl,
+    fetch: fetchComRespostaCompletaChat(fetchImpl),
   });
   return {
     indice,
@@ -866,16 +944,75 @@ export async function gerarRespostaChat({
   let teveQuota = false;
   let erroInterno = false;
   const cooldownsAtivos = [];
-  for (const registro of motores) {
-    const cooldownGrupo = entrada.grupoCooldowns.get(registro.grupo);
-    if (cooldownAtivo(cooldownGrupo, agoraMs)) {
-      cooldownsAtivos.push(detalheCooldownAtivo(cooldownGrupo, agoraMs));
+
+  // Cooldown vencido é removido já na leitura, sem depender de reinício.
+  const gruposComEsperaVencida = new Set();
+  for (const [grupo, cooldown] of [...entrada.grupoCooldowns.entries()]) {
+    if (!cooldownAtivo(cooldown, agoraMs)) {
+      entrada.grupoCooldowns.delete(grupo);
+      gruposComEsperaVencida.add(grupo);
+    }
+  }
+  const planos = motores.map((registro) => {
+    const cooldownCandidato = entrada.cooldowns.get(registro.chaveCandidato) || null;
+    let candidatoVencido = false;
+    if (cooldownCandidato && !cooldownAtivo(cooldownCandidato, agoraMs)) {
+      entrada.cooldowns.delete(registro.chaveCandidato);
+      candidatoVencido = true;
+    }
+    const candidatoRestante = cooldownAtivo(cooldownCandidato, agoraMs) ? cooldownCandidato : null;
+    const grupoRestante = cooldownAtivo(entrada.grupoCooldowns.get(registro.grupo), agoraMs)
+      ? entrada.grupoCooldowns.get(registro.grupo)
+      : null;
+    const detalhesAtivos = [grupoRestante, candidatoRestante].filter(Boolean);
+    const bloqueadoAte = detalhesAtivos.length > 0
+      ? Math.max(...detalhesAtivos.map((item) => item.bloqueadoAte))
+      : 0;
+    const ativo = bloqueadoAte > agoraMs;
+    return {
+      registro,
+      ativo,
+      bloqueadoAte,
+      detalhesAtivos,
+      vencidoNaLeitura: gruposComEsperaVencida.has(registro.grupo) || candidatoVencido,
+      rechecavel: false,
+    };
+  });
+  const temCandidatoDisponivel = planos.some((plano) => !plano.ativo);
+  if (!temCandidatoDisponivel) {
+    for (const plano of planos) {
+      if (plano.ativo && plano.bloqueadoAte - agoraMs <= 30000) {
+        plano.rechecavel = true;
+      }
+    }
+  }
+
+  const gruposBloqueadosNestaExecucao = new Set();
+  for (const plano of planos) {
+    const registro = plano.registro;
+    if (gruposBloqueadosNestaExecucao.has(registro.grupo)) {
+      console.info(
+        `Chat: grupo ${registro.grupo} modelo ${registro.posicaoGrupo} - espera_ativa.`,
+      );
+      const cooldownGrupo = entrada.grupoCooldowns.get(registro.grupo);
+      if (cooldownGrupo) cooldownsAtivos.push(detalheCooldownAtivo(cooldownGrupo, agoraMs));
       continue;
     }
-    const cooldownCandidato = entrada.cooldowns.get(registro.chaveCandidato);
-    if (cooldownAtivo(cooldownCandidato, agoraMs)) {
-      cooldownsAtivos.push(detalheCooldownAtivo(cooldownCandidato, agoraMs));
+    if (plano.ativo && !plano.rechecavel) {
+      console.info(
+        `Chat: grupo ${registro.grupo} modelo ${registro.posicaoGrupo} - espera_ativa.`,
+      );
+      const maisLongo = plano.detalhesAtivos.reduce((a, b) =>
+        !a || (b && b.bloqueadoAte >= a.bloqueadoAte) ? b : a,
+      null);
+      if (maisLongo) cooldownsAtivos.push(detalheCooldownAtivo(maisLongo, agoraMs));
       continue;
+    }
+    const tentativaRechecada = plano.vencidoNaLeitura || plano.rechecavel;
+    if (tentativaRechecada) {
+      console.info(
+        `Chat: grupo ${registro.grupo} modelo ${registro.posicaoGrupo} - espera_vencida_rechecada.`,
+      );
     }
     let diagnostico = null;
     try {
@@ -901,6 +1038,12 @@ export async function gerarRespostaChat({
     registrarTentativaChat(registro, resultado, { semRespostaComEvidencia });
     if (resultado.ok) {
       entrada.cooldowns.delete(registro.chaveCandidato);
+      entrada.grupoCooldowns.delete(registro.grupo);
+      if (tentativaRechecada) {
+        console.info(
+          `Chat: grupo ${registro.grupo} modelo ${registro.posicaoGrupo} - sucesso_pos_rechecagem.`,
+        );
+      }
       if (!semRespostaComEvidencia) break;
       continue;
     }
@@ -922,6 +1065,7 @@ export async function gerarRespostaChat({
       };
       if (erroEhQuotaDeContaOuProvedor(erro.message)) {
         entrada.grupoCooldowns.set(registro.grupo, dadosCooldown);
+        gruposBloqueadosNestaExecucao.add(registro.grupo);
       } else {
         entrada.cooldowns.set(registro.chaveCandidato, dadosCooldown);
       }
@@ -941,6 +1085,7 @@ export async function gerarRespostaChat({
         tipo: 'configuration',
         retryAfterSegundos: null,
       });
+      gruposBloqueadosNestaExecucao.add(registro.grupo);
       continue;
     }
     entrada.cooldowns.set(registro.chaveCandidato, {

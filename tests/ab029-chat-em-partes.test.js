@@ -166,3 +166,73 @@ test('AB-029: página pública do chat tem anúncio acessível separado e não e
     await amb.fechar();
   }
 });
+
+test('AB-029: segmento nunca corta palavra ou frase no meio e resposta truncada do modelo não chega cortada ao visitante', async () => {
+  const amb = await criarAmbienteTeste();
+  try {
+    const longa = [
+      'Primeira frase completa para abrir a resposta e explicar o assunto com clareza para quem está lendo agora.',
+      'Segunda frase completa para dar continuidade ao texto e manter cada parte inteira, sem cortar palavra ou ideia no meio.',
+      'Terceira frase completa para detalhar o exemplo e mostrar que a revelação respeita o ritmo de quem lê com atenção.',
+      'Quarta frase completa para fechar o parágrafo e confirmar que todo o conteúdo chegou ao visitante.',
+    ].join(' ');
+    const partes = montarPartesRespostaChat(longa, []);
+    assert.ok(partes.partes.length >= 2);
+    for (const parte of partes.partes) {
+      const texto = textoDaParte(parte).trim();
+      assert.ok(texto.length > 0);
+      assert.match(texto, /[.!?]$/);
+    }
+    assert.equal(
+      partes.partes.map((parte) => textoDaParte(parte)).join(' ').replace(/\s+/g, ' ').trim(),
+      longa.replace(/\s+/g, ' ').trim(),
+    );
+
+    const truncada = await gerarRespostaChat({
+      db: amb.db,
+      config: configComModelo(),
+      mensagem: 'Quero um resumo criativo sobre robótica espacial',
+      visitanteHash: sha256('ab029-truncada'),
+      agora: AGORA,
+      fetchImpl: async () => ({
+        ok: true,
+        status: 200,
+        headers: new Headers({ 'content-type': 'application/json' }),
+        json: async () => ({
+          choices: [{
+            message: { content: 'Primeira frase completa. Segunda frase ficou pela met' },
+            finish_reason: 'length',
+          }],
+        }),
+      }),
+    });
+    assert.equal(truncada.ok, true);
+    assert.equal(truncada.resposta, 'Primeira frase completa.');
+    assert.doesNotMatch(truncada.resposta, /met$/);
+    assert.doesNotMatch(truncada.resposta, /\.\.\.|…/);
+
+    const palavraCortada = await gerarRespostaChat({
+      db: amb.db,
+      config: configComModelo(),
+      mensagem: 'Outra pergunta nova sobre robótica lunar',
+      visitanteHash: sha256('ab029-truncada-2'),
+      agora: AGORA,
+      fetchImpl: async () => ({
+        ok: true,
+        status: 200,
+        headers: new Headers({ 'content-type': 'application/json' }),
+        json: async () => ({
+          choices: [{
+            message: { content: 'A resposta começa bem mas a última palavra fica pela' },
+            finish_reason: 'length',
+          }],
+        }),
+      }),
+    });
+    assert.equal(palavraCortada.ok, true);
+    assert.match(palavraCortada.resposta, /\.$/);
+    assert.doesNotMatch(palavraCortada.resposta, /\bmet$|\bpela$/);
+  } finally {
+    await amb.fechar();
+  }
+});
