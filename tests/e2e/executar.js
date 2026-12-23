@@ -649,7 +649,7 @@ async function principal() {
     const faqJson = await respFaqJson.json();
     assert.equal(faqJson.site, 'aidehandle');
     const perguntasFaqJson = faqJson.grupos.flatMap((g) => g.perguntas);
-    assert.equal(perguntasFaqJson.length, 63);
+    assert.equal(perguntasFaqJson.length, 62);
     assert.ok(perguntasFaqJson.every((p) => ['blog', 'aidehandle', 'ambos'].includes(p.destino)));
     assert.match(perguntasFaqJson.find((p) => p.pergunta === 'Como falo com a equipe?').resposta, /página de Contato do AideHandle/);
     const respFaq304 = await fetch(`${amb.baseUrl}/faq.json`, { headers: { 'If-None-Match': etagFaqJson } });

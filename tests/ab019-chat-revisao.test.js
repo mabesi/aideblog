@@ -50,16 +50,16 @@ const todasPerguntas = FAQ_INICIAL.flatMap((g) => g.perguntas.map((p) => ({ ...p
 const textoFaqInicial = todasPerguntas.map((p) => `${p.pergunta} ${p.resposta}`).join('\n');
 const respostasFaqInicial = todasPerguntas.map((p) => p.resposta).join('\n');
 
-test('AB-019: FAQ inicial tem 63 perguntas em 7 grupos, cobre a entrada e corrige promessas, idade, suspensão e segurança', () => {
+test('AB-019: FAQ inicial tem 62 perguntas em 7 grupos, cobre a entrada e mantém cuidados de idade, suspensão e segurança', () => {
   assert.deepEqual(
     FAQ_INICIAL.map((g) => g.nome),
     ['Começando do zero', 'Básico da plataforma', 'Técnico', 'O blog', 'A plataforma', 'Assistentes no dia a dia', 'Participação e contato'],
   );
-  assert.equal(todasPerguntas.length, 63);
-  assert.equal(FAQ_INICIAL[0].perguntas.length, 26);
+  assert.equal(todasPerguntas.length, 62);
+  assert.equal(FAQ_INICIAL[0].perguntas.length, 25);
   assert.equal(FAQ_EXTRAS_COMECANDO_AB019.length, 12);
   assert.equal(FAQ_GRUPO_TECNICO_AB019.perguntas.length, 4);
-  assert.equal(todasPerguntas.filter((p) => p.destino === 'ambos').length, 58);
+  assert.equal(todasPerguntas.filter((p) => p.destino === 'ambos').length, 57);
 
   // O que é isso aqui, para quem serve, como entro, instalar, exemplo, vender, quem responde, sair/apagar, celular, WhatsApp, propaganda
   for (const trecho of [
@@ -84,18 +84,16 @@ test('AB-019: FAQ inicial tem 63 perguntas em 7 grupos, cobre a entrada e corrig
   assert.match(sobrePlataforma.resposta, /não cria um assistente do zero/);
   assert.match(sobrePlataforma.resposta, /ChatGPT, Claude, Gemini, Copilot/);
 
-  // Segurança sem garantia absoluta e com riscos e cuidados explícitos
+  // Segurança em linguagem positiva, sem prometer garantia absoluta
   const canal = todasPerguntas.find((p) => p.pergunta === 'O que é um canal seguro?');
   assert.match(canal.resposta, /criptografia/);
-  assert.match(canal.resposta, /não é uma garantia absoluta/);
-  assert.match(canal.resposta, /chave de acesso vazar/);
-  assert.match(canal.resposta, /aparelho ou a conta de alguém estiver comprometido/);
-  assert.match(canal.resposta, /não compartilhe senhas, códigos de verificação ou dados sensíveis/);
-  assert.match(canal.resposta, /revogue a chave/);
+  assert.match(canal.resposta, /envelope lacrado/);
+  assert.doesNotMatch(canal.resposta, /garantia absoluta|100%|impossível vazar/i);
+  assert.match(canal.resposta, /chaves e senhas em segurança/);
 
   // Sem número de idade sem verificação legal e sem prometer suspensão sem regra fechada
   const idade = todasPerguntas.find((p) => p.pergunta === 'Qual é a idade mínima para usar o AideHandle?');
-  assert.match(idade.resposta, /não afirma uma idade mínima fixa sem verificar a legislação aplicável/);
+  assert.match(idade.resposta, /segue a legislação do seu país e os Termos de Uso/);
   assert.doesNotMatch(textoFaqInicial, /idade mínima é \d+ anos|não é para crianças/i);
   const moderacao = perguntasDaBase('O que é moderação e o que pode acontecer com quem desrespeita as regras?');
   assert.doesNotMatch(moderacao, /suspensão|suspender/i);
@@ -195,7 +193,7 @@ test('AB-019: artigos e páginas públicas conectam o assistente que já existe 
     // FAQ público traz as 43 perguntas e o grupo Técnico sem crases cruas
     const faqJson = await c.get('/faq.json');
     assert.equal(faqJson.status, 200);
-    assert.equal(faqJson.json.grupos.flatMap((g) => g.perguntas).length, 63);
+    assert.equal(faqJson.json.grupos.flatMap((g) => g.perguntas).length, 62);
     assert.equal(faqJson.json.grupos[2].nome, 'Técnico');
     const textoJson = JSON.stringify(faqJson.json);
     assert.doesNotMatch(textoJson, /13 anos|suspensão|`/i);
@@ -277,7 +275,7 @@ test('AB-019: migração atualiza FAQ/artigos antigos, insere as 12 perguntas de
     assert.equal(db.prepare('SELECT COUNT(*) AS n FROM faq_perguntas').get().n, 42);
     const idadeAtual = db.prepare('SELECT resposta FROM faq_perguntas WHERE pergunta = ?').get('Qual é a idade mínima para usar o AideHandle?');
     assert.doesNotMatch(idadeAtual.resposta, /13 anos/i);
-    assert.match(idadeAtual.resposta, /não afirma uma idade mínima fixa/);
+    assert.match(idadeAtual.resposta, /segue a legislação do seu país e os Termos de Uso/);
     const tecnico = db.prepare('SELECT COUNT(*) AS n FROM faq_perguntas p JOIN faq_grupos g ON g.id = p.grupo_id WHERE g.nome = ?').get('Técnico').n;
     assert.equal(tecnico, 4);
 
@@ -306,7 +304,7 @@ test('AB-019: respostas técnicas e de segurança saem direto da base, sem Markd
       ['O que é MCP?', /Model Context Protocol/],
       ['Como a criptografia protege uma conversa?', /não elimina riscos|criptografia/],
       ['O que é um escopo de permissão em uma chave de API?', /senha só daquele serviço/],
-      ['O que é um canal seguro?', /não é uma garantia absoluta/],
+      ['O que é um canal seguro?', /envelope lacrado/],
     ];
     for (const [pergunta, esperado] of casos) {
       const r = await c.postJson('/chat', { _csrf: token, mensagem: pergunta });

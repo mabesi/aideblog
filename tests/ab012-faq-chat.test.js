@@ -65,7 +65,7 @@ test('FAQ inicial vem do banco, aparece na página pública, no JSON-LD e na bas
   try {
     const publicos = listarFaqPublico(amb.db);
     assert.equal(publicos.length, 7);
-    assert.equal(publicos.reduce((n, g) => n + g.perguntas.length, 0), 63);
+    assert.equal(publicos.reduce((n, g) => n + g.perguntas.length, 0), 62);
     assert.equal(amb.db.infoFaqInicial?.aplicada, true);
 
     const c = new Cliente(amb.baseUrl);
@@ -76,7 +76,7 @@ test('FAQ inicial vem do banco, aparece na página pública, no JSON-LD e na bas
     assert.match(faq.texto, /O AideHandle é a plataforma que dá um contato próprio ao seu assistente\./);
     const lds = extrairJsonLd(faq.texto);
     const faqLd = lds.find((b) => b['@type'] === 'FAQPage');
-    assert.equal(faqLd.mainEntity.length, 63);
+    assert.equal(faqLd.mainEntity.length, 62);
 
     // FAQ publicado é a base do motor do chat
     const base = montarBaseChat(amb.db, { agora: amb.agora() });

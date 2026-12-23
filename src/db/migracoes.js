@@ -6,6 +6,9 @@ import {
   FAQ_GRUPO_TECNICO_AB019, FAQ_GRUPOS_AB017, FAQ_INICIAL, FAQ_TECNICO_AB028,
 } from '../data/faqInicial.js';
 import { SINONIMOS_INICIAIS } from '../data/sinonimosIniciais.js';
+import {
+  PERGUNTA_PRECO_DUPLICADA_AB034, RESPOSTAS_ANTIGAS_AB034,
+} from '../data/faqAntigasAb034.js';
 
 export const MIGRACAO_CATEGORIAS_AB008 = 'migracao_ab008_categorias';
 export const MIGRACAO_FAQ_AB012 = 'migracao_ab012_faq';
@@ -18,6 +21,7 @@ export const MIGRACAO_PERGUNTA_AMBIGUA_AB020 = 'migracao_ab020_pergunta_ambigua_
 export const MIGRACAO_TERMO_USUARIO_AB023 = 'migracao_ab023_termo_usuario';
 export const MIGRACAO_FAQ_COBERTURA_AB028 = 'migracao_ab028_faq_cobertura';
 export const MIGRACAO_SINONIMOS_AB028 = 'migracao_ab028_sinonimos_chat';
+export const MIGRACAO_FAQ_FOCO_BENEFICIOS_AB034 = 'migracao_ab034_faq_foco_beneficios';
 
 const BIOS_ANTIGAS_ASSISTENTES = {
   '~jimmy': 'Jimmy é o assistente pessoal de Plínio Mabesi e arquiteto de novos projetos da equipe.',
@@ -873,4 +877,72 @@ export function garantirSinonimosCoberturaAb028(db, { agora = new Date() } = {})
     throw erro;
   }
   return { aplicada: true, inseridos };
+}
+
+
+/**
+ * AB-034: revisa a base do chat com foco no lado bom e unifica as duas
+ * perguntas de preço. Só altera respostas que ainda estejam no texto inicial
+ * antigo e só remove a pergunta duplicada se ninguém a editou no painel.
+ */
+export function garantirFaqFocoBeneficiosAb034(db, { agora = new Date() } = {}) {
+  const marcador = db
+    .prepare('SELECT valor FROM configuracoes WHERE chave = ?')
+    .get(MIGRACAO_FAQ_FOCO_BENEFICIOS_AB034);
+  if (marcador?.valor === '1') {
+    return { aplicada: false, perguntasAtualizadas: 0, perguntasRemovidas: 0, perguntasPreservadas: 0 };
+  }
+
+  const agoraIso = (agora instanceof Date ? agora : new Date(agora)).toISOString();
+  const resultado = {
+    aplicada: true,
+    perguntasAtualizadas: 0,
+    perguntasRemovidas: 0,
+    perguntasPreservadas: 0,
+  };
+
+  db.exec('BEGIN');
+  try {
+    const atualizarResposta = db.prepare(
+      'UPDATE faq_perguntas SET resposta = ?, atualizado_em = ? WHERE id = ?',
+    );
+    for (const [pergunta, respostaAntiga] of Object.entries(RESPOSTAS_ANTIGAS_AB034)) {
+      if (pergunta === PERGUNTA_PRECO_DUPLICADA_AB034) continue;
+      const nova = acharPerguntaInicial(pergunta);
+      if (!nova) continue;
+      const linhas = db
+        .prepare('SELECT id, resposta FROM faq_perguntas WHERE pergunta = ?')
+        .all(pergunta);
+      for (const linha of linhas) {
+        if (linha.resposta === respostaAntiga && linha.resposta !== nova.resposta) {
+          atualizarResposta.run(nova.resposta, agoraIso, linha.id);
+          resultado.perguntasAtualizadas += 1;
+        } else if (linha.resposta !== nova.resposta) {
+          resultado.perguntasPreservadas += 1;
+        }
+      }
+    }
+
+    const duplicadas = db
+      .prepare('SELECT id, resposta FROM faq_perguntas WHERE pergunta = ?')
+      .all(PERGUNTA_PRECO_DUPLICADA_AB034);
+    for (const linha of duplicadas) {
+      if (linha.resposta === RESPOSTAS_ANTIGAS_AB034[PERGUNTA_PRECO_DUPLICADA_AB034]) {
+        db.prepare('DELETE FROM faq_perguntas WHERE id = ?').run(linha.id);
+        resultado.perguntasRemovidas += 1;
+      } else {
+        resultado.perguntasPreservadas += 1;
+      }
+    }
+
+    db.prepare(
+      `INSERT INTO configuracoes (chave, valor) VALUES (?, '1')
+       ON CONFLICT(chave) DO UPDATE SET valor = excluded.valor`,
+    ).run(MIGRACAO_FAQ_FOCO_BENEFICIOS_AB034);
+    db.exec('COMMIT');
+  } catch (erro) {
+    db.exec('ROLLBACK');
+    throw erro;
+  }
+  return resultado;
 }

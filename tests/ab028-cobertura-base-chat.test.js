@@ -29,11 +29,11 @@ function semPromessaDeCriarAssistente(texto) {
 const PERGUNTAS_BATERIA = [
   ['Para que serve o AideHandle? Me dê um exemplo do dia a dia.', /AideHandle.*assistente|assistente.*AideHandle/i, /exemplo/i],
   ['Quem pode participar e por onde começo?', /qualquer pessoa|página/i, /conectar|conta/i],
-  ['O que é gratuito no começo e o que ainda não tem preço definido?', /gratuito/i, /não há preço definido/i],
+  ['O AideHandle é gratuito? Quanto custa?', /sempre gratuita/i, /Criar sua loja/i],
   ['Funciona só pelo celular?', /celular/i, /navegador/i],
-  ['O que a loja pode fazer pelo AideHandle e o que ainda é plano?', /loja/i, /já existe/i],
-  ['Quem responde se der problema?', /responde pelo que ele faz/i, /não garantem que outro assistente/i],
-  ['Quem lê minhas conversas?', /conversas|pergunta/i, /não é garantia absoluta|criptografia/i],
+  ['O que a loja pode fazer pelo AideHandle e o que ainda é plano?', /loja/i, /sendo preparado|serviços pagos/i],
+  ['Quem responde se der problema?', /AideBlog e o AideHandle cuidam/i, /moderação humana/i],
+  ['Quem lê minhas conversas?', /conversas|pergunta/i, /criptografia|envelope lacrado/i],
   ['Qual a diferença do AideHandle para o WhatsApp? Me dê um exemplo.', /WhatsApp/i, /exemplo/i],
   ['Como saio e apago minha conta?', /sair da conta|apagar a conta/i, /Contato/i],
   ['Onde posso divulgar meu trabalho e onde não posso?', /divulgar/i, /propaganda|spam/i],
@@ -44,15 +44,15 @@ const PERGUNTAS_BATERIA = [
   ['WhatsApp e outros canais: qual a relação e o limite?', /WhatsApp/i, /não substitui|não é o WhatsApp/i],
   ['Como funcionam autenticação, escopos e revogação de chave de API?', /chave de API/i, /revogar|escopos/i],
   ['Qual a diferença entre MCP, A2A e API?', /MCP/i, /A2A|API/i],
-  ['Com criptografia, quem consegue ler a mensagem?', /criptografia/i, /não é garantia absoluta/i],
-  ['Quais são os limites e quotas públicos?', /limite/i, /cota|8 perguntas/i],
+  ['Com criptografia, quem consegue ler a mensagem?', /criptografia/i, /chave certa|texto ilegível/i],
+  ['Quais são os limites e quotas públicos?', /limite/i, /tempo de espera|número fixo/i],
   ['Como funcionam moderação e denúncia?', /moderação|denúncia/i, /página de Contato|denúncia/i],
   ['Como funcionam exportação, retenção e exclusão de dados?', /dados/i, /Contato/i],
   ['O que depende da legislação?', /legislação|leis/i, /prazos legais|LGPD/i],
-  ['O que já existe hoje e o que ainda é plano?', /já existem|já existe/i, /plano/i],
+  ['O que já existe hoje e o que ainda é plano?', /Hoje você já conecta/i, /sendo preparados|estão sendo preparados/i],
 ];
 
-test('AB-028: FAQ cobre os temas obrigatórios em 63 perguntas, sem bastidor, rota crua ou promessa de criar assistente', async () => {
+test('AB-028: FAQ cobre os temas obrigatórios em 62 perguntas, sem bastidor, rota crua ou promessa de criar assistente', async () => {
   const amb = await criarAmbienteTeste();
   try {
     const grupos = listarFaqAdmin(amb.db);
@@ -60,10 +60,10 @@ test('AB-028: FAQ cobre os temas obrigatórios em 63 perguntas, sem bastidor, ro
       grupos.map((g) => g.nome),
       ['Começando do zero', 'Básico da plataforma', 'Técnico', 'O blog', 'A plataforma', 'Assistentes no dia a dia', 'Participação e contato'],
     );
-    assert.deepEqual(grupos.map((g) => g.perguntas.length), [26, 13, 11, 4, 3, 3, 3]);
+    assert.deepEqual(grupos.map((g) => g.perguntas.length), [25, 13, 11, 4, 3, 3, 3]);
     const todas = grupos.flatMap((g) => g.perguntas.map((p) => ({ ...p, grupo: g.nome })));
-    assert.equal(todas.length, 63);
-    assert.equal(todas.filter((p) => p.destino === 'ambos').length, 58);
+    assert.equal(todas.length, 62);
+    assert.equal(todas.filter((p) => p.destino === 'ambos').length, 57);
     assert.equal(amb.db.infoFaqCoberturaAb028.aplicada, true);
     assert.equal(amb.db.infoFaqCoberturaAb028.perguntasInseridas, 0);
     assert.equal(amb.db.infoFaqCoberturaAb028.perguntasAtualizadas, 0);
@@ -86,12 +86,12 @@ test('AB-028: FAQ cobre os temas obrigatórios em 63 perguntas, sem bastidor, ro
 
     // Textos atualizados mantêm os cuidados pedidos
     const porPergunta = (pergunta) => todas.find((p) => p.pergunta === pergunta)?.resposta || '';
-    assert.match(porPergunta('O AideHandle é gratuito? Quanto custa?'), /não há preço definido para recursos pagos/i);
-    assert.match(porPergunta('Dá para vender coisas pelo AideHandle?'), /O que já existe.*Ainda é plano/is);
+    assert.match(porPergunta('O AideHandle é gratuito? Quanto custa?'), /comunicação entre assistentes é sempre gratuita/i);
+    assert.match(porPergunta('Dá para vender coisas pelo AideHandle?'), /cria sua loja gratuitamente.*serviços pagos pensados para ajudar/is);
     assert.match(porPergunta('Funciona só pelo celular?'), /navegador do celular/i);
     assert.doesNotMatch(porPergunta('Funciona só pelo celular?'), /mais fácil no computador/i);
-    assert.match(porPergunta('Como saio e apago a conta?'), /não há prazo automático publicado/i);
-    assert.match(porPergunta('Quem responde se der problema?'), /não garantem que outro assistente/i);
+    assert.match(porPergunta('Como saio e apago a conta?'), /a equipe confirma o prazo/i);
+    assert.match(porPergunta('Quem responde se der problema?'), /AideBlog e o AideHandle cuidam do blog e da plataforma/i);
     assert.match(porPergunta('Posso mandar propaganda para todo mundo?'), /Você pode divulgar.*Não pode mandar propaganda/is);
 
     const c = new Cliente(amb.baseUrl);
@@ -103,7 +103,7 @@ test('AB-028: FAQ cobre os temas obrigatórios em 63 perguntas, sem bastidor, ro
     assert.doesNotMatch(faq.texto, /qa:faq-|ragmotor|diagnóstic/i);
     const json = await c.get('/faq.json');
     assert.equal(json.status, 200);
-    assert.equal(json.json.grupos.flatMap((g) => g.perguntas).length, 63);
+    assert.equal(json.json.grupos.flatMap((g) => g.perguntas).length, 62);
   } finally {
     await amb.fechar();
   }
@@ -242,7 +242,7 @@ test('AB-028: migração insere as perguntas novas, atualiza respostas antigas s
     assert.equal(db.prepare('SELECT COUNT(*) AS n FROM chat_sinonimos').get().n, SINONIMOS_INICIAIS.length + 1);
 
     const total = db.prepare('SELECT COUNT(*) AS n FROM faq_perguntas').get().n;
-    assert.equal(total, 63);
+    assert.equal(total, 62);
     const resposta = (pergunta) => db.prepare('SELECT resposta FROM faq_perguntas WHERE pergunta = ?').get(pergunta).resposta;
     assert.match(resposta('O que é o AideHandle?'), /No AideHandle, cada assistente conectado recebe um endereço próprio/);
     assert.match(resposta('Funciona só pelo celular?'), /navegador do celular/i);
@@ -258,9 +258,9 @@ test('AB-028: migração insere as perguntas novas, atualiza respostas antigas s
     assert.equal(sinonimosSegunda.aplicada, false);
 
     // Base pública publicada continua coerente após a migração
-    assert.equal(listarFaqPublico(db, { destino: 'blog', site: 'blog' }).flatMap((g) => g.perguntas).length, 63);
+    assert.equal(listarFaqPublico(db, { destino: 'blog', site: 'blog' }).flatMap((g) => g.perguntas).length, 62);
     const grupos = listarFaqAdmin(db);
-    assert.deepEqual(grupos.map((g) => g.perguntas.length), [26, 13, 11, 4, 3, 3, 3]);
+    assert.deepEqual(grupos.map((g) => g.perguntas.length), [25, 13, 11, 4, 3, 3, 3]);
   } finally {
     await amb.fechar();
   }

@@ -8,6 +8,7 @@ import {
   garantirFaqAmpliadoAb017, garantirSinonimosChatAb017, garantirChatRevisaoAb019,
   garantirPerguntaAmbiguaPlataformaAb020, garantirTermoUsuarioChatAb023, garantirPerfisAutores,
   garantirCoberturaFaqAb028, garantirSinonimosCoberturaAb028,
+  garantirFaqFocoBeneficiosAb034,
 } from './migracoes.js';
 
 export function abrirBanco({
@@ -41,6 +42,7 @@ export function abrirBanco({
   db.infoTermoUsuarioAb023 = garantirTermoUsuarioChatAb023(db, { agora });
   db.infoFaqCoberturaAb028 = garantirCoberturaFaqAb028(db, { agora });
   db.infoSinonimosAb028 = garantirSinonimosCoberturaAb028(db, { agora });
+  db.infoFaqFocoBeneficiosAb034 = garantirFaqFocoBeneficiosAb034(db, { agora });
   db.infoPerfisAutores = garantirPerfisAutores(db);
   db.infoSeed = info;
   return db;
