@@ -406,7 +406,8 @@ test('chat responde direto da base sem chamar o modelo, chama quando precisa, tr
     assert.match(temporario.json.erro.mensagem, /não conseguiu responder agora/);
     assert.ok(!JSON.stringify(temporario.json).includes('segredo_modelo_nao_vazar'));
 
-    // Cota do provedor com tempo exato de espera
+    // Cota do provedor com tempo exato de espera (após a espera curta da falha temporária)
+    amb.avancar(61000);
     modelo.estado.modo = 'cota';
     const cota = await c.postJson('/chat', { _csrf: token, mensagem: 'Outra pergunta nova sobre robótica marciana' });
     assert.equal(cota.status, 429);
@@ -416,7 +417,8 @@ test('chat responde direto da base sem chamar o modelo, chama quando precisa, tr
     assert.match(cota.json.erro.mensagem, /Espere 30 s para perguntar de novo/);
     assert.equal(cota.headers.get('retry-after'), '30');
 
-    // Erro de configuração do provedor não vaza detalhe interno
+    // Erro de configuração do provedor não vaza detalhe interno (após a espera da cota)
+    amb.avancar(31000);
     modelo.estado.modo = 'configuracao';
     const configuracao = await c.postJson('/chat', { _csrf: token, mensagem: 'Outra pergunta nova sobre robótica solar' });
     assert.equal(configuracao.status, 503);

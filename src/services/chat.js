@@ -308,38 +308,87 @@ export function montarBaseChat(db, { agora = new Date() } = {}) {
   return { qa, documents };
 }
 
-function nomesModelosChat(config) {
-  const lista = Array.isArray(config.chatModelNames)
+const COOLDOWN_CHAT = Object.freeze({
+  quotaSemEsperaMs: 15 * 60 * 1000,
+  modeloIndisponivelMs: 24 * 60 * 60 * 1000,
+  grupoMs: 15 * 60 * 1000,
+  temporarioMs: 60 * 1000,
+});
+
+function candidatosChat(config) {
+  const lista = Array.isArray(config.chatModelCandidates) ? config.chatModelCandidates : [];
+  const candidatos = [];
+  const vistos = new Set();
+  for (const bruto of lista) {
+    if (!bruto || typeof bruto !== 'object') continue;
+    const modelo = String(bruto.modelo ?? bruto.model ?? '').trim();
+    if (!modelo) continue;
+    const grupoNumero = Number(bruto.grupo);
+    const grupo = Number.isInteger(grupoNumero) && grupoNumero > 0 ? grupoNumero : 1;
+    const provedor = String(bruto.provedor ?? bruto.provider ?? '').trim();
+    const baseUrl = String(bruto.baseUrl ?? '').trim();
+    const apiKey = String(bruto.apiKey ?? bruto.key ?? '');
+    const chave = `${provedor.toLowerCase()}|${baseUrl}|${modelo.toLowerCase()}`;
+    if (vistos.has(chave)) continue;
+    vistos.add(chave);
+    candidatos.push({ grupo, provedor, baseUrl, modelo, apiKey });
+  }
+  if (candidatos.length > 0) return candidatos;
+
+  const nomes = Array.isArray(config.chatModelNames) && config.chatModelNames.length > 0
     ? config.chatModelNames.map((valor) => String(valor ?? '').trim()).filter(Boolean)
-    : [];
-  if (lista.length > 0) {
-    const vistos = new Set();
-    const modelos = [];
-    for (const nome of lista) {
-      const chave = nome.toLowerCase();
+    : (String(config.chatModelName ?? '').trim() ? [String(config.chatModelName).trim()] : []);
+  const legado = {
+    grupo: 1,
+    provedor: String(config.chatModelProvider ?? '').trim(),
+    baseUrl: String(config.chatModelBaseUrl ?? '').trim(),
+    apiKey: String(config.chatModelApiKey ?? ''),
+  };
+  if (nomes.length > 0) {
+    const saida = [];
+    for (const modelo of nomes) {
+      const chave = `${legado.provedor.toLowerCase()}|${legado.baseUrl}|${modelo.toLowerCase()}`;
       if (vistos.has(chave)) continue;
       vistos.add(chave);
-      modelos.push(nome);
+      saida.push({ ...legado, modelo });
     }
-    return modelos;
+    if (saida.length > 0) return saida;
   }
-  const unico = String(config.chatModelName ?? '').trim();
-  return unico ? [unico] : [''];
+  return [{ ...legado, modelo: '' }];
 }
 
-function montarConfigModeloChat(config, modelName) {
+function provedorEhOpenCodeChat(provedor) {
+  return ['opencode-go', 'opencodego', 'opencode'].includes(String(provedor ?? '').toLowerCase());
+}
+
+function sessaoOpenCodeChat(config) {
+  const configurada = String(config.chatOpenCodeSession ?? '').trim();
+  if (configurada) return configurada;
+  return crypto
+    .createHash('sha256')
+    .update(`aideblog-chat:${String(config.siteUrl || 'aideblog')}`)
+    .digest('hex')
+    .slice(0, 32);
+}
+
+function montarConfigModeloChat(config, candidato, sessaoOpenCode) {
+  const headers = {};
+  if (provedorEhOpenCodeChat(candidato.provedor)) {
+    headers['x-opencode-session'] = sessaoOpenCode;
+  }
   return {
-    provider: config.chatModelProvider || undefined,
-    model: modelName || '',
-    apiKey: config.chatModelApiKey || '',
-    baseUrl: config.chatModelBaseUrl || undefined,
+    provider: candidato.provedor || undefined,
+    model: candidato.modelo || '',
+    apiKey: candidato.apiKey || '',
+    baseUrl: candidato.baseUrl || undefined,
     timeoutMs: Math.max(1000, Number(config.chatModelTimeoutMs) || 30000),
     maxTokens: 700,
     temperature: 0.1,
+    ...(Object.keys(headers).length > 0 ? { headers } : {}),
   };
 }
 
-function assinaturaConfiguracaoChat(config, models, synonyms) {
+function assinaturaConfiguracaoChat(config, candidatos, synonyms, sessaoOpenCode) {
   return crypto
     .createHash('sha256')
     .update(JSON.stringify({
@@ -349,14 +398,15 @@ function assinaturaConfiguracaoChat(config, models, synonyms) {
       writingRules: REGRAS_REDACAO_CHAT,
       contato: CONTATO_CHAT,
       retrieval: { directMarginRatio: 1.02, directMarginDelta: 0.02 },
-      provider: config.chatModelProvider || '',
-      baseUrl: config.chatModelBaseUrl || '',
       timeoutMs: Math.max(1000, Number(config.chatModelTimeoutMs) || 30000),
-      modelos: models,
-      apiKeyHash: crypto
-        .createHash('sha256')
-        .update(String(config.chatModelApiKey || ''))
-        .digest('hex'),
+      openCodeSession: sessaoOpenCode,
+      candidatos: candidatos.map((c) => ({
+        grupo: c.grupo,
+        provedor: c.provedor,
+        baseUrl: c.baseUrl,
+        modelo: c.modelo,
+        apiKeyHash: crypto.createHash('sha256').update(String(c.apiKey || '')).digest('hex'),
+      })),
     }))
     .digest('hex');
 }
@@ -365,7 +415,7 @@ function assinaturaBaseChat(base) {
   return crypto.createHash('sha256').update(JSON.stringify(base)).digest('hex');
 }
 
-function criarRegistroMotorChat({ base, config, modelName, indice, baseAssinatura, synonyms, fetchImpl }) {
+function criarRegistroMotorChat({ base, config, candidato, indice, posicaoGrupo, baseAssinatura, synonyms, fetchImpl, sessaoOpenCode }) {
   const motor = createRagMotor({
     base,
     terms: { product: [...TERMOS_PRODUTO_CHAT] },
@@ -374,35 +424,71 @@ function criarRegistroMotorChat({ base, config, modelName, indice, baseAssinatur
     writingRules: [...REGRAS_REDACAO_CHAT],
     contact: { ...CONTATO_CHAT },
     retrieval: { directMarginRatio: 1.02, directMarginDelta: 0.02 },
-    model: montarConfigModeloChat(config, modelName),
+    model: montarConfigModeloChat(config, candidato, sessaoOpenCode),
     fetch: fetchImpl,
   });
   return {
     indice,
-    nome: modelName,
+    grupo: candidato.grupo,
+    posicaoGrupo,
+    chaveCandidato: `${candidato.grupo}|${candidato.provedor.toLowerCase()}|${candidato.baseUrl}|${candidato.modelo.toLowerCase()}`,
+    provedor: candidato.provedor,
+    baseUrl: candidato.baseUrl,
+    modelo: candidato.modelo,
     motor,
     baseAssinatura,
     avisosVistos: new Set(),
   };
 }
 
-function montarEntradaChat({ base, topicosQa, motores, configAssinatura, baseAssinatura, fetchImpl }) {
+function criarObservadorDiretoChat({ base, synonyms, fetchImpl }) {
+  return {
+    motor: createRagMotor({
+      base,
+      terms: { product: [...TERMOS_PRODUTO_CHAT] },
+      synonyms,
+      termContext: TERMO_CONTEXTO_CHAT,
+      writingRules: [...REGRAS_REDACAO_CHAT],
+      contact: { ...CONTATO_CHAT },
+      retrieval: { directMarginRatio: 1.02, directMarginDelta: 0.02 },
+      fetch: fetchImpl,
+    }),
+    baseAssinatura: assinaturaBaseChat(base),
+    avisosVistos: new Set(),
+  };
+}
+
+function montarEntradaChat({
+  base,
+  topicosQa,
+  motores,
+  observador,
+  configAssinatura,
+  baseAssinatura,
+  fetchImpl,
+  cooldowns = new Map(),
+  grupoCooldowns = new Map(),
+}) {
   return {
     motor: motores[0]?.motor || null,
     motores,
+    observador,
     configAssinatura,
     baseAssinatura,
     fetchImpl,
     topicosQa,
     base,
+    cooldowns,
+    grupoCooldowns,
   };
 }
 
 export function obterMotorChat({ db, config, agora = new Date(), fetchImpl = fetch }) {
   const base = montarBaseChat(db, { agora });
   const synonyms = montarSinonimosMotorChat(db);
-  const models = nomesModelosChat(config);
-  const configAssinatura = assinaturaConfiguracaoChat(config, models, synonyms);
+  const candidatos = candidatosChat(config);
+  const sessaoOpenCode = sessaoOpenCodeChat(config);
+  const configAssinatura = assinaturaConfiguracaoChat(config, candidatos, synonyms, sessaoOpenCode);
   const baseAssinatura = assinaturaBaseChat(base);
   const topicosQa = [...new Set(base.qa.map((item) => item.topic).filter(Boolean))];
   const atual = cacheChatPorBanco.get(db);
@@ -417,38 +503,65 @@ export function obterMotorChat({ db, config, agora = new Date(), fetchImpl = fet
       } catch (erro) {
         algumFalhou = true;
         console.warn(
-          `Falha ao preparar a nova base do ragmotor (modelo ${registro.indice}); mantendo a base anterior:`,
+          `Falha ao preparar a nova base do ragmotor (grupo ${registro.grupo} modelo ${registro.posicaoGrupo}); mantendo a base anterior:`,
           erro?.name || 'erro',
         );
         return registro;
       }
     });
+    let observadorAtualizado = atual.observador;
+    if (!algumFalhou && observadorAtualizado && observadorAtualizado.baseAssinatura !== baseAssinatura) {
+      try {
+        observadorAtualizado.motor.updateBase(base);
+        observadorAtualizado = {
+          ...observadorAtualizado,
+          baseAssinatura,
+          avisosVistos: new Set(),
+        };
+      } catch (erro) {
+        algumFalhou = true;
+        console.warn(
+          'Falha ao preparar a nova base do observador direto do ragmotor; mantendo a base anterior:',
+          erro?.name || 'erro',
+        );
+      }
+    }
     const atualizada = montarEntradaChat({
       base: algumFalhou ? atual.base : base,
       topicosQa: algumFalhou ? atual.topicosQa : topicosQa,
       motores: motoresAtualizados,
+      observador: observadorAtualizado,
       configAssinatura,
       baseAssinatura: algumFalhou ? atual.baseAssinatura : baseAssinatura,
       fetchImpl,
+      cooldowns: atual.cooldowns,
+      grupoCooldowns: atual.grupoCooldowns,
     });
     cacheChatPorBanco.set(db, atualizada);
     return atualizada;
   }
-  const motores = models.map((modelName, index) =>
-    criarRegistroMotorChat({
+  const contagemGrupo = new Map();
+  const motores = candidatos.map((candidato, index) => {
+    const posicaoGrupo = (contagemGrupo.get(candidato.grupo) || 0) + 1;
+    contagemGrupo.set(candidato.grupo, posicaoGrupo);
+    return criarRegistroMotorChat({
       base,
       config,
-      modelName,
+      candidato,
       indice: index + 1,
+      posicaoGrupo,
       baseAssinatura,
       synonyms,
       fetchImpl,
-    }),
-  );
+      sessaoOpenCode,
+    });
+  });
+  const observador = criarObservadorDiretoChat({ base, synonyms, fetchImpl });
   const entrada = montarEntradaChat({
     base,
     topicosQa,
     motores,
+    observador,
     configAssinatura,
     baseAssinatura,
     fetchImpl,
@@ -624,6 +737,68 @@ function calcularEsperaSegundos(db, visitanteHash, janelaInicioIso, usados, limi
   return Math.max(1, Math.ceil((expiraEm - agoraMs) / 1000));
 }
 
+
+const PADROES_MODELO_INDISPONIVEL = [
+  /model[_ -]?(?:not[_ -]?found|not[_ -]?available|not[_ -]?supported|deprecated|removed|retired|decommissioned|disabled|not[_ -]?included|no[_ -]?access)/i,
+  /(?:unknown|invalid|unsupported|deprecated|removed|retired|decommissioned)[ _-]+model/i,
+  /no such model/i,
+  /modelo[^.;\n]{0,80}(?:n[aã]o encontrado|n[aã]o existe|n[aã]o (?:est[aá] )?inclu[ií]do|n[aã]o suportado|removido|descontinuado|desativado|sem acesso)/i,
+  /(?:descontinuado|removido)[^.;\n]{0,80}modelo/i,
+  /(?:model|modelo)[^.;\n]{0,80}(?:does not exist|deprecated|removed|retired|not included|not allowed|no access|does not have access|fora do cliente|only available|client only|dentro do cliente|exclusiv[oa].{0,30}cliente|only.{0,60}(?:client|cliente)|through.{0,60}(?:client|cliente))/i,
+  /(?:fora do cliente|(?:s[oó]|somente|apenas)[^.;\n]{0,60}(?:cliente|client)|exclusiv[oa][^.;\n]{0,30}(?:cliente|client)|client only|only available.{0,30}client|(?:through|within|inside|dentro)[^.;\n]{0,60}(?:client|cliente))/i,
+];
+
+const PADROES_QUOTA_CONTA = [
+  /(?:account|conta|billing|faturamento|cobran[cç]a|credit|cr[eé]dito|saldo|subscription|assinatura|organization|organiza[cç][aã]o|workspace)[^.;\n]{0,80}(?:quota|limit|limite|cota|exceed|excedeu|esgotad|insufficient|acabou|hard limit)/i,
+  /(?:quota|limit|limite|cota)[^.;\n]{0,80}(?:account|conta|billing|faturamento|credit|cr[eé]dito|organization|organiza[cç][aã]o|workspace)/i,
+  /insufficient[_ ]quota/i,
+  /(?:limite|cota)[^.;\n]{0,60}(?:da conta|do provedor|provider|account)/i,
+  /(?:provider|provedor)[ _-]+(?:quota|limit|limite|cota)/i,
+  /(?:quota|limit|limite|cota)[ _-]+(?:da|do|of|from|for)[ _-]+(?:provider|provedor)/i,
+];
+
+function retryAfterSegundosErro(erro) {
+  const bruto = erro?.retryAfterSeconds;
+  if (bruto === undefined || bruto === null) return null;
+  const numero = Number(bruto);
+  if (!Number.isFinite(numero)) return null;
+  return Math.max(0, Math.ceil(numero));
+}
+
+function erroEhQuotaDeContaOuProvedor(mensagem) {
+  const texto = String(mensagem || '');
+  return PADROES_QUOTA_CONTA.some((padrao) => padrao.test(texto));
+}
+
+function erroEhModeloIndisponivel(mensagem) {
+  const texto = String(mensagem || '');
+  if (/(?:provedor|provider)[^.;\n]{0,50}(?:desconhecid|unknown)/i.test(texto)) return false;
+  return PADROES_MODELO_INDISPONIVEL.some((padrao) => padrao.test(texto));
+}
+
+function registrarTentativaChat(registro, resultado) {
+  const situacao = !resultado.ok
+    ? `erro ${resultado.error?.type || 'temporary'}`
+    : resultado.semResposta
+      ? 'sem_resposta'
+      : resultado.source === 'direct'
+        ? 'direto'
+        : 'respondido';
+  console.info(`Chat: grupo ${registro.grupo} modelo ${registro.posicaoGrupo} - ${situacao}.`);
+}
+
+function cooldownAtivo(cooldown, agoraMs) {
+  return Boolean(cooldown && cooldown.bloqueadoAte > agoraMs);
+}
+
+function detalheCooldownAtivo(cooldown, agoraMs) {
+  const restanteSegundos = Math.max(1, Math.ceil((cooldown.bloqueadoAte - agoraMs) / 1000));
+  return {
+    tipo: cooldown.tipo,
+    retryAfterSegundos: cooldown.retryAfterSegundos === null ? null : restanteSegundos,
+  };
+}
+
 export async function gerarRespostaChat({
   db,
   config,
@@ -665,47 +840,137 @@ export async function gerarRespostaChat({
   }
 
   const inicio = Date.now();
+  const agoraMs = (agora instanceof Date ? agora : new Date(agora)).getTime();
   const entrada = obterMotorChat({ db, config, agora, fetchImpl });
   const contextoMotor = montarContextoMotorChat(contextoSanitizado);
   const motores = entrada.motores?.length
     ? entrada.motores
-    : [{ indice: 1, motor: entrada.motor, avisosVistos: new Set() }];
+    : [{ indice: 1, grupo: 1, posicaoGrupo: 1, chaveCandidato: '1|||', motor: entrada.motor, avisosVistos: new Set() }];
   let resultado = null;
   let menorEsperaQuota = null;
+  let teveQuota = false;
+  let erroInterno = false;
+  const cooldownsAtivos = [];
   for (const registro of motores) {
-    resultado = await registro.motor.ask(texto, { context: contextoMotor });
-    registrarAvisosMotor(resultado, registro);
-    if (motores.length > 1) {
-      const situacao = !resultado.ok
-        ? `erro ${resultado.error?.type || 'temporary'}`
-        : resultado.semResposta
-          ? 'sem_resposta'
-          : resultado.source === 'direct'
-            ? 'direto'
-            : 'respondido';
-      console.info(`Chat: modelo ${registro.indice} - ${situacao}.`);
+    const cooldownGrupo = entrada.grupoCooldowns.get(registro.grupo);
+    if (cooldownAtivo(cooldownGrupo, agoraMs)) {
+      cooldownsAtivos.push(detalheCooldownAtivo(cooldownGrupo, agoraMs));
+      continue;
     }
-    if (resultado.ok) break;
-    if (resultado.error?.type !== 'quota') break;
-    const bruto = resultado.error?.retryAfterSeconds;
-    const espera = bruto !== undefined && bruto !== null && Number.isFinite(Number(bruto))
-      ? Math.max(0, Math.ceil(Number(bruto)))
-      : null;
-    if (espera !== null) {
-      menorEsperaQuota = menorEsperaQuota === null ? espera : Math.min(menorEsperaQuota, espera);
+    const cooldownCandidato = entrada.cooldowns.get(registro.chaveCandidato);
+    if (cooldownAtivo(cooldownCandidato, agoraMs)) {
+      cooldownsAtivos.push(detalheCooldownAtivo(cooldownCandidato, agoraMs));
+      continue;
+    }
+    try {
+      const bruto = await registro.motor.ask(texto, { context: contextoMotor });
+      if (!bruto || typeof bruto !== 'object') {
+        throw new TypeError('Resposta interna inválida do motor.');
+      }
+      resultado = bruto;
+    } catch (erro) {
+      erroInterno = true;
+      console.error(
+        `Chat: erro interno no grupo ${registro.grupo} modelo ${registro.posicaoGrupo}:`,
+        erro?.name || 'erro',
+      );
+      resultado = { ok: false, error: { type: 'temporary' } };
+      break;
+    }
+    registrarAvisosMotor(resultado, registro);
+    registrarTentativaChat(registro, resultado);
+    if (resultado.ok) {
+      entrada.cooldowns.delete(registro.chaveCandidato);
+      break;
+    }
+    const erro = resultado.error || { type: 'temporary' };
+    const tipo = erro.type || 'temporary';
+    const retryAfter = retryAfterSegundosErro(erro);
+    if (tipo === 'quota') {
+      teveQuota = true;
+      if (retryAfter !== null) {
+        menorEsperaQuota = menorEsperaQuota === null ? retryAfter : Math.min(menorEsperaQuota, retryAfter);
+      }
+      const cooldownMs = retryAfter !== null
+        ? retryAfter * 1000
+        : COOLDOWN_CHAT.quotaSemEsperaMs;
+      const dadosCooldown = {
+        bloqueadoAte: agoraMs + cooldownMs,
+        tipo: 'quota',
+        retryAfterSegundos: retryAfter,
+      };
+      if (erroEhQuotaDeContaOuProvedor(erro.message)) {
+        entrada.grupoCooldowns.set(registro.grupo, dadosCooldown);
+      } else {
+        entrada.cooldowns.set(registro.chaveCandidato, dadosCooldown);
+      }
+      continue;
+    }
+    if (erroEhModeloIndisponivel(erro.message)) {
+      entrada.cooldowns.set(registro.chaveCandidato, {
+        bloqueadoAte: agoraMs + COOLDOWN_CHAT.modeloIndisponivelMs,
+        tipo: tipo === 'configuration' ? 'configuration' : 'temporary',
+        retryAfterSegundos: null,
+      });
+      continue;
+    }
+    if (tipo === 'configuration') {
+      entrada.grupoCooldowns.set(registro.grupo, {
+        bloqueadoAte: agoraMs + COOLDOWN_CHAT.grupoMs,
+        tipo: 'configuration',
+        retryAfterSegundos: null,
+      });
+      continue;
+    }
+    entrada.cooldowns.set(registro.chaveCandidato, {
+      bloqueadoAte: agoraMs + COOLDOWN_CHAT.temporarioMs,
+      tipo: 'temporary',
+      retryAfterSegundos: null,
+    });
+  }
+  if (erroInterno) {
+    resultado = { ok: false, error: { type: 'temporary' } };
+  } else if (!resultado) {
+    if (entrada.observador?.motor) {
+      try {
+        const direto = await entrada.observador.motor.ask(texto, { context: contextoMotor });
+        if (direto?.ok && direto.source === 'direct') {
+          registrarAvisosMotor(direto, entrada.observador);
+          resultado = direto;
+        }
+      } catch {
+        // Sem candidato disponível: o erro padronizado de indisponibilidade assume.
+      }
     }
   }
-  if (!resultado.ok && resultado.error?.type === 'quota') {
-    const bruto = resultado.error?.retryAfterSeconds;
-    const esperaUltimo = bruto !== undefined && bruto !== null && Number.isFinite(Number(bruto))
-      ? Math.max(0, Math.ceil(Number(bruto)))
-      : null;
-    const esperaFinal = esperaUltimo !== null ? esperaUltimo : menorEsperaQuota;
+  if (erroInterno) {
+    resultado = { ok: false, error: { type: 'temporary' } };
+  } else if (!resultado) {
+    const ativosQuota = cooldownsAtivos.filter((item) => item.tipo === 'quota');
+    if (ativosQuota.length > 0) {
+      const esperas = ativosQuota
+        .map((item) => item.retryAfterSegundos)
+        .filter((valor) => valor !== null && Number.isFinite(Number(valor)))
+        .map((valor) => Math.max(1, Math.ceil(Number(valor))));
+      const espera = esperas.length > 0 ? Math.min(...esperas) : null;
+      resultado = {
+        ok: false,
+        error: {
+          type: 'quota',
+          ...(espera !== null ? { retryAfterSeconds: espera } : {}),
+        },
+      };
+    } else if (cooldownsAtivos.some((item) => item.tipo === 'configuration')) {
+      resultado = { ok: false, error: { type: 'configuration' } };
+    } else {
+      resultado = { ok: false, error: { type: 'temporary' } };
+    }
+  } else if (!resultado.ok && teveQuota) {
     resultado = {
       ...resultado,
       error: {
-        ...resultado.error,
-        ...(esperaFinal !== null ? { retryAfterSeconds: esperaFinal } : {}),
+        type: 'quota',
+        ...(menorEsperaQuota !== null ? { retryAfterSeconds: menorEsperaQuota } : {}),
       },
     };
   }

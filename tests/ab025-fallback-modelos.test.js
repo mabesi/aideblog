@@ -155,6 +155,7 @@ test('AB-025: fallback por cota vai do primeiro ao segundo e só usa o terceiro 
     assert.deepEqual(servidor.estado.chamadas.map((x) => x.modelo), ['free-alfa', 'free-beta']);
     assert.doesNotMatch(JSON.stringify(segunda.json), /free-alfa|free-beta|pago-gama|segredo_ab025/i);
 
+    amb.avancar(41000);
     servidor.estado.chamadas.length = 0;
     servidor.estado.roteiro['free-alfa'] = { modo: 'quota', retryAfter: 30 };
     servidor.estado.roteiro['free-beta'] = { modo: 'quota', retryAfter: 20 };
@@ -199,6 +200,7 @@ test('AB-025: três cotas devolvem erro padronizado com espera do último ou men
     assert.ok(infos.every((m) => !/free-alfa|free-beta|pago-gama|segredo_ab025/.test(m)));
 
     // Último sem espera: usa a menor espera conhecida entre os tentados
+    amb.avancar(16 * 60 * 1000);
     servidor.estado.chamadas.length = 0;
     servidor.estado.roteiro['free-alfa'] = { modo: 'quota', retryAfter: 30 };
     servidor.estado.roteiro['free-beta'] = { modo: 'quota', retryAfter: 20 };
@@ -216,7 +218,7 @@ test('AB-025: três cotas devolvem erro padronizado com espera do último ou men
   }
 });
 
-test('AB-025: erro de configuração e erro temporário não chamam o próximo modelo', async () => {
+test('AB-025 (substituído por AB-026): configuração salta o grupo; temporário tenta os demais candidatos', async () => {
   const servidor = await iniciarServidorModelos({
     'free-alfa': { modo: 'configuration' },
   });
@@ -230,12 +232,15 @@ test('AB-025: erro de configuração e erro temporário não chamam o próximo m
     assert.deepEqual(servidor.estado.chamadas.map((x) => x.modelo), ['free-alfa']);
     assert.doesNotMatch(JSON.stringify(configuracao.json), /free-alfa|free-beta|pago-gama|segredo_ab025|invalid api key/i);
 
+    amb.avancar(16 * 60 * 1000);
     servidor.estado.chamadas.length = 0;
     servidor.estado.roteiro['free-alfa'] = { modo: 'temporary' };
+    servidor.estado.roteiro['free-beta'] = { modo: 'temporary' };
+    servidor.estado.roteiro['pago-gama'] = { modo: 'temporary' };
     const temporario = await c.postJson('/chat', { _csrf: token, mensagem: 'Outra pergunta nova sobre robótica lunar' });
     assert.equal(temporario.status, 502);
     assert.equal(temporario.json.erro.tipo, 'temporary');
-    assert.deepEqual(servidor.estado.chamadas.map((x) => x.modelo), ['free-alfa']);
+    assert.deepEqual(servidor.estado.chamadas.map((x) => x.modelo), ['free-alfa', 'free-beta', 'pago-gama']);
     assert.doesNotMatch(JSON.stringify(temporario.json), /free-alfa|free-beta|pago-gama|segredo_ab025/i);
   } finally {
     await amb.fechar();
@@ -321,7 +326,6 @@ test('AB-025: nenhum nome de modelo real ou chave fixa está no código de confi
   const chatFonte = fs.readFileSync(new URL('../src/services/chat.js', import.meta.url), 'utf8');
   assert.doesNotMatch(configFonte + chatFonte, /SubQ|Savant|MODEL_NAME_[123]\s*[:=]\s*['"][^'"]+['"]/i);
   assert.doesNotMatch(configFonte + chatFonte, /apiKey\s*[:=]\s*['"][a-zA-Z0-9_-]{12,}['"]/);
-  assert.match(configFonte, /MODEL_NAME_1/);
-  assert.match(configFonte, /MODEL_NAME_2/);
-  assert.match(configFonte, /MODEL_NAME_3/);
+  assert.match(configFonte, /MODEL_NAME_\$\{posicao\}/);
+  assert.match(configFonte, /MODEL_NAME_\(\\d\+\)_\(\\d\+\)/);
 });

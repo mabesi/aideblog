@@ -25,4 +25,5 @@ Cada proposta executada ganha um registro aqui, numerado, com o que foi constru�
 - [AB-021 — Entender pergunta mal escrita](./AB-021-entender-pergunta-mal-escrita.md)
 - [AB-023 — Refatorar o chat do blog usando o pacote ragmotor](./AB-023-refatorar-chat-ragmotor.md)
 - [AB-024 — Atualizar o chat do AideBlog para ragmotor 0.2.0](./AB-024-atualizar-ragmotor-0-2-0.md)
-- [AB-025 — Fallback de três modelos no chat do AideBlog](./AB-025-fallback-tres-modelos.md)
+- [AB-025 — Fallback de três modelos no chat do AideBlog (substituída pela AB-026)](./AB-025-fallback-tres-modelos.md)
+- [AB-026 — Rotação entre grupos de provedores e modelos no chat](./AB-026-rotacao-provedores-modelos.md)

@@ -1,7 +1,8 @@
 # AB-025 — Fallback de três modelos no chat do AideBlog
 
-Status: approved
+Status: approved (substituída pela AB-026)
 Data da decisão: 2026-12-23
+Substituída por: AB-026 (rotação entre grupos de provedores e modelos)
 
 ## Objetivo
 

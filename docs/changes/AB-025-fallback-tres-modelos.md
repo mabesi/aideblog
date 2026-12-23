@@ -2,6 +2,8 @@
 
 Data: 23/12/2026
 
+> Substituída por [AB-026 — Rotação entre grupos de provedores e modelos](./AB-026-rotacao-provedores-modelos.md). A lógica de três modelos em um único provedor passou a ser o caso de compatibilidade de um grupo numerado.
+
 ## O que foi construído
 
 - **Configuração por ambiente (`src/config.js`):**
