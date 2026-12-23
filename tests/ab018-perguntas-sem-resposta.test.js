@@ -69,7 +69,7 @@ test('pergunta sem resposta é guardada só pelo texto, com origem blog, sem vis
     assert.equal(semResposta.status, 200);
     assert.equal(semResposta.json.sem_base, true);
     assert.equal(semResposta.json.sem_resposta, true);
-    assert.match(semResposta.json.resposta, /^Não sei essa informação, desculpa!/);
+    assert.match(semResposta.json.resposta, /^Desculpe, infelizmente ainda não tenho essa informação./);
     const colunas = db.prepare('PRAGMA table_info(chat_perguntas_sem_resposta)').all().map((col) => col.name);
     assert.deepEqual(colunas, ['id', 'pergunta', 'criado_em', 'revisado_em', 'origem']);
     const linha = db.prepare('SELECT * FROM chat_perguntas_sem_resposta').get();

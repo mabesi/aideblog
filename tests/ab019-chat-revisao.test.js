@@ -356,7 +356,7 @@ test('AB-019: sem resposta usa fallback acolhedor, temas/opções/contato e guar
     assert.equal(r.status, 200);
     assert.equal(r.json.sem_base, true);
     assert.equal(r.json.sem_resposta, true);
-    assert.match(r.json.resposta, /^Não sei essa informação, desculpa!/);
+    assert.match(r.json.resposta, /^Desculpe, infelizmente ainda não tenho essa informação./);
     assert.match(r.json.resposta, /Posso ajudar com temas como:/);
     assert.match(r.json.resposta, /página de Contato/);
     assert.doesNotMatch(r.json.resposta, /\[:\]|\]\(|\/contato/);

@@ -248,7 +248,7 @@ test('AB-024: edição de FAQ/artigo usa updateBase no mesmo motor; sinônimo re
     const semRelacao = await c.postJson('/chat', { _csrf: token, mensagem: 'qual a receita de lasanha da vovó?' });
     assert.equal(semRelacao.status, 200);
     assert.equal(semRelacao.json.sem_base, true);
-    assert.match(semRelacao.json.resposta, /^Não sei essa informação, desculpa!/);
+    assert.match(semRelacao.json.resposta, /^Desculpe, infelizmente ainda não tenho essa informação./);
     assert.match(semRelacao.json.resposta, /Posso ajudar com temas como:/);
     assert.match(semRelacao.json.resposta, /página de Contato/);
     const guardada = amb.db.prepare('SELECT pergunta, origem FROM chat_perguntas_sem_resposta ORDER BY id DESC LIMIT 1').get();

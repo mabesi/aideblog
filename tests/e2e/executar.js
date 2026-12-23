@@ -103,6 +103,21 @@ async function medirHome(page) {
   });
 }
 
+function respostaMockAb029(textos, { semResposta = false } = {}) {
+  const partes = textos.map((texto) => [{ tipo: 'texto', texto }]);
+  const segmentos = textos.map((texto) => ({ tipo: 'texto', texto }));
+  return {
+    resposta: textos.join('\n\n'),
+    partes,
+    segmentos,
+    links: [],
+    sem_base: semResposta,
+    sem_resposta: semResposta,
+    fonte: semResposta ? 'none' : 'direct',
+    contexto_resumo: { nivel: 'simples', tema: 'A plataforma' },
+  };
+}
+
 async function principal() {
   const executavel = acharChrome();
   assert.ok(executavel, 'Chrome/Chromium não encontrado; defina CHROME_PATH.');
@@ -585,6 +600,7 @@ async function principal() {
     assert.ok(posChat.x + posChat.width <= posTop.x - 4, `chat deve ficar à esquerda do topo (${posChat.x + posChat.width} > ${posTop.x})`);
     assert.ok(Math.abs((posChat.y + posChat.height) - (posTop.y + posTop.height)) < 2, 'chat e topo alinhados na base');
     assert.equal(await page.locator('#chat-painel').isVisible(), false);
+    await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.click('[data-abrir-chat]');
     assert.equal(await page.locator('#chat-painel').isVisible(), true);
 
@@ -666,7 +682,7 @@ async function principal() {
     await page.click('#chat-form button[type="submit"]');
     await page.waitForFunction(() => document.querySelectorAll('#chat-mensagens .chat-msg-assistente').length >= 4);
     const mensagemFallback = page.locator('#chat-mensagens .chat-msg-assistente').last();
-    assert.match(await mensagemFallback.innerText(), /Não sei essa informação, desculpa!/);
+    assert.match(await mensagemFallback.innerText(), /Desculpe, infelizmente ainda não tenho essa informação./);
     assert.match(await mensagemFallback.innerText(), /Por acaso você não estava se referindo a /);
     assert.match(await mensagemFallback.innerText(), /Posso ajudar com temas como:/);
     assert.match(await mensagemFallback.innerText(), /página de Contato/);
@@ -715,23 +731,18 @@ async function principal() {
     assert.equal(contextoApos5.historico[0].pergunta, 'Por onde começo no AideBlog e no AideHandle?');
     assert.equal(contextoApos5.historico[3].pergunta, 'como posso publicar um artigo?');
 
-    // AB-017: limite com contador regressivo visível e tempo exato de espera
+    // AB-029: erro de limite é acolhedor, sem contagem regressiva e sem bloquear campos
     await page.fill('#chat-input', 'Mais uma pergunta');
     await page.click('#chat-form button[type="submit"]');
-    await page.waitForSelector('.chat-msg-limite');
-    const textoLimite = await page.locator('.chat-msg-limite').innerText();
-    assert.match(textoLimite, /muitas perguntas em pouco tempo/);
-    assert.match(textoLimite, /Limite: 5 perguntas a cada 10 minutos/);
-    assert.match(textoLimite, /Espere 10 min para perguntar de novo/);
-    const contadorLimite = page.locator('.chat-msg-limite .chat-contador');
-    assert.match(await contadorLimite.innerText(), /^Tempo restante: \d{2}:\d{2}$/);
-    assert.equal(await contadorLimite.getAttribute('aria-hidden'), 'true');
-    assert.equal(await page.locator('#chat-input').isDisabled(), true);
-    assert.equal(await page.locator('#chat-form button[type="submit"]').isDisabled(), true);
-    const contagemInicial = await contadorLimite.innerText();
-    await page.waitForTimeout(1250);
-    const contagemDepois = await contadorLimite.innerText();
-    assert.notEqual(contagemDepois, contagemInicial);
+    await page.waitForSelector('.chat-msg-erro .chat-retry');
+    const blocoLimite = page.locator('.chat-msg-erro').last();
+    const textoLimite = await blocoLimite.innerText();
+    assert.match(textoLimite, /várias perguntas em pouco tempo/);
+    assert.doesNotMatch(textoLimite, /Não sei essa informação|limite do provedor|provedor|modelo|tempo restante|Limite:/i);
+    assert.equal(await blocoLimite.locator('.chat-contador').count(), 0);
+    assert.equal(await page.locator('.chat-contador').count(), 0);
+    assert.equal(await page.locator('#chat-input').isDisabled(), false);
+    assert.equal(await page.locator('#chat-form button[type="submit"]').isDisabled(), false);
     assert.equal(await page.locator('#chat-mensagens .chat-msg-usuario').count(), 6);
     assert.equal(await page.locator('#chat-mensagens .chat-msg-assistente').count(), 6);
     await page.screenshot({ path: path.join(capturas, 'faq-chat-limite.jpg'), fullPage: false, type: 'jpeg', quality: 72 });
@@ -839,6 +850,212 @@ async function principal() {
     ]);
     assert.match(await page.locator('.aviso-ok').innerText(), /pergunta revisada foi limpa/);
     assert.match(await page.locator('main').innerText(), /Nenhuma pergunta sem resposta guardada\./);
+
+    // AB-029: revelação em partes, indicador de digitando, interrupção, menos movimento, erro sem bloqueio e celular/temas
+    const contextoAb029 = await navegador.newContext({ viewport: { width: 1366, height: 900 }, locale: 'pt-BR' });
+    const pageAb = await contextoAb029.newPage();
+    pageAb.on('console', (msg) => {
+      if (msg.type() === 'error') errosConsole.push(`${pageAb.url()} :: ${msg.text()}`);
+    });
+    pageAb.on('pageerror', (erro) => errosPagina.push(`${pageAb.url()} :: ${erro.message}`));
+    const filaRespostasAb029 = [];
+    await pageAb.route('**/chat', async (route) => {
+      if (route.request().method() !== 'POST') return route.continue();
+      const proxima = filaRespostasAb029.shift();
+      if (!proxima) return route.continue();
+      if (proxima.modo === 'erro-cota') {
+        await route.fulfill({
+          status: 429,
+          contentType: 'application/json',
+          body: JSON.stringify({
+            erro: {
+              codigo: 'limite_provedor',
+              tipo: 'quota',
+              retryable: true,
+              espera_segundos: 30,
+              mensagem: 'O assistente está com bastante procura agora. Tente novamente em instantes ou pergunte algo que já está na base.',
+            },
+          }),
+        });
+        return;
+      }
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify(proxima.dados),
+      });
+    });
+
+    await pageAb.goto(`${amb.baseUrl}/faq`, { waitUntil: 'networkidle' });
+    await pageAb.emulateMedia({ reducedMotion: 'no-preference' });
+    await pageAb.click('#chatbtn');
+    assert.equal(await pageAb.locator('#chat-anuncio').getAttribute('aria-live'), 'polite');
+    assert.equal(await pageAb.locator('#chat-anuncio').getAttribute('aria-atomic'), 'true');
+
+    const partesAprovadas = [
+      'Desculpe, infelizmente ainda não tenho essa informação.',
+      'Por acaso você não estava se referindo a termos, comentário ou fatura?',
+      'Posso ajudar com temas como: Começando do zero, Básico da plataforma e Técnico.',
+    ];
+    filaRespostasAb029.push({ dados: respostaMockAb029(partesAprovadas, { semResposta: true }) });
+    await pageAb.fill('#chat-input', 'Pergunta com sugestão e temas?');
+    await pageAb.click('#chat-form button[type="submit"]');
+    await pageAb.waitForFunction(() => document.querySelectorAll('#chat-mensagens .chat-msg-assistente').length >= 2);
+    const mensagemPartes = pageAb.locator('#chat-mensagens .chat-msg-assistente').last();
+    assert.equal(await mensagemPartes.getAttribute('data-chat-revelando'), 'true');
+    assert.equal(await mensagemPartes.getAttribute('data-chat-partes'), '3');
+    assert.equal(await mensagemPartes.getAttribute('aria-live'), 'off');
+    assert.equal(await mensagemPartes.locator('.chat-parte').count(), 1);
+    assert.match(await pageAb.locator('.chat-digitando').innerText(), /Assistente de IA digitando/);
+    assert.equal(await pageAb.locator('.chat-digitando').getAttribute('aria-hidden'), 'true');
+    assert.equal(await pageAb.locator('[role="alert"]').count(), 0);
+    assert.match(await pageAb.locator('#chat-anuncio').innerText(), /Desculpe, infelizmente ainda não tenho essa informação[\s\S]*Por acaso você não estava se referindo[\s\S]*Posso ajudar com temas como:/);
+    const inicioEspera = Date.now();
+    await pageAb.waitForFunction(() => {
+      const lista = document.querySelectorAll('#chat-mensagens .chat-msg-assistente');
+      const ultima = lista[lista.length - 1];
+      return ultima && ultima.querySelectorAll('.chat-parte').length >= 2;
+    }, { timeout: 4500 });
+    const esperaObservada = Date.now() - inicioEspera;
+    assert.ok(esperaObservada >= 1050 && esperaObservada <= 3000, `espera entre partes fora do intervalo: ${esperaObservada}ms`);
+    await pageAb.waitForFunction(() => {
+      const lista = document.querySelectorAll('#chat-mensagens .chat-msg-assistente');
+      const ultima = lista[lista.length - 1];
+      return ultima && ultima.getAttribute('data-chat-revelando') === 'false';
+    }, { timeout: 5000 });
+    assert.equal(await pageAb.locator('.chat-digitando').count(), 0);
+    assert.deepEqual(
+      (await mensagemPartes.locator('.chat-parte').allInnerTexts()).map((t) => t.trim()),
+      partesAprovadas,
+    );
+    const painelTexto = await pageAb.locator('#chat-painel').innerText();
+    assert.doesNotMatch(painelTexto, /Não sei essa informação|limite do provedor|provedor|modelo|qa:faq-/i);
+
+    // Fechar e reabrir mantém a conversa e não reinicia a revelação concluída
+    await pageAb.click('#chat-fechar');
+    await pageAb.click('#chatbtn');
+    assert.equal(await pageAb.locator('#chat-mensagens .chat-msg-assistente').count(), 2);
+    assert.equal(await mensagemPartes.locator('.chat-parte').count(), 3);
+    assert.equal(await mensagemPartes.getAttribute('data-chat-revelando'), 'false');
+    assert.equal(await pageAb.locator('.chat-digitando').count(), 0);
+
+    // Resposta curta aparece de uma vez, sem espera artificial
+    filaRespostasAb029.push({ dados: respostaMockAb029(['Resposta curta imediata.']) });
+    const inicioCurta = Date.now();
+    await pageAb.fill('#chat-input', 'Pergunta curta?');
+    await pageAb.click('#chat-form button[type="submit"]');
+    await pageAb.waitForFunction(() => document.querySelectorAll('#chat-mensagens .chat-msg-assistente').length >= 3);
+    const mensagemCurta = pageAb.locator('#chat-mensagens .chat-msg-assistente').last();
+    assert.equal(await mensagemCurta.locator('.chat-parte').count(), 1);
+    assert.equal(await mensagemCurta.getAttribute('data-chat-revelando'), 'false');
+    assert.equal(await pageAb.locator('.chat-digitando').count(), 0);
+    assert.equal((await mensagemCurta.innerText()).trim(), 'Resposta curta imediata.');
+    assert.ok(Date.now() - inicioCurta < 1000, 'resposta curta não deve ter espera artificial');
+
+    // Nova pergunta durante a revelação completa a anterior na hora antes de processar a nova
+    const anteriorLonga = [
+      'Primeira parte bem comprida da resposta anterior para segurar a revelação com calma e permitir a interrupção.',
+      'Segunda parte da resposta anterior que também seria revelada depois da espera.',
+      'Terceira parte da resposta anterior para fechar o conteúdo.',
+    ];
+    filaRespostasAb029.push({ dados: respostaMockAb029(anteriorLonga) });
+    filaRespostasAb029.push({ dados: respostaMockAb029(['Resposta da nova pergunta.']) });
+    await pageAb.fill('#chat-input', 'Pergunta longa em partes?');
+    await pageAb.click('#chat-form button[type="submit"]');
+    await pageAb.waitForFunction(() => document.querySelectorAll('#chat-mensagens .chat-msg-assistente').length >= 4);
+    const mensagemInterrompida = pageAb.locator('#chat-mensagens .chat-msg-assistente').nth(3);
+    assert.equal(await mensagemInterrompida.getAttribute('data-chat-revelando'), 'true');
+    assert.equal(await mensagemInterrompida.locator('.chat-parte').count(), 1);
+    await pageAb.fill('#chat-input', 'Nova pergunta durante a revelação?');
+    await pageAb.click('#chat-form button[type="submit"]');
+    await pageAb.waitForFunction(() => document.querySelectorAll('#chat-mensagens .chat-msg-assistente').length >= 5);
+    assert.equal(await mensagemInterrompida.getAttribute('data-chat-revelando'), 'false');
+    assert.equal(await mensagemInterrompida.locator('.chat-parte').count(), 3);
+    assert.deepEqual(
+      (await mensagemInterrompida.locator('.chat-parte').allInnerTexts()).map((t) => t.trim()),
+      anteriorLonga,
+    );
+    const mensagemNova = pageAb.locator('#chat-mensagens .chat-msg-assistente').last();
+    assert.equal((await mensagemNova.innerText()).trim(), 'Resposta da nova pergunta.');
+    const usuariosAb029 = await pageAb.locator('#chat-mensagens .chat-msg-usuario').allInnerTexts();
+    assert.deepEqual(usuariosAb029.map((t) => t.trim()).slice(-2), [
+      'Pergunta longa em partes?',
+      'Nova pergunta durante a revelação?',
+    ]);
+
+    // Menos movimento: revela todas as partes de uma vez
+    await pageAb.emulateMedia({ reducedMotion: 'reduce' });
+    const partesMovimento = ['Parte um.', 'Parte dois.', 'Parte três.'];
+    filaRespostasAb029.push({ dados: respostaMockAb029(partesMovimento) });
+    await pageAb.fill('#chat-input', 'Pergunta com menos movimento?');
+    await pageAb.click('#chat-form button[type="submit"]');
+    await pageAb.waitForFunction(() => document.querySelectorAll('#chat-mensagens .chat-msg-assistente').length >= 6);
+    const mensagemReduzida = pageAb.locator('#chat-mensagens .chat-msg-assistente').last();
+    assert.equal(await mensagemReduzida.locator('.chat-parte').count(), 3);
+    assert.equal(await mensagemReduzida.getAttribute('data-chat-revelando'), 'false');
+    assert.equal(await pageAb.locator('.chat-digitando').count(), 0);
+
+    // Erro de cota não bloqueia campo/botão e a pergunta direta seguinte funciona
+    await pageAb.emulateMedia({ reducedMotion: 'no-preference' });
+    filaRespostasAb029.push({ modo: 'erro-cota' });
+    await pageAb.fill('#chat-input', 'Pergunta que bate cota?');
+    await pageAb.click('#chat-form button[type="submit"]');
+    await pageAb.waitForSelector('.chat-msg-erro .chat-retry');
+    const erroCota = pageAb.locator('.chat-msg-erro').last();
+    const textoErroCota = await erroCota.innerText();
+    assert.match(textoErroCota, /bastante procura agora/);
+    assert.doesNotMatch(textoErroCota, /Não sei essa informação|limite do provedor|provedor|modelo|tempo restante|00:/i);
+    assert.equal(await pageAb.locator('.chat-contador').count(), 0);
+    assert.equal(await pageAb.locator('#chat-input').isDisabled(), false);
+    assert.equal(await pageAb.locator('#chat-form button[type="submit"]').isDisabled(), false);
+    assert.equal(await erroCota.locator('.chat-retry').count(), 1);
+    await pageAb.fill('#chat-input', 'O que é IA?');
+    await pageAb.click('#chat-form button[type="submit"]');
+    await pageAb.waitForFunction(() => {
+      const lista = document.querySelectorAll('#chat-mensagens .chat-msg-assistente');
+      const ultima = lista[lista.length - 1];
+      return ultima && /IA é a sigla de inteligência artificial/.test(ultima.innerText);
+    });
+    const mensagemAposErro = pageAb.locator('#chat-mensagens .chat-msg-assistente').last();
+    assert.equal(await mensagemAposErro.locator('.chat-parte').count(), 1);
+    assert.equal(await mensagemAposErro.getAttribute('data-chat-revelando'), 'false');
+
+    // Celular, temas escuro e claro: mesma revelação em partes e sem overflow
+    await pageAb.setViewportSize({ width: 390, height: 844 });
+    await pageAb.goto(`${amb.baseUrl}/faq`, { waitUntil: 'networkidle' });
+    await pageAb.emulateMedia({ reducedMotion: 'no-preference' });
+    await pageAb.click('#chatbtn');
+    const caixaAbMobile = await pageAb.locator('#chat-painel').boundingBox();
+    assert.ok(caixaAbMobile.x >= 0 && caixaAbMobile.x + caixaAbMobile.width <= 390.5, 'chat AB-029 cabe no celular');
+    assert.ok(caixaAbMobile.y >= 0 && caixaAbMobile.y + caixaAbMobile.height <= 844.5, 'altura do chat AB-029 cabe no celular');
+    filaRespostasAb029.push({ dados: respostaMockAb029(['Primeira parte no celular.', 'Segunda parte no celular.']) });
+    await pageAb.fill('#chat-input', 'Pergunta no celular escuro?');
+    await pageAb.click('#chat-form button[type="submit"]');
+    await pageAb.waitForFunction(() => document.querySelectorAll('#chat-mensagens .chat-msg-assistente').length >= 2);
+    const mensagemMobileDark = pageAb.locator('#chat-mensagens .chat-msg-assistente').last();
+    assert.equal(await mensagemMobileDark.locator('.chat-parte').count(), 1);
+    assert.equal(await pageAb.locator('.chat-digitando').count(), 1);
+    await pageAb.waitForFunction(() => {
+      const lista = document.querySelectorAll('#chat-mensagens .chat-msg-assistente');
+      const ultima = lista[lista.length - 1];
+      return ultima && ultima.getAttribute('data-chat-revelando') === 'false';
+    }, { timeout: 4500 });
+    assert.equal(await mensagemMobileDark.locator('.chat-parte').count(), 2);
+    await pageAb.click('#themebtn');
+    await pageAb.waitForTimeout(120);
+    assert.equal(await pageAb.evaluate(() => document.documentElement.dataset.tema), 'claro');
+    assert.equal(await pageAb.locator('#chat-painel').isVisible(), true);
+    filaRespostasAb029.push({ dados: respostaMockAb029(['Resposta única no celular claro.']) });
+    await pageAb.fill('#chat-input', 'Pergunta no celular claro?');
+    await pageAb.click('#chat-form button[type="submit"]');
+    await pageAb.waitForFunction(() => document.querySelectorAll('#chat-mensagens .chat-msg-assistente').length >= 3);
+    const mensagemMobileLight = pageAb.locator('#chat-mensagens .chat-msg-assistente').last();
+    assert.equal(await mensagemMobileLight.locator('.chat-parte').count(), 1);
+    assert.equal(await mensagemMobileLight.getAttribute('data-chat-revelando'), 'false');
+    assert.equal(await pageAb.locator('.chat-digitando').count(), 0);
+    const overflowAbMobile = await pageAb.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    assert.ok(overflowAbMobile <= 2, `overflow horizontal do chat AB-029 no celular: ${overflowAbMobile}px`);
+    await contextoAb029.close();
 
     assert.deepEqual(errosPagina, [], `erros de página no navegador: ${errosPagina.join(' | ')}`);
     const errosConsoleInesperados = errosConsole.filter(

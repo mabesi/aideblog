@@ -142,3 +142,69 @@ export function montarSegmentosRespostaChat(
   }
   return { texto: textoFinal, segmentos, links: permitidos };
 }
+
+
+const LIMITE_PARTE_CHAT = 360;
+
+/**
+ * Divide texto já limpo em partes lógicas para revelação sequencial:
+ * parágrafos separados por linha em branco e, quando um parágrafo é longo,
+ * frases agrupadas com tamanho confortável. Resposta curta continua uma parte.
+ */
+export function dividirTextoEmPartesChat(texto) {
+  const bruto = String(texto ?? '').replace(/\r\n/g, '\n').trim();
+  if (!bruto) return [];
+  const blocos = bruto.split(/\n{2,}/).map((b) => b.trim()).filter(Boolean);
+  const partes = [];
+  for (const bloco of blocos) {
+    if (bloco.length <= LIMITE_PARTE_CHAT) {
+      partes.push(bloco);
+      continue;
+    }
+    const frases = bloco.match(/[^.!?]+[.!?]+(?:\s+|$)|[^.!?]+$/g) || [bloco];
+    let atual = '';
+    for (const fraseBruta of frases) {
+      const frase = fraseBruta.trim();
+      if (!frase) continue;
+      if (atual && atual.length + 1 + frase.length > Math.round(LIMITE_PARTE_CHAT * 0.75)) {
+        partes.push(atual);
+        atual = frase;
+      } else {
+        atual = atual ? `${atual} ${frase}` : frase;
+      }
+    }
+    if (atual) partes.push(atual);
+  }
+  return partes.length > 0 ? partes : [bruto];
+}
+
+function segmentosDaParteComLinks(parte, links, opcoes) {
+  const relevantes = (Array.isArray(links) ? links : []).filter(
+    (link) => link && typeof link.name === 'string' && link.name && parte.includes(link.name),
+  );
+  return montarSegmentosRespostaChat(parte, relevantes, opcoes).segmentos;
+}
+
+export function montarPartesDeTextosChat(textos, links = [], opcoes = {}) {
+  const partes = [];
+  for (const texto of Array.isArray(textos) ? textos : []) {
+    const bruto = String(texto ?? '').trim();
+    if (!bruto) continue;
+    for (const parte of dividirTextoEmPartesChat(bruto)) {
+      const segmentos = segmentosDaParteComLinks(parte, links, opcoes);
+      if (segmentos.length > 0) partes.push(segmentos);
+    }
+  }
+  return partes;
+}
+
+export function montarPartesRespostaChat(texto, links = [], opcoes = {}) {
+  const saida = montarSegmentosRespostaChat(texto, links, opcoes);
+  const partes = [];
+  for (const parte of dividirTextoEmPartesChat(saida.texto)) {
+    const segmentos = segmentosDaParteComLinks(parte, saida.links, opcoes);
+    if (segmentos.length > 0) partes.push(segmentos);
+  }
+  if (partes.length === 0 && saida.segmentos.length > 0) partes.push(saida.segmentos);
+  return { ...saida, partes };
+}

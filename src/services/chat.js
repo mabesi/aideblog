@@ -4,7 +4,7 @@ import { listarFaqPublico } from './faq.js';
 import { listarPublicos } from './artigos.js';
 import { listarSinonimosChat } from './sinonimos.js';
 import { registrarPerguntaSemRespostaChat } from './perguntasSemResposta.js';
-import { montarSegmentosRespostaChat } from '../lib/linksChat.js';
+import { montarPartesDeTextosChat, montarPartesRespostaChat } from '../lib/linksChat.js';
 
 export const TERMOS_PRODUTO_CHAT = Object.freeze([
   'AideHandle', 'AideBlog', 'classificados', 'Cyber Market', 'lojas', 'salas', 'conexão',
@@ -631,7 +631,7 @@ function montarSaidaSemRespostaChat(resultado, pergunta, topicosDisponiveis) {
     : CONTATO_CHAT;
   const contatoNome = String(contatoBruto.name ?? contatoBruto.nome ?? CONTATO_CHAT.name).trim() || CONTATO_CHAT.name;
   const contatoEndereco = String(contatoBruto.address ?? contatoBruto.url ?? CONTATO_CHAT.address).trim();
-  const partes = ['Não sei essa informação, desculpa!'];
+  const partes = ['Desculpe, infelizmente ainda não tenho essa informação.'];
   if (opcoes.length > 0) {
     partes.push(`Por acaso você não estava se referindo a ${formatarListaChat(opcoes)}?`);
   }
@@ -648,7 +648,7 @@ function montarSaidaSemRespostaChat(resultado, pergunta, topicosDisponiveis) {
   if (contatoEndereco && !links.some((l) => l && l.address === contatoEndereco)) {
     links.push({ name: contatoNome, address: contatoEndereco });
   }
-  return { text: partes.join(' '), links };
+  return { text: partes.join('\n\n'), partes, links };
 }
 
 function resumoTemaResultadoChat(resultado) {
@@ -670,9 +670,7 @@ function erroMotorParaFalhaChat(erro) {
     const espera = bruto !== undefined && bruto !== null && Number.isFinite(Number(bruto))
       ? Math.max(1, Math.ceil(Number(bruto)))
       : null;
-    const mensagem = espera !== null
-      ? `O assistente atingiu o limite de uso do provedor agora. Espere ${formatarTempoEsperaChat(espera)} para perguntar de novo.`
-      : 'O assistente atingiu o limite de uso do provedor agora. Tente novamente em instantes.';
+    const mensagem = 'O assistente está com bastante procura agora. Tente novamente em instantes ou pergunte algo que já está na base.';
     const extras = { tipo: 'quota', retryable: true };
     if (espera !== null) {
       extras.espera_segundos = espera;
@@ -1030,10 +1028,9 @@ export async function gerarRespostaChat({
       agora,
     });
     const semResposta = montarSaidaSemRespostaChat(resultado, texto, entrada.topicosQa);
-    const saida = montarSegmentosRespostaChat(semResposta.text, semResposta.links, {
-      config,
-      origemAtual,
-    });
+    const opcoesSaida = { config, origemAtual };
+    const saida = montarPartesRespostaChat(semResposta.text, semResposta.links, opcoesSaida);
+    const partes = montarPartesDeTextosChat(semResposta.partes, semResposta.links, opcoesSaida);
     return {
       ok: true,
       resposta: saida.texto,
@@ -1041,6 +1038,7 @@ export async function gerarRespostaChat({
       semResposta: true,
       trechos: 0,
       segmentos: saida.segmentos,
+      partes: partes.length > 0 ? partes : saida.partes,
       links: saida.links,
       fonte: 'none',
       contextoResumo,
@@ -1056,7 +1054,7 @@ export async function gerarRespostaChat({
     duracaoMs: Date.now() - inicio,
     agora,
   });
-  const saida = montarSegmentosRespostaChat(resultado.text, resultado.links, {
+  const saida = montarPartesRespostaChat(resultado.text, resultado.links, {
     config,
     origemAtual,
   });
@@ -1067,6 +1065,7 @@ export async function gerarRespostaChat({
     semResposta: false,
     trechos,
     segmentos: saida.segmentos,
+    partes: saida.partes,
     links: saida.links,
     fonte: resultado.source || 'direct',
     contextoResumo,

@@ -185,6 +185,7 @@ export function renderLayout(ctx, opcoes = {}) {
     <button type="submit" class="btn btn-pequeno"${chatDisponivel ? '' : ' disabled'}>Enviar</button>
   </form>
   <p class="chat-dica">Respostas geradas por IA; não guardamos o texto das mensagens.</p>
+  <p id="chat-anuncio" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></p>
 </section>`
     : '';
 

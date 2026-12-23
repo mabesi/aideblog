@@ -110,7 +110,7 @@ test('AB-023: pergunta sem resposta guarda origem blog e oferece opções, temas
     assert.equal(r.status, 200);
     assert.equal(r.json.sem_base, true);
     assert.equal(r.json.sem_resposta, true);
-    assert.match(r.json.resposta, /^Não sei essa informação, desculpa!/);
+    assert.match(r.json.resposta, /^Desculpe, infelizmente ainda não tenho essa informação./);
     assert.match(r.json.resposta, /Por acaso você não estava se referindo a /);
     assert.match(r.json.resposta, /Posso ajudar com temas como:/);
     assert.match(r.json.resposta, /Se precisar, fale com a equipe pela página de Contato\.$/);

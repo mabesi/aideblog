@@ -559,7 +559,7 @@ test('chat: resposta direta, prompt com regras de redação, saída limpa, fallb
     assert.equal(fallback.status, 200);
     assert.equal(fallback.json.sem_base, true);
     assert.equal(fallback.json.sem_resposta, true);
-    assert.match(fallback.json.resposta, /^Não sei essa informação, desculpa!/);
+    assert.match(fallback.json.resposta, /^Desculpe, infelizmente ainda não tenho essa informação./);
     assert.match(fallback.json.resposta, /Posso ajudar com temas como:/);
     assert.match(fallback.json.resposta, /página de Contato/);
     assert.deepEqual(

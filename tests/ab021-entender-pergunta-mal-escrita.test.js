@@ -70,7 +70,7 @@ test('AB-021: ragmotor entende termos escritos errado, sem pontuação, concord�
     const semBase = await c.postJson('/chat', { _csrf: token, mensagem: 'qual o preco do bolo de morango?' });
     assert.equal(semBase.status, 200);
     assert.equal(semBase.json.sem_base, true);
-    assert.match(semBase.json.resposta, /^Não sei essa informação, desculpa!/);
+    assert.match(semBase.json.resposta, /^Desculpe, infelizmente ainda não tenho essa informação./);
   } finally {
     await amb.fechar();
     await modelo.fechar();

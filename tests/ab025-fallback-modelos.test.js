@@ -189,7 +189,8 @@ test('AB-025: três cotas devolvem erro padronizado com espera do último ou men
     assert.equal(todas.json.erro.codigo, 'limite_provedor');
     assert.equal(todas.json.erro.tipo, 'quota');
     assert.equal(todas.json.erro.espera_segundos, 12);
-    assert.match(todas.json.erro.mensagem, /Espere 12 s para perguntar de novo/);
+    assert.match(todas.json.erro.mensagem, /bastante procura agora/);
+    assert.doesNotMatch(todas.json.erro.mensagem, /provedor|modelo/i);
     assert.equal(todas.headers.get('retry-after'), '12');
     assert.deepEqual(servidor.estado.chamadas.map((x) => x.modelo), ['free-alfa', 'free-beta', 'pago-gama']);
     const json = JSON.stringify(todas.json);
@@ -209,7 +210,8 @@ test('AB-025: três cotas devolvem erro padronizado com espera do último ou men
     assert.equal(semUltima.status, 429);
     assert.equal(semUltima.json.erro.tipo, 'quota');
     assert.equal(semUltima.json.erro.espera_segundos, 20);
-    assert.match(semUltima.json.erro.mensagem, /Espere 20 s para perguntar de novo/);
+    assert.match(semUltima.json.erro.mensagem, /bastante procura agora/);
+    assert.doesNotMatch(semUltima.json.erro.mensagem, /provedor|modelo/i);
     assert.doesNotMatch(JSON.stringify(semUltima.json), /free-alfa|free-beta|pago-gama|segredo_ab025/i);
   } finally {
     console.info = infoOriginal;

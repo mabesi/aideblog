@@ -399,7 +399,8 @@ test('AB-026: todos bloqueados devolvem erro padronizado com menor espera conhec
     assert.equal(r.json.erro.codigo, 'limite_provedor');
     assert.equal(r.json.erro.tipo, 'quota');
     assert.equal(r.json.erro.espera_segundos, 12);
-    assert.match(r.json.erro.mensagem, /Espere 12 s para perguntar de novo/);
+    assert.match(r.json.erro.mensagem, /bastante procura agora/);
+    assert.doesNotMatch(r.json.erro.mensagem, /provedor|modelo/i);
     assert.equal(r.headers.get('retry-after'), '12');
     assert.deepEqual(modelosDasChamadas(servidor), [
       '1:modelo-g1-1',

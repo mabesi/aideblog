@@ -1,0 +1,7 @@
+# Decisão do chat em partes e sem resposta acolhedor — 23/12/2026
+
+- **Sem resposta em blocos aprovados.** A resposta padrão começa por “Desculpe, infelizmente ainda não tenho essa informação.”; sugestão de termo, temas, pergunta vizinha (quando houver) e Contato ficam em partes separadas, com o link de Contato pelo nome na última parte.
+- **Revelação sequencial sem atrasar resposta curta.** Servidor entrega `partes` (blocos de segmentos texto/link) e a interface revela uma parte por vez com espera de 1,2–2 s proporcional ao trecho anterior. Resposta de uma parte aparece de uma vez; com menos movimento tudo aparece de uma vez. Indicador discreto “Assistente de IA digitando” aparece entre partes.
+- **Interrupção, rolagem e persistência do widget.** Nova pergunta durante a revelação completa o restante anterior na hora antes de processar a nova; rolagem só acompanha se o visitante estiver no fim; fechar/reabrir mantém a conversa e não reinicia revelação concluída.
+- **Erro não bloqueia o chat.** Cota/limite usa mensagem acolhedora sem “limite do provedor”, provedor, modelo, prazo ou contagem regressiva; campo e botão permanecem habilitados para tentar de novo ou perguntar direto da base. Contrato técnico mantém `espera_segundos`/`Retry-After` quando conhecidos.
+- **Um anúncio acessível por resposta.** Lista mantém `role="log"`/`aria-live="polite"`, mensagens da assistente usam `aria-live="off"` durante a revelação e uma região `role="status"`/`aria-atomic="true"` anuncia a resposta completa uma vez; foco não é roubado.

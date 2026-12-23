@@ -133,7 +133,7 @@ test('AB-028: perguntas das baterias respondem direto da base de forma substanti
       assert.equal(resultado.ok, true, pergunta);
       assert.equal(resultado.fonte, 'direct', pergunta);
       assert.ok(resultado.resposta.length >= 40, pergunta);
-      assert.doesNotMatch(resultado.resposta, /^Não sei essa informação/i, pergunta);
+      assert.doesNotMatch(resultado.resposta, /^Desculpe, infelizmente ainda não tenho essa informação/i, pergunta);
       assert.match(resultado.resposta, esperaA, pergunta);
       assert.match(resultado.resposta, esperaB, pergunta);
       assert.doesNotMatch(resultado.resposta, RESPOSTA_PROIBIDA, pergunta);
@@ -191,7 +191,7 @@ test('AB-028: palavras semelhantes de leiga entram na base sem transformar pergu
     });
     assert.equal(resultado.ok, true);
     assert.equal(resultado.semBase, true);
-    assert.match(resultado.resposta, /^Não sei essa informação, desculpa!/);
+    assert.match(resultado.resposta, /^Desculpe, infelizmente ainda não tenho essa informação./);
     assert.doesNotMatch(JSON.stringify(resultado), /segredo_ab028|provedor\.fake/i);
   } finally {
     await amb.fechar();

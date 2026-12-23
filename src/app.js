@@ -776,6 +776,7 @@ async function rotaChatPost(ctx) {
     sem_base: resultado.semBase,
     sem_resposta: Boolean(resultado.semResposta),
     segmentos: resultado.segmentos,
+    partes: resultado.partes,
     links: resultado.links,
     fonte: resultado.fonte,
     contexto_resumo: resultado.contextoResumo,

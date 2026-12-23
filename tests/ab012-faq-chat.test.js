@@ -414,7 +414,8 @@ test('chat responde direto da base sem chamar o modelo, chama quando precisa, tr
     assert.equal(cota.json.erro.codigo, 'limite_provedor');
     assert.equal(cota.json.erro.tipo, 'quota');
     assert.equal(cota.json.erro.espera_segundos, 30);
-    assert.match(cota.json.erro.mensagem, /Espere 30 s para perguntar de novo/);
+    assert.match(cota.json.erro.mensagem, /bastante procura agora/);
+    assert.doesNotMatch(cota.json.erro.mensagem, /provedor|modelo|limite do provedor/i);
     assert.equal(cota.headers.get('retry-after'), '30');
 
     // Erro de configuração do provedor não vaza detalhe interno (após a espera da cota)
@@ -489,7 +490,7 @@ test('FAQ publicado é a única base do chat: pergunta despublicada sai da base 
     assert.equal(semBase.status, 200);
     assert.equal(semBase.json.sem_base, true);
     assert.equal(semBase.json.sem_resposta, true);
-    assert.match(semBase.json.resposta, /^Não sei essa informação, desculpa!/);
+    assert.match(semBase.json.resposta, /^Desculpe, infelizmente ainda não tenho essa informação./);
     const guardada = amb.db.prepare('SELECT pergunta, origem FROM chat_perguntas_sem_resposta').get();
     assert.equal(guardada.pergunta, 'Qual o preço do bolo de morango?');
     assert.equal(guardada.origem, 'blog');

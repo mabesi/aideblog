@@ -143,7 +143,7 @@ test('AB-027: primeiro candidato sem resposta sem evidência encerra nele sem ch
     assert.equal(r.status, 200);
     assert.equal(r.json.sem_base, true);
     assert.equal(r.json.sem_resposta, true);
-    assert.match(r.json.resposta, /^Não sei essa informação, desculpa!/);
+    assert.match(r.json.resposta, /^Desculpe, infelizmente ainda não tenho essa informação./);
     assert.deepEqual(modelosDasChamadas(servidor), ['1:modelo-g1-1']);
     semDiagnosticoPublico(r.json);
     const guardadas = amb.db.prepare('SELECT pergunta, origem FROM chat_perguntas_sem_resposta').all();
@@ -173,7 +173,7 @@ test('AB-027: todos os candidatos sem resposta com evidência são tentados na o
     assert.equal(r.status, 200);
     assert.equal(r.json.sem_base, true);
     assert.equal(r.json.sem_resposta, true);
-    assert.match(r.json.resposta, /^Não sei essa informação, desculpa!/);
+    assert.match(r.json.resposta, /^Desculpe, infelizmente ainda não tenho essa informação./);
     assert.match(r.json.resposta, /Posso ajudar com temas como:/);
     assert.match(r.json.resposta, /página de Contato/);
     assert.deepEqual(modelosDasChamadas(servidor), [
