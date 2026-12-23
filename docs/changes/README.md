@@ -24,3 +24,4 @@ Cada proposta executada ganha um registro aqui, numerado, com o que foi constru�
 - [AB-020 — Pergunta ambígua é sobre a plataforma](./AB-020-pergunta-ambigua-plataforma.md)
 - [AB-021 — Entender pergunta mal escrita](./AB-021-entender-pergunta-mal-escrita.md)
 - [AB-023 — Refatorar o chat do blog usando o pacote ragmotor](./AB-023-refatorar-chat-ragmotor.md)
+- [AB-024 — Atualizar o chat do AideBlog para ragmotor 0.2.0](./AB-024-atualizar-ragmotor-0-2-0.md)

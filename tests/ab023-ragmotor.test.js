@@ -51,7 +51,7 @@ function envModelo(modelo, extras = {}) {
 test('AB-023: ragmotor é dependência de execução e o pacote publicado está declarado', () => {
   const pkg = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
   assert.ok(pkg.dependencies && pkg.dependencies.ragmotor);
-  assert.match(pkg.dependencies.ragmotor, /^\d+\.\d+\.\d+$/);
+  assert.equal(pkg.dependencies.ragmotor, '0.2.0');
   assert.equal(Object.keys(pkg.dependencies).length, 1);
   assert.ok(!JSON.stringify(pkg).includes('SubQ'));
 });

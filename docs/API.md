@@ -386,7 +386,7 @@ Resposta `200`:
 }
 ```
 
-O chat usa o motor npm **`ragmotor`** como dependência de execução. O blog continua dono da base, do painel e da exibição:
+O chat usa o motor npm **`ragmotor@0.2.0`** como dependência de execução (BM25F/IDF, stemming leve, aliases/keywords, decisão direta por margem e `updateBase`). O blog continua dono da base, do painel e da exibição:
 
 - **Base fornecida ao motor:** perguntas e respostas publicadas no FAQ com destino `blog` ou `ambos` (pergunta, resposta e tema = grupo do FAQ) e artigos publicados com `incluir_no_chat` ligado, entregues como documento solto (título e texto em Markdown puro; o motor fatia por assunto). Rascunhos, bloqueados, desmarcados e itens só do AideHandle ficam de fora. A base é remontada quando o FAQ, os artigos ou as Palavras semelhantes mudam no painel, sem reiniciar o servidor (cache invalidado pelo conteúdo publicado).
 - **Resposta direta primeiro:** pergunta suficientemente parecida com o FAQ ou com um trecho de documento é respondida direto da base (`fonte: "direct"`), sem chamar o modelo. O modelo (`fonte: "model"`) só entra quando a pergunta é nova, está além do reconhecimento ou precisa explicar/juntar melhor. Os logs de uso e o `fonte` permitem conferir que a resposta direta não chamou o provedor.

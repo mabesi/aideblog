@@ -149,17 +149,141 @@ export function montarSinonimosMotorChat(db) {
   return Object.fromEntries(mapa.entries());
 }
 
+const LIMITE_ALIASES_CHAT = 20;
+const LIMITE_KEYWORDS_CHAT = 30;
+
+function normalizarListaChat(valor) {
+  return String(valor ?? '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+}
+
+function tokensComPosicaoChat(texto) {
+  return [...String(texto ?? '').matchAll(/[\p{L}\p{N}]+/gu)].map((m) => ({
+    raw: m[0],
+    inicio: m.index,
+    fim: m.index + m[0].length,
+    norm: normalizarListaChat(m[0]),
+  }));
+}
+
+function localizarSequenciaChat(texto, sequencia) {
+  if (!sequencia.length) return [];
+  const tokens = tokensComPosicaoChat(texto);
+  const achados = [];
+  for (let i = 0; i <= tokens.length - sequencia.length; i += 1) {
+    let ok = true;
+    for (let j = 0; j < sequencia.length; j += 1) {
+      if (tokens[i + j].norm !== sequencia[j]) {
+        ok = false;
+        break;
+      }
+    }
+    if (ok) {
+      achados.push({ inicio: tokens[i].inicio, fim: tokens[i + sequencia.length - 1].fim });
+      i += sequencia.length - 1;
+    }
+  }
+  return achados;
+}
+
+function contemTermoChat(texto, termo) {
+  const seq = normalizarListaChat(termo).split(' ').filter(Boolean);
+  return localizarSequenciaChat(texto, seq).length > 0;
+}
+
+function substituirTermoChat(texto, termo, substituto) {
+  const seq = normalizarListaChat(termo).split(' ').filter(Boolean);
+  const achados = localizarSequenciaChat(texto, seq);
+  if (achados.length === 0) return null;
+  let resultado = '';
+  let cursor = 0;
+  for (const achado of achados) {
+    resultado += texto.slice(cursor, achado.inicio) + substituto;
+    cursor = achado.fim;
+  }
+  return resultado + texto.slice(cursor);
+}
+
+function listaUnicaChat(valores, limite) {
+  const vistos = new Set();
+  const saida = [];
+  for (const valor of valores) {
+    const texto = String(valor ?? '').trim().replace(/\s+/g, ' ');
+    if (!texto) continue;
+    const chave = normalizarListaChat(texto);
+    if (!chave || vistos.has(chave)) continue;
+    vistos.add(chave);
+    saida.push(texto);
+    if (saida.length >= limite) break;
+  }
+  return saida;
+}
+
+function gerarAliasesChat(texto, sinonimos) {
+  const base = String(texto ?? '').trim();
+  if (!base) return [];
+  const out = [];
+  const normalizado = normalizarListaChat(base);
+  const definicao = /^(o que e|o que sao|o que significa|quem e|como funciona|para que serve)\b/.test(normalizado);
+  if (definicao) {
+    const assunto = normalizado
+      .replace(/^(o que e|o que sao|o que significa|quem e|como funciona|para que serve)\s+/, '')
+      .replace(/^(o|a|os|as|um|uma)\s+/, '')
+      .trim();
+    if (assunto) {
+      out.push(assunto);
+      out.push(`O que é ${assunto}`);
+    }
+  }
+  for (const [termo, lista] of Object.entries(sinonimos)) {
+    const termoNorm = normalizarListaChat(termo);
+    if (!termoNorm || !contemTermoChat(base, termoNorm)) continue;
+    for (const sinonimo of lista || []) {
+      const variante = substituirTermoChat(base, termoNorm, sinonimo);
+      if (variante && variante !== base) out.push(variante);
+      if (definicao) out.push(`O que é ${sinonimo}`);
+    }
+  }
+  return listaUnicaChat(out, LIMITE_ALIASES_CHAT);
+}
+
+function gerarKeywordsChat(texto, sinonimos, extras = []) {
+  const candidatos = [
+    ...TERMOS_PRODUTO_CHAT,
+    ...Object.keys(sinonimos),
+    ...Object.values(sinonimos).flat(),
+    ...extras,
+  ];
+  const encontrados = [];
+  for (const termo of candidatos) {
+    if (contemTermoChat(texto, termo)) encontrados.push(termo);
+  }
+  return listaUnicaChat(encontrados, LIMITE_KEYWORDS_CHAT);
+}
+
 export function montarBaseChat(db, { agora = new Date() } = {}) {
+  const sinonimos = montarSinonimosMotorChat(db);
   const grupos = listarFaqPublico(db, { destino: 'blog', site: 'blog' });
   const qa = [];
   for (const grupo of grupos) {
     for (const item of grupo.perguntas) {
+      const answer = item.resposta;
+      let keywords = gerarKeywordsChat(answer, sinonimos);
+      if (keywords.length === 0) {
+        keywords = listaUnicaChat(tokenize(item.pergunta).filter((t) => t.length >= 2), LIMITE_KEYWORDS_CHAT);
+      }
       qa.push({
         id: `faq-${item.id}`,
         question: item.pergunta,
-        answer: item.resposta,
+        aliases: gerarAliasesChat(item.pergunta, sinonimos),
+        keywords,
+        answer,
         topic: grupo.nome,
-        links: extrairLinksFaqChat(item.resposta),
+        links: extrairLinksFaqChat(answer),
       });
     }
   }
@@ -167,10 +291,19 @@ export function montarBaseChat(db, { agora = new Date() } = {}) {
     (artigo) => artigo.incluir_no_chat !== false && Number(artigo.incluir_no_chat) !== 0,
   );
   const documents = artigos
-    .map((artigo) => ({
-      title: artigo.titulo,
-      text: String(artigo.conteudo_md ?? artigo.conteudo ?? '').trim(),
-    }))
+    .map((artigo) => {
+      const title = String(artigo.titulo ?? '').trim();
+      const text = String(artigo.conteudo_md ?? artigo.conteudo ?? '').trim();
+      let keywords = gerarKeywordsChat(`${title} ${text}`, sinonimos, tokenize(title).filter((t) => t.length >= 3));
+      if (keywords.length === 0) keywords = listaUnicaChat(tokenize(title).filter((t) => t.length >= 3), LIMITE_KEYWORDS_CHAT);
+      return {
+        id: `artigo-${artigo.id ?? title}`,
+        title,
+        aliases: gerarAliasesChat(title, sinonimos),
+        keywords,
+        text,
+      };
+    })
     .filter((doc) => doc.title && doc.text);
   return { qa, documents };
 }
@@ -187,24 +320,53 @@ function montarConfigModeloChat(config) {
   };
 }
 
-export function obterMotorChat({ db, config, agora = new Date(), fetchImpl = fetch }) {
-  const base = montarBaseChat(db, { agora });
-  const synonyms = montarSinonimosMotorChat(db);
-  const model = montarConfigModeloChat(config);
-  const assinatura = crypto
+function assinaturaConfiguracaoChat(config, model, synonyms) {
+  return crypto
     .createHash('sha256')
     .update(JSON.stringify({
-      base,
       synonyms,
       termos: TERMOS_PRODUTO_CHAT,
       termContext: TERMO_CONTEXTO_CHAT,
       writingRules: REGRAS_REDACAO_CHAT,
       contato: CONTATO_CHAT,
+      retrieval: { directMarginRatio: 1.02, directMarginDelta: 0.02 },
       model: { ...model, apiKey: crypto.createHash('sha256').update(String(model.apiKey)).digest('hex') },
     }))
     .digest('hex');
+}
+
+function assinaturaBaseChat(base) {
+  return crypto.createHash('sha256').update(JSON.stringify(base)).digest('hex');
+}
+
+export function obterMotorChat({ db, config, agora = new Date(), fetchImpl = fetch }) {
+  const base = montarBaseChat(db, { agora });
+  const synonyms = montarSinonimosMotorChat(db);
+  const model = montarConfigModeloChat(config);
+  const configAssinatura = assinaturaConfiguracaoChat(config, model, synonyms);
+  const baseAssinatura = assinaturaBaseChat(base);
   const atual = cacheChatPorBanco.get(db);
-  if (atual && atual.assinatura === assinatura && atual.fetchImpl === fetchImpl) return atual;
+  if (atual && atual.fetchImpl === fetchImpl && atual.configAssinatura === configAssinatura) {
+    if (atual.baseAssinatura === baseAssinatura) return atual;
+    try {
+      atual.motor.updateBase(base);
+      const atualizada = {
+        ...atual,
+        base,
+        baseAssinatura,
+        topicosQa: [...new Set(base.qa.map((item) => item.topic).filter(Boolean))],
+        avisosVistos: new Set(),
+      };
+      cacheChatPorBanco.set(db, atualizada);
+      return atualizada;
+    } catch (erro) {
+      console.warn(
+        'Falha ao preparar a nova base do ragmotor; mantendo a base anterior:',
+        erro?.message || String(erro),
+      );
+      return atual;
+    }
+  }
   const motor = createRagMotor({
     base,
     terms: { product: [...TERMOS_PRODUTO_CHAT] },
@@ -212,12 +374,14 @@ export function obterMotorChat({ db, config, agora = new Date(), fetchImpl = fet
     termContext: TERMO_CONTEXTO_CHAT,
     writingRules: [...REGRAS_REDACAO_CHAT],
     contact: { ...CONTATO_CHAT },
+    retrieval: { directMarginRatio: 1.02, directMarginDelta: 0.02 },
     model,
     fetch: fetchImpl,
   });
   const entrada = {
     motor,
-    assinatura,
+    configAssinatura,
+    baseAssinatura,
     fetchImpl,
     topicosQa: [...new Set(base.qa.map((item) => item.topic).filter(Boolean))],
     base,
