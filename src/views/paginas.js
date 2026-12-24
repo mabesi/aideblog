@@ -160,28 +160,216 @@ export function renderConectar({ config }) {
   </section>`;
 }
 
-export function renderFaq({ grupos = [] } = {}) {
-  const lista = grupos;
-  const gruposHtml = lista
-    .map(
-      (g) => `<div class="faq-grupo" id="${esc((g.nome || g.grupo || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-'))}">
-        <h2>${esc(g.nome || g.grupo)}</h2>
-        ${(g.perguntas || [])
-          .map(
-            (item) => `<details>
-              <summary>${esc(item.pergunta)}</summary>
-              <p>${esc(item.resposta)}</p>
-            </details>`,
-          )
-          .join('')}
-      </div>`,
-    )
+function idFaq(texto) {
+  return String(texto || '')
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+}
+
+function normalizarSubFaq(texto) {
+  return String(texto || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .trim();
+}
+
+function renderPerguntaFaq(item) {
+  return `<details class="faq-pergunta" id="faq-pergunta-${esc(item.id)}" data-faq-categoria="${esc(item.categoria_slug || '')}" data-faq-subcategoria="${esc(item.subcategoria || '')}">
+    <summary>
+      <span class="faq-pergunta-texto">${esc(item.pergunta)}</span>
+      <span class="faq-meta">${esc(item.categoria || 'FAQ')} · ${esc(item.subcategoria || 'Outras dúvidas')}</span>
+    </summary>
+    <p>${esc(item.resposta)}</p>
+  </details>`;
+}
+
+function renderSidebarFaq({ categorias, categoriaAtual, subcategoriaAtual }) {
+  const slugAtual = categoriaAtual?.slug || '';
+  const subAtual = normalizarSubFaq(subcategoriaAtual);
+  const blocos = categorias
+    .map((cat) => {
+      const aberta = cat.slug === slugAtual;
+      const subitens = (cat.subcategorias || [])
+        .map((sub) => {
+          const ativo = aberta && subAtual && normalizarSubFaq(sub.nome) === subAtual;
+          const href = `/faq?categoria=${encodeURIComponent(cat.slug)}&subcategoria=${encodeURIComponent(sub.nome)}`;
+          return `<li><a class="faq-side-sub${ativo ? ' ativo' : ''}" href="${esc(href)}"${ativo ? ' aria-current="page"' : ''}><span>${esc(sub.nome)}</span><small>${Number(sub.total) || 0}</small></a></li>`;
+        })
+        .join('');
+      const hrefCat = `/faq?categoria=${encodeURIComponent(cat.slug)}`;
+      return `<details class="faq-side-categoria" data-faq-categoria-slug="${esc(cat.slug)}"${aberta ? ' open' : ''}>
+        <summary>
+          <span class="faq-side-nome"><span class="faq-side-icone" aria-hidden="true">${esc(cat.icone || '▪')}</span>${esc(cat.nome)}</span>
+          <span class="faq-side-contagem">${Number(cat.total) || 0}</span>
+        </summary>
+        <ul class="faq-side-submenu">
+          <li><a class="faq-side-todos" href="${esc(hrefCat)}">Todas em ${esc(cat.nome)}</a></li>
+          ${subitens || '<li><span class="muted">Sem perguntas nesta categoria.</span></li>'}
+        </ul>
+      </details>`;
+    })
     .join('');
-  return `<section class="pagina">
-    <p class="eyebrow">Perguntas frequentes</p>
-    <h1>Perguntas frequentes</h1>
-    <p class="lead">Respostas diretas para as dúvidas mais comuns sobre o blog, o AideHandle e o uso de assistentes no dia a dia.</p>
-    ${gruposHtml || '<p class="muted">Nenhuma pergunta publicada no momento.</p>'}
+  return `<aside class="faq-sidebar" aria-label="Categorias do FAQ">
+    <button type="button" class="faq-sidebar-toggle" data-faq-sidebar-toggle aria-expanded="true" aria-controls="faq-menu-lateral">
+      <span>Categorias do FAQ</span>
+      <span class="faq-sidebar-seta" aria-hidden="true">▾</span>
+    </button>
+    <nav id="faq-menu-lateral" class="faq-sidebar-menu" aria-label="Menu de categorias do FAQ">
+      <a class="faq-side-inicio${slugAtual ? '' : ' ativo'}" href="/faq">Início do FAQ</a>
+      ${blocos}
+    </nav>
+  </aside>`;
+}
+
+function renderCardsCategoriasFaq(categorias) {
+  return `<div class="faq-cards-categorias">
+    ${categorias
+      .map((cat) => {
+        const href = `/faq?categoria=${encodeURIComponent(cat.slug)}`;
+        const subs = (cat.subcategorias || [])
+          .map((sub) => {
+            const subHref = `${href}&subcategoria=${encodeURIComponent(sub.nome)}`;
+            return `<li><a href="${esc(subHref)}">${esc(sub.nome)}</a> <span>${Number(sub.total) || 0}</span></li>`;
+          })
+          .join('');
+        const total = Number(cat.total) || 0;
+        const estilo = `--faq-cat-inicio:${esc(cat.cor_inicio || '#2e3a4d')};--faq-cat-fim:${esc(cat.cor_fim || '#141a24')}`;
+        return `<article class="faq-cat-card" data-faq-cat-card="${esc(cat.slug)}" style="${estilo}">
+          <div class="faq-cat-topo">
+            <span class="faq-cat-icone" aria-hidden="true">${esc(cat.icone || '▪')}</span>
+            <div>
+              <h3><a href="${esc(href)}">${esc(cat.nome)}</a></h3>
+              <p class="faq-cat-total">${total} ${total === 1 ? 'pergunta' : 'perguntas'}</p>
+            </div>
+          </div>
+          <p class="faq-cat-descricao">${esc(cat.descricao || 'Perguntas desta categoria.')}</p>
+          <ul class="faq-cat-subs">${subs || '<li><span class="muted">Sem perguntas nesta categoria.</span></li>'}</ul>
+          <a class="faq-cat-link" href="${esc(href)}">Ver perguntas de ${esc(cat.nome)}</a>
+        </article>`;
+      })
+      .join('')}
+  </div>`;
+}
+
+function renderResultadosFaq({ visao, consulta, categoriaAtual, subcategoriaAtual, resultados }) {
+  if (visao === 'busca') {
+    const total = resultados.length;
+    const lista = total
+      ? `<div class="faq-grupo faq-resultados" role="list">${resultados
+          .map((item) => `<div class="faq-resultado" role="listitem">${renderPerguntaFaq(item)}</div>`)
+          .join('')}</div>`
+      : `<div class="faq-vazio">
+          <p>Nenhuma pergunta encontrada para “${esc(consulta)}”.</p>
+          <p>Tente escrever de outro jeito, use uma palavra parecida ou volte ao início para escolher uma categoria.</p>
+          <p><a class="btn btn-sec" href="/faq">Voltar ao início do FAQ</a></p>
+        </div>`;
+    return `<div class="faq-resultados-cabecalho">
+        <h2>Resultados para “${esc(consulta)}”</h2>
+        <p>${total} ${total === 1 ? 'pergunta encontrada' : 'perguntas encontradas'} <a class="link-ouro" href="/faq">Limpar busca</a></p>
+      </div>
+      ${lista}`;
+  }
+  if (visao === 'categoria') {
+    if (!categoriaAtual) {
+      return `<div class="faq-vazio">
+          <h2>Categoria não encontrada no FAQ</h2>
+          <p>Essa categoria não está disponível. Escolha uma das categorias do menu ou volte ao início.</p>
+          <p><a class="btn btn-sec" href="/faq">Voltar ao início do FAQ</a></p>
+        </div>`;
+    }
+    const subAtual = normalizarSubFaq(subcategoriaAtual);
+    const subcategorias = subAtual
+      ? categoriaAtual.subcategorias.filter((sub) => normalizarSubFaq(sub.nome) === subAtual)
+      : categoriaAtual.subcategorias;
+    const total = resultados.length;
+    const grupos = subcategorias
+      .map((sub) => {
+        const perguntasSub = new Set(sub.perguntas.map((p) => p.id));
+        const lista = resultados.filter((p) => perguntasSub.has(p.id));
+        if (lista.length === 0) return '';
+        return `<div class="faq-grupo" id="faq-sub-${esc(idFaq(categoriaAtual.slug))}-${esc(idFaq(sub.nome))}" data-faq-subcategoria="${esc(sub.nome)}">
+          <h3>${esc(sub.nome)} <span class="faq-grupo-total">${lista.length}</span></h3>
+          ${lista.map(renderPerguntaFaq).join('')}
+        </div>`;
+      })
+      .join('');
+    const vazio = total === 0
+      ? `<div class="faq-vazio"><p>Nenhuma pergunta publicada nesta seleção.</p><p><a class="btn btn-sec" href="/faq">Voltar ao início do FAQ</a></p></div>`
+      : '';
+    const trilhaSub = subcategoriaAtual
+      ? `<span aria-hidden="true">/</span> <span>${esc(subcategoriaAtual)}</span>`
+      : '';
+    return `<nav class="faq-migalha" aria-label="Caminho no FAQ">
+        <a href="/faq">← Início do FAQ</a> <span aria-hidden="true">/</span> <span>${esc(categoriaAtual.nome)}</span> ${trilhaSub}
+      </nav>
+      <div class="faq-categoria-cabecalho">
+        <h2>${esc(categoriaAtual.nome)}</h2>
+        <p>${esc(categoriaAtual.descricao || 'Perguntas desta categoria.')}</p>
+        <p class="faq-categoria-total">${Number(categoriaAtual.total) || 0} ${Number(categoriaAtual.total) === 1 ? 'pergunta' : 'perguntas'} no total</p>
+      </div>
+      ${grupos || vazio}`;
+  }
+  return '';
+}
+
+function renderHomeFaq({ categorias, maisProcuradas }) {
+  const lista = maisProcuradas.length
+    ? maisProcuradas.map(renderPerguntaFaq).join('')
+    : '<p class="muted">As perguntas mais procuradas aparecem aqui quando houver perguntas publicadas.</p>';
+  return `<section class="faq-home" aria-label="Início do FAQ">
+    <div class="faq-secao-cabecalho">
+      <p class="eyebrow">Explore por assunto</p>
+      <h2>Categorias</h2>
+      <p>Escolha uma categoria para ver as perguntas organizadas por subcategoria.</p>
+    </div>
+    ${renderCardsCategoriasFaq(categorias)}
+    <div class="faq-secao-cabecalho" id="faq-mais-procuradas">
+      <p class="eyebrow">Acesso rápido</p>
+      <h2>Mais procuradas</h2>
+      <p>As dúvidas que mais aparecem no dia a dia.</p>
+    </div>
+    <div class="faq-lista-mais">${lista}</div>
+  </section>`;
+}
+
+export function renderFaq({
+  perguntas = [],
+  categorias = [],
+  consulta = '',
+  categoriaAtual = null,
+  subcategoriaAtual = '',
+  resultados = null,
+  maisProcuradas = [],
+  visao = 'inicio',
+} = {}) {
+  const totalPublicadas = perguntas.length || categorias.reduce((n, c) => n + (Number(c.total) || 0), 0);
+  const conteudo = visao === 'inicio'
+    ? renderHomeFaq({ categorias, maisProcuradas })
+    : renderResultadosFaq({ visao, consulta, categoriaAtual, subcategoriaAtual, resultados: resultados || [] });
+  return `<section class="pagina faq-pagina">
+    <form class="faq-busca" action="/faq" method="get" role="search">
+      <label class="sr-only" for="faq-busca">Buscar perguntas e respostas do FAQ</label>
+      <div class="faq-busca-caixa">
+        <input id="faq-busca" type="search" name="q" value="${esc(consulta)}" placeholder="Buscar perguntas e respostas..." autocomplete="off" maxlength="200">
+        <button class="btn" type="submit">Buscar</button>
+      </div>
+      <p class="faq-busca-dica">A busca procura nas perguntas e respostas e entende palavras parecidas.</p>
+    </form>
+    <header class="faq-cabecalho">
+      <p class="eyebrow">Perguntas frequentes</p>
+      <h1>Perguntas frequentes</h1>
+      <p class="lead">Respostas diretas para as dúvidas mais comuns sobre o blog, o AideHandle e o uso de assistentes no dia a dia. ${totalPublicadas ? `${totalPublicadas} perguntas organizadas por categoria e subcategoria.` : ''}</p>
+    </header>
+    <div class="faq-layout">
+      ${renderSidebarFaq({ categorias, categoriaAtual, subcategoriaAtual })}
+      <div class="faq-conteudo">
+        ${conteudo}
+      </div>
+    </div>
     <div class="faq-fecho" role="note">
       <p><strong>Não encontrou?</strong> <a class="link-ouro" href="/contato">Fale com a equipe</a> ou <a class="link-ouro" href="#chat-painel" data-abrir-chat>com o assistente</a>.</p>
     </div>

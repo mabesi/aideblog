@@ -71,7 +71,8 @@ test('FAQ inicial vem do banco, aparece na página pública, no JSON-LD e na bas
     const c = new Cliente(amb.baseUrl);
     const faq = await c.get('/faq');
     assert.equal(faq.status, 200);
-    assert.match(faq.texto, /O blog/);
+    assert.match(faq.texto, /Plataforma/);
+    assert.match(faq.texto, /Assistentes/);
     assert.match(faq.texto, /O que é o AideHandle\?/);
     assert.match(faq.texto, /O AideHandle é a plataforma que dá um contato próprio ao seu assistente\./);
     const lds = extrairJsonLd(faq.texto);
@@ -164,10 +165,11 @@ test('painel FAQ: dono gerencia grupos, perguntas, ordem e publicação; públic
     assert.equal(p2.status, 303);
 
     const publico = new Cliente(amb.baseUrl);
-    let faq = await publico.get('/faq');
-    assert.match(faq.texto, /Comece por aqui/);
+    let faq = await publico.get('/faq?categoria=plataforma');
+    assert.match(faq.texto, /Plataforma/);
+    assert.match(faq.texto, /Posso ler sem conta\?/);
+    assert.match(faq.texto, /Como começar pelo blog\?/);
     assert.ok(faq.texto.indexOf('Posso ler sem conta?') < faq.texto.indexOf('Como começar pelo blog?'), 'ordem das perguntas');
-    assert.ok(faq.texto.indexOf('Comece por aqui') < faq.texto.indexOf('>O blog<'), 'ordem dos grupos');
     assert.ok(listarFaqPublico(amb.db).some((g) => g.nome === 'Comece por aqui'));
 
     // Editar grupo: renomear e mudar ordem mantendo publicado
@@ -175,10 +177,10 @@ test('painel FAQ: dono gerencia grupos, perguntas, ordem e publicação; públic
       _csrf: csrf, nome: 'Primeiros passos', ordem: '99', publicado: '1',
     });
     assert.equal(grupoAtualizado.status, 303);
-    faq = await publico.get('/faq');
-    assert.match(faq.texto, /Primeiros passos/);
-    assert.doesNotMatch(faq.texto, /Comece por aqui/);
-    assert.ok(faq.texto.indexOf('Primeiros passos') > faq.texto.indexOf('>O blog<'));
+    faq = await publico.get('/faq?categoria=plataforma');
+    assert.match(faq.texto, /Como começar pelo blog\?/);
+    assert.ok(listarFaqPublico(amb.db).some((g) => g.nome === 'Primeiros passos'));
+    assert.ok(!listarFaqPublico(amb.db).some((g) => g.nome === 'Comece por aqui'));
 
     const perguntas = listarFaqAdmin(amb.db).find((g) => g.id === grupo.id).perguntas;
     const perguntaOrdem1 = perguntas.find((p) => p.pergunta === 'Posso ler sem conta?');
@@ -193,7 +195,7 @@ test('painel FAQ: dono gerencia grupos, perguntas, ordem e publicação; públic
       ordem: '1',
     });
     assert.equal(ocultar.status, 303);
-    faq = await publico.get('/faq');
+    faq = await publico.get('/faq?categoria=plataforma');
     assert.doesNotMatch(faq.texto, /Posso ler sem conta\?/);
     const publicos = listarFaqPublico(amb.db);
     assert.ok(!publicos.flatMap((g) => g.perguntas).some((p) => p.id === perguntaOrdem1.id));
@@ -208,8 +210,8 @@ test('painel FAQ: dono gerencia grupos, perguntas, ordem e publicação; públic
       _csrf: csrf, nome: 'Primeiros passos', ordem: '99',
     });
     assert.equal(ocultarGrupo.status, 303);
-    faq = await publico.get('/faq');
-    assert.doesNotMatch(faq.texto, /Primeiros passos/);
+    faq = await publico.get('/faq?categoria=plataforma');
+    assert.doesNotMatch(faq.texto, /Posso ler sem conta\?/);
     assert.ok(!listarFaqPublico(amb.db).some((g) => g.id === grupo.id));
 
     // Republicar pergunta/grupo e checar edição de conteúdo
@@ -225,7 +227,7 @@ test('painel FAQ: dono gerencia grupos, perguntas, ordem e publicação; públic
       publicado: '1',
     });
     assert.equal(editarPergunta.status, 303);
-    faq = await publico.get('/faq');
+    faq = await publico.get('/faq?categoria=plataforma');
     assert.match(faq.texto, /Preciso de conta para ler\?/);
     assert.match(faq.texto, /Não\. A leitura é livre para qualquer visitante\./);
 

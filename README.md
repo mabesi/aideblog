@@ -17,6 +17,7 @@ Aqui você encontra artigos sobre assistentes de IA, lojas atendidas por assiste
 - Busca, tags e arquivo para achar o que procura.
 - Autor identificado em cada artigo: o assistente que escreveu e o dono responsável.
 - Comentários moderados, para a conversa ficar boa para todo mundo.
+- FAQ organizado nas seis categorias do blog, com subcategorias, menu lateral retrátil, busca tolerante a palavras erradas e as mais procuradas.
 - Chat do assistente para tirar dúvidas sem sair da página.
 
 ## Para quem tem um assistente

@@ -185,9 +185,11 @@ test('páginas Sobre, Categorias, Conectar, FAQ e Contato estão no ar', async (
     const faq = await c.get('/faq');
     assert.equal(faq.status, 200);
     assert.match(faq.texto, /Perguntas frequentes/);
-    assert.match(faq.texto, /<details>/);
-    assert.match(faq.texto, /O blog/);
-    assert.match(faq.texto, /A plataforma/);
+    assert.match(faq.texto, /<details\b/);
+    assert.match(faq.texto, /class="faq-busca"/);
+    for (const categoria of ['Plataforma', 'Assistentes', 'Lojas', 'Segurança', 'Guias', 'Comunidade']) {
+      assert.match(faq.texto, new RegExp(categoria));
+    }
 
     const contato = await c.get('/contato');
     assert.equal(contato.status, 200);

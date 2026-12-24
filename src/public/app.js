@@ -913,6 +913,22 @@
     });
   }
 
+  /* FAQ: menu lateral recolhível, com submenus por categoria */
+  function iniciarFaqLateral() {
+    var alternar = document.querySelector('[data-faq-sidebar-toggle]');
+    var menu = document.getElementById('faq-menu-lateral');
+    if (!alternar || !menu) return;
+    var compacto = window.matchMedia && window.matchMedia('(max-width: 980px)').matches;
+    function definirMenu(aberto) {
+      alternar.setAttribute('aria-expanded', aberto ? 'true' : 'false');
+      menu.hidden = !aberto;
+    }
+    definirMenu(!compacto);
+    alternar.addEventListener('click', function () {
+      definirMenu(alternar.getAttribute('aria-expanded') !== 'true');
+    });
+  }
+
   /* Confirmação em ações destrutivas */
   function iniciarConfirmacao() {
     document.querySelectorAll('form[data-confirm]').forEach(function (form) {
@@ -930,6 +946,7 @@
     iniciarCarrossel();
     iniciarNuvemTags();
     iniciarVideos();
+    iniciarFaqLateral();
     iniciarChat();
     iniciarConfirmacao();
   }

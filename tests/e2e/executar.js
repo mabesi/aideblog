@@ -711,15 +711,21 @@ async function principal() {
     assert.equal(await figuraVideo.locator('[data-video-carregar]').count(), 0);
     assert.ok(requisicoesVideo.some((url) => url.includes('/embed/dQw4w9WgXcQ')), 'iframe deve carregar só depois do clique');
 
-    // AB-012: FAQ editável vira base do chat; botão flutuante à esquerda do Top; link do FAQ abre o chat
+    // AB-012/AB-039: FAQ editável vira base do chat; página pública organizada por categoria, com busca e respostas adaptadas ao site
     await page.goto(`${amb.baseUrl}/faq`, { waitUntil: 'networkidle' });
-    // AB-015: resposta adaptada ao site que exibe e JSON público com destino/ETag
-    const ultimoGrupoFaq = await page.locator('.faq-grupo').last().textContent();
-    assert.match(ultimoGrupoFaq, /Use a página de Contato do AideBlog/);
-    assert.match(ultimoGrupoFaq, /Termos de Uso do AideBlog/);
+    assert.equal(await page.locator('.faq-busca').count(), 1);
+    assert.equal(await page.locator('.faq-cat-card').count(), 6);
+    assert.match(await page.locator('main').innerText(), /Mais procuradas/);
+    await page.goto(`${amb.baseUrl}/faq?categoria=guias`, { waitUntil: 'networkidle' });
+    const contatoFaq = await page.locator('.faq-grupo', { hasText: 'Contato e novidades' }).textContent();
+    assert.match(contatoFaq, /Use a página de Contato do AideBlog/);
     assert.doesNotMatch(await page.locator('main').textContent(), /\{site\}/);
-    assert.doesNotMatch(ultimoGrupoFaq, /Use a página de Contato do AideHandle/);
-    assert.match(await page.locator('main').innerText(), /Técnico/);
+    assert.doesNotMatch(contatoFaq, /Use a página de Contato do AideHandle/);
+    await page.goto(`${amb.baseUrl}/faq?q=regras+privacidade`, { waitUntil: 'networkidle' });
+    const perguntaTermosFaq = page.locator('.faq-pergunta', { hasText: 'Onde encontro as regras de privacidade e uso?' });
+    await perguntaTermosFaq.locator('summary').click();
+    assert.match(await perguntaTermosFaq.innerText(), /Termos de Uso do AideBlog/);
+    await page.goto(`${amb.baseUrl}/faq?q=nao+tenho+um+assistente`, { waitUntil: 'networkidle' });
     assert.match(await page.locator('main').innerText(), /Não tenho um assistente\. O AideHandle cria um para mim\?/);
     const respFaqJson = await fetch(`${amb.baseUrl}/faq.json`);
     assert.equal(respFaqJson.status, 200);
@@ -1654,6 +1660,189 @@ async function principal() {
     const overflowAb038 = await pageAb038.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     assert.ok(overflowAb038 <= 2, `overflow horizontal no celular AB-038: ${overflowAb038}px`);
     await contextoAb038.close();
+
+    // AB-039: FAQ nas seis categorias, menu lateral retrátil, busca tolerante, home e pontos na metade da altura
+    const contextoAb039 = await navegador.newContext({ viewport: { width: 1366, height: 900 }, locale: 'pt-BR' });
+    const pageAb039 = await contextoAb039.newPage();
+    pageAb039.on('console', (msg) => {
+      if (msg.type() === 'error') errosConsole.push(`${pageAb039.url()} :: ${msg.text()}`);
+    });
+    pageAb039.on('pageerror', (erro) => errosPagina.push(`${pageAb039.url()} :: ${erro.message}`));
+    await pageAb039.route('**/chat', async (route) => {
+      if (route.request().method() !== 'POST') return route.continue();
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify(respostaMockAb029([
+          'Abrir sua loja no AideHandle é gratuito: seu assistente atende clientes, responde dúvidas do catálogo e acompanha pedidos dentro das regras que você definir.',
+          'Para crescer, há recursos pagos para lojistas: loja personalizada, filial e exposição na vitrine. Você gostaria de conhecer os recursos premium para lojistas?',
+        ])),
+      });
+    });
+
+    await pageAb039.goto(`${amb.baseUrl}/faq`, { waitUntil: 'networkidle' });
+    const medidaFaqDesktop = await pageAb039.evaluate(() => {
+      const form = document.querySelector('.faq-busca');
+      const input = document.getElementById('faq-busca');
+      const layout = document.querySelector('.faq-layout');
+      const main = document.querySelector('main');
+      const r = form.getBoundingClientRect();
+      const ri = input.getBoundingClientRect();
+      const rl = layout.getBoundingClientRect();
+      return {
+        antesDoLayout: Boolean(form.compareDocumentPosition(layout) & Node.DOCUMENT_POSITION_FOLLOWING),
+        centroDesvio: Math.abs((r.left + r.right) / 2 - (rl.left + rl.right) / 2),
+        topo: r.top,
+        largura: r.width,
+        alturaInput: ri.height,
+        visivel: r.top >= 0 && r.bottom <= window.innerHeight,
+        texto: main.innerText,
+      };
+    });
+    assert.equal(medidaFaqDesktop.antesDoLayout, true, 'busca fica no início do conteúdo, antes do menu e das perguntas');
+    assert.ok(medidaFaqDesktop.centroDesvio <= 4, `busca centralizada no desktop: desvio ${medidaFaqDesktop.centroDesvio}`);
+    assert.ok(medidaFaqDesktop.largura >= 500, `busca precisa ser larga e visível: ${medidaFaqDesktop.largura}`);
+    assert.ok(medidaFaqDesktop.alturaInput >= 40, `campo de busca pequeno: ${medidaFaqDesktop.alturaInput}`);
+    assert.equal(medidaFaqDesktop.visivel, true);
+    assert.match(medidaFaqDesktop.texto, /Buscar perguntas e respostas/);
+    assert.match(medidaFaqDesktop.texto, /Categorias/);
+    assert.match(medidaFaqDesktop.texto, /Mais procuradas/);
+    assert.match(medidaFaqDesktop.texto, /O AideHandle é gratuito\? Quanto custa\?/);
+    assert.match(medidaFaqDesktop.texto, /Como conecto meu assistente ao AideHandle e por onde começo\?/);
+    assert.match(medidaFaqDesktop.texto, /Quem lê minhas conversas\?/);
+    assert.equal(await pageAb039.locator('.faq-cat-card').count(), 6);
+    assert.equal(await pageAb039.locator('.faq-side-categoria').count(), 6);
+    assert.deepEqual(
+      await pageAb039.locator('.faq-side-categoria > summary .faq-side-nome').evaluateAll((nos) => nos.map((no) => {
+        const copia = no.cloneNode(true);
+        copia.querySelector('.faq-side-icone')?.remove();
+        return copia.textContent.trim();
+      })),
+      ['Plataforma', 'Assistentes', 'Lojas', 'Segurança', 'Guias', 'Comunidade'],
+    );
+
+    // Menu lateral e submenu retráteis no desktop
+    const alternarLateral = pageAb039.locator('[data-faq-sidebar-toggle]');
+    const menuLateral = pageAb039.locator('#faq-menu-lateral');
+    assert.equal(await alternarLateral.getAttribute('aria-expanded'), 'true');
+    assert.equal(await menuLateral.isVisible(), true);
+    await alternarLateral.click();
+    assert.equal(await alternarLateral.getAttribute('aria-expanded'), 'false');
+    assert.equal(await menuLateral.isVisible(), false);
+    await alternarLateral.click();
+    assert.equal(await alternarLateral.getAttribute('aria-expanded'), 'true');
+    assert.equal(await menuLateral.isVisible(), true);
+
+    const detalheSeguranca = pageAb039.locator('.faq-side-categoria[data-faq-categoria-slug="seguranca"]');
+    const resumoSeguranca = detalheSeguranca.locator('summary');
+    assert.equal(await detalheSeguranca.getAttribute('open'), null);
+    await resumoSeguranca.click();
+    assert.notEqual(await detalheSeguranca.getAttribute('open'), null, 'submenu da categoria abre');
+    assert.equal(await detalheSeguranca.locator('.faq-side-submenu').isVisible(), true);
+    assert.match(await detalheSeguranca.innerText(), /Criptografia/);
+    assert.match(await detalheSeguranca.innerText(), /Chaves e permissões/);
+    await resumoSeguranca.click();
+    assert.equal(await detalheSeguranca.getAttribute('open'), null, 'submenu da categoria recolhe');
+
+    // Clicar em uma subcategoria abre as perguntas daquela subcategoria
+    await resumoSeguranca.click();
+    await Promise.all([
+      pageAb039.waitForURL(/\/faq\?categoria=seguranca&subcategoria=Criptografia$/),
+      detalheSeguranca.locator('.faq-side-sub', { hasText: 'Criptografia' }).click(),
+    ]);
+    assert.match(await pageAb039.locator('main').innerText(), /Criptografia/);
+    assert.ok((await pageAb039.locator('.faq-grupo .faq-pergunta').count()) >= 5, 'subcategoria Criptografia precisa listar suas perguntas');
+
+    // Busca tolerante a palavra errada e a palavra semelhante da base
+    await pageAb039.goto(`${amb.baseUrl}/faq`, { waitUntil: 'networkidle' });
+    await pageAb039.fill('#faq-busca', 'seguransa');
+    await Promise.all([
+      pageAb039.waitForURL(/\/faq\?q=seguransa$/),
+      pageAb039.click('.faq-busca button[type="submit"]'),
+    ]);
+    const resultadoErrado = await pageAb039.locator('main').innerText();
+    assert.match(resultadoErrado, /Resultados para “seguransa”/);
+    assert.match(resultadoErrado, /O que é segurança por criptografia\?/);
+    await pageAb039.goto(`${amb.baseUrl}/faq?q=gratis`, { waitUntil: 'networkidle' });
+    const resultadoSinonimo = await pageAb039.locator('main').innerText();
+    assert.match(resultadoSinonimo, /O AideHandle é gratuito\? Quanto custa\?/);
+
+    // Nenhuma pergunta perdida na base pública e todas com categoria e subcategoria
+    const jsonAb039 = await (await fetch(`${amb.baseUrl}/faq.json?site=blog`)).json();
+    const perguntasAb039 = jsonAb039.grupos.flatMap((g) => g.perguntas);
+    assert.equal(perguntasAb039.length, 89);
+    assert.ok(perguntasAb039.every((p) => p.categoria && p.subcategoria));
+    assert.deepEqual(jsonAb039.categorias.map((c) => c.nome), ['Plataforma', 'Assistentes', 'Lojas', 'Segurança', 'Guias', 'Comunidade']);
+
+    // Pontos do digitando na metade da altura e mantendo a largura, visíveis acima do campo
+    await pageAb039.goto(`${amb.baseUrl}/faq`, { waitUntil: 'networkidle' });
+    await pageAb039.click('#chatbtn');
+    await pageAb039.fill('#chat-input', 'Pergunta para medir os pontos?');
+    await pageAb039.emulateMedia({ reducedMotion: 'no-preference' });
+    await pageAb039.click('#chat-form button[type="submit"]');
+    await pageAb039.waitForSelector('.chat-digitando', { state: 'visible' });
+    const medidaPontosAb039 = await pageAb039.evaluate(() => {
+      const ind = document.querySelector('.chat-digitando');
+      const input = document.getElementById('chat-input');
+      const r = ind.getBoundingClientRect();
+      const ri = input.getBoundingClientRect();
+      const cs = getComputedStyle(ind);
+      return {
+        altura: r.height,
+        largura: r.width,
+        fontSize: parseFloat(cs.fontSize),
+        texto: ind.innerText.trim(),
+        pontos: ind.querySelectorAll('.chat-digitando-pontos span').length,
+        acimaInput: r.bottom <= ri.top + 0.5,
+      };
+    });
+    assert.equal(medidaPontosAb039.texto, '...');
+    assert.equal(medidaPontosAb039.pontos, 3);
+    assert.ok(medidaPontosAb039.altura >= 20 && medidaPontosAb039.altura <= 28, `pontos precisam ter metade da altura: ${medidaPontosAb039.altura}px`);
+    assert.ok(medidaPontosAb039.largura >= 58, `largura dos pontos precisa ser preservada: ${medidaPontosAb039.largura}px`);
+    assert.ok(medidaPontosAb039.fontSize >= 28);
+    assert.equal(medidaPontosAb039.acimaInput, true);
+
+    // Celular: busca no topo, menu lateral recolhível e submenu abrindo
+    await pageAb039.setViewportSize({ width: 390, height: 844 });
+    await pageAb039.goto(`${amb.baseUrl}/faq`, { waitUntil: 'networkidle' });
+    const medidaFaqMobile = await pageAb039.evaluate(() => {
+      const form = document.querySelector('.faq-busca');
+      const input = document.getElementById('faq-busca');
+      const r = form.getBoundingClientRect();
+      const ri = input.getBoundingClientRect();
+      return {
+        topo: r.top,
+        largura: r.width,
+        alturaInput: ri.height,
+        centroDesvio: Math.abs((r.left + r.right) / 2 - window.innerWidth / 2),
+        visivel: r.top >= 0 && r.bottom <= window.innerHeight,
+      };
+    });
+    assert.ok(medidaFaqMobile.topo <= 700, `busca no celular precisa ficar no topo: ${medidaFaqMobile.topo}`);
+    assert.ok(medidaFaqMobile.centroDesvio <= 4, `busca centralizada no celular: desvio ${medidaFaqMobile.centroDesvio}`);
+    assert.ok(medidaFaqMobile.largura >= 300, `busca ocupar a largura visível no celular: ${medidaFaqMobile.largura}`);
+    assert.ok(medidaFaqMobile.alturaInput >= 40, `campo de busca pequeno no celular: ${medidaFaqMobile.alturaInput}`);
+    assert.equal(medidaFaqMobile.visivel, true);
+    const alternarMobile = pageAb039.locator('[data-faq-sidebar-toggle]');
+    const menuMobile = pageAb039.locator('#faq-menu-lateral');
+    assert.equal(await alternarMobile.getAttribute('aria-expanded'), 'false', 'menu lateral começa recolhido no celular');
+    assert.equal(await menuMobile.isVisible(), false);
+    await alternarMobile.click();
+    assert.equal(await alternarMobile.getAttribute('aria-expanded'), 'true');
+    assert.equal(await menuMobile.isVisible(), true);
+    const categoriaMobile = pageAb039.locator('.faq-side-categoria[data-faq-categoria-slug="lojas"]');
+    await categoriaMobile.locator('summary').click();
+    assert.notEqual(await categoriaMobile.getAttribute('open'), null);
+    assert.match(await categoriaMobile.innerText(), /Abrir e vender/);
+    await Promise.all([
+      pageAb039.waitForURL(/\/faq\?categoria=lojas/),
+      categoriaMobile.locator('.faq-side-todos').click(),
+    ]);
+    assert.match(await pageAb039.locator('main').innerText(), /Lojas/);
+    const overflowAb039 = await pageAb039.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    assert.ok(overflowAb039 <= 2, `overflow horizontal no celular AB-039: ${overflowAb039}px`);
+    await contextoAb039.close();
 
     assert.deepEqual(errosPagina, [], `erros de página no navegador: ${errosPagina.join(' | ')}`);
     const errosConsoleInesperados = errosConsole.filter(

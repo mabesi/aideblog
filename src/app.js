@@ -41,10 +41,14 @@ import {
   renderPainelRedes, renderPainelFaq, renderPainelPerfil,
 } from './views/painel.js';
 import {
-  listarFaqPublico, listarFaqAdmin, montarFaqPublicoJson,
+  listarFaqPublico, listarFaqAdmin, montarFaqPublicoJson, listarCategoriasOrdenadasFaq,
   criarGrupoFaq, atualizarGrupoFaq, excluirGrupoFaq,
   criarPerguntaFaq, atualizarPerguntaFaq, excluirPerguntaFaq,
 } from './services/faq.js';
+import {
+  buscarPerguntasFaq, filtrarPerguntasFaq, montarCategoriasFaq, selecionarMaisProcuradasFaq,
+} from './services/faqBusca.js';
+import { PERGUNTAS_MAIS_PROCURADAS_FAQ_AB039 } from './data/faqCategoriasAb039.js';
 import { gerarRespostaChat } from './services/chat.js';
 import {
   listarSinonimosChat, criarSinonimoChat, atualizarSinonimoChat, excluirSinonimoChat,
@@ -698,11 +702,38 @@ function rotaFaq(ctx) {
   }
   const descricao = 'Respostas diretas sobre o blog, o AideHandle e o uso de assistentes no dia a dia.';
   const grupos = listarFaqPublico(ctx.db, { destino: 'blog', site: 'blog' });
+  const perguntas = grupos.flatMap((grupo) => grupo.perguntas);
+  const categorias = montarCategoriasFaq(listarCategoriasOrdenadasFaq(ctx.db), perguntas);
+  const consulta = String(ctx.url.searchParams.get('q') || '').trim().slice(0, 200);
+  const categoriaSlug = String(ctx.url.searchParams.get('categoria') || '').trim().toLowerCase();
+  const subcategoriaAtual = String(ctx.url.searchParams.get('subcategoria') || '').trim().slice(0, 80);
+  const categoriaAtual = categoriaSlug
+    ? categorias.find((categoria) => categoria.slug === categoriaSlug) || null
+    : null;
+  let resultados = null;
+  let visao = 'inicio';
+  if (consulta) {
+    visao = 'busca';
+    resultados = buscarPerguntasFaq(perguntas, consulta, { db: ctx.db });
+  } else if (categoriaSlug) {
+    visao = 'categoria';
+    resultados = filtrarPerguntasFaq(perguntas, { categoriaSlug, subcategoria: subcategoriaAtual });
+  }
+  const maisProcuradas = selecionarMaisProcuradasFaq(perguntas, PERGUNTAS_MAIS_PROCURADAS_FAQ_AB039);
   html(ctx, 200, {
     tituloDocumento: 'Perguntas frequentes — AideBlog',
     descricao,
     canonical: '/faq',
-    corpo: renderFaq({ grupos }),
+    corpo: renderFaq({
+      perguntas,
+      categorias,
+      consulta,
+      categoriaAtual,
+      subcategoriaAtual,
+      resultados,
+      maisProcuradas,
+      visao,
+    }),
     secaoAtiva: 'faq',
     jsonLd: [
       jsonLdFaq(grupos),
@@ -790,6 +821,7 @@ function rotaPainelFaqGet(ctx, { status = 200, erroFormulario = null } = {}) {
     semIndexar: true,
     corpo: renderPainelFaq(ctx, {
       grupos: listarFaqAdmin(ctx.db),
+      categorias: listarCategoriasOrdenadasFaq(ctx.db),
       sinonimos: listarSinonimosChat(ctx.db),
       semResposta: listarPerguntasSemRespostaChat(ctx.db, {
         agora: ctx.agora(),
@@ -847,6 +879,8 @@ async function rotaPainelFaqPerguntaPost(ctx, id = null) {
     resposta: params.get('resposta'),
     ordem: params.get('ordem'),
     destino: params.get('destino'),
+    categoria_id: params.get('categoria_id'),
+    subcategoria: params.get('subcategoria'),
     publicado: params.has('publicado'),
   };
   if (id === null) {

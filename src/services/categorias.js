@@ -162,6 +162,16 @@ export function excluirCategoria(db, id) {
       excluida: false,
     };
   }
+  const perguntasFaq = Number(
+    db.prepare('SELECT COUNT(*) AS n FROM faq_perguntas WHERE categoria_id = ?').get(id).n,
+  );
+  if (perguntasFaq > 0) {
+    const palavra = perguntasFaq === 1 ? 'pergunta' : 'perguntas';
+    return {
+      erro: `A categoria “${atual.nome}” tem ${perguntasFaq} ${palavra} no FAQ. Mova essas perguntas antes de excluir a categoria.`,
+      excluida: false,
+    };
+  }
   db.prepare('DELETE FROM categorias WHERE id = ?').run(id);
   return { erro: null, excluida: true, categoria: atual };
 }

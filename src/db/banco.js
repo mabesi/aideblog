@@ -9,7 +9,7 @@ import {
   garantirPerguntaAmbiguaPlataformaAb020, garantirTermoUsuarioChatAb023, garantirPerfisAutores,
   garantirCoberturaFaqAb028, garantirSinonimosCoberturaAb028,
   garantirFaqFocoBeneficiosAb034, garantirComplementoDialogoRitmoAb035,
-  garantirRefinoBateriaAb037,
+  garantirRefinoBateriaAb037, garantirCategoriasFaqAb039,
 } from './migracoes.js';
 
 export function abrirBanco({
@@ -46,6 +46,7 @@ export function abrirBanco({
   db.infoFaqFocoBeneficiosAb034 = garantirFaqFocoBeneficiosAb034(db, { agora });
   db.infoComplementoDialogoRitmoAb035 = garantirComplementoDialogoRitmoAb035(db, { agora });
   db.infoRefinoBateriaAb037 = garantirRefinoBateriaAb037(db, { agora });
+  db.infoCategoriasFaqAb039 = garantirCategoriasFaqAb039(db, { agora });
   db.infoPerfisAutores = garantirPerfisAutores(db);
   db.infoSeed = info;
   return db;
@@ -78,6 +79,12 @@ function aplicarMigracoesEstruturais(db) {
     db.exec(
       "ALTER TABLE faq_perguntas ADD COLUMN destino TEXT NOT NULL DEFAULT 'ambos' CHECK (destino IN ('blog', 'aidehandle', 'ambos'))",
     );
+  }
+  if (!colunasFaqPerguntas.includes('categoria_id')) {
+    db.exec('ALTER TABLE faq_perguntas ADD COLUMN categoria_id INTEGER');
+  }
+  if (!colunasFaqPerguntas.includes('subcategoria')) {
+    db.exec("ALTER TABLE faq_perguntas ADD COLUMN subcategoria TEXT NOT NULL DEFAULT ''");
   }
   const colunasArtigos = db.prepare('PRAGMA table_info(artigos)').all().map((c) => c.name);
   if (!colunasArtigos.includes('incluir_no_chat')) {

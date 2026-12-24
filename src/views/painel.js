@@ -4,6 +4,7 @@ import { CARDS_HOME, REDES_CHAVES } from '../services/configuracoes.js';
 import { PERMISSOES, CARGOS } from '../services/usuarios.js';
 import { formatarLinksParaFormulario } from '../services/perfis.js';
 import { isoParaInputDateTime, dataHoraPainel, dataCurta } from '../lib/datas.js';
+import { SUBCATEGORIAS_FAQ_AB039 } from '../data/faqCategoriasAb039.js';
 
 const ABAS = [
   { chave: 'inicio', nome: 'Início', href: '/painel' },
@@ -980,10 +981,21 @@ function opcoesDestinoFaq(selecionado) {
   ).join('');
 }
 
+function opcoesCategoriaFaq(categorias, selecionado) {
+  const atual = selecionado === undefined || selecionado === null ? '' : String(selecionado);
+  return categorias
+    .map((categoria) => {
+      const valor = String(categoria.id);
+      return `<option value="${esc(valor)}"${atual === valor ? ' selected' : ''}>${esc(categoria.nome)}</option>`;
+    })
+    .join('');
+}
+
 export function renderPainelFaq(
   ctx,
   {
     grupos = [],
+    categorias = [],
     sinonimos = [],
     semResposta = [],
     retencaoDias = 90,
@@ -992,6 +1004,12 @@ export function renderPainelFaq(
 ) {
   const err = erroFormulario || null;
   const csrf = `<input type="hidden" name="_csrf" value="${esc(ctx.csrf)}">`;
+  const categoriaPadraoId =
+    categorias.find((c) => c.slug === 'plataforma')?.id || categorias[0]?.id || '';
+  const sugestoesSubcategorias = [...new Set(Object.values(SUBCATEGORIAS_FAQ_AB039).flat())]
+    .sort((a, b) => a.localeCompare(b, 'pt-BR'))
+    .map((nome) => `<option value="${esc(nome)}"></option>`)
+    .join('');
   const proximaOrdemGrupo =
     grupos.length > 0 ? Math.max(...grupos.map((g) => Number(g.ordem) || 0)) + 1 : 1;
 
@@ -1033,6 +1051,8 @@ export function renderPainelFaq(
             resposta: p.resposta,
             ordem: p.ordem,
             destino: p.destino,
+            categoria_id: p.categoria_id || categoriaPadraoId,
+            subcategoria: p.subcategoria || '',
             publicado: p.publicado,
           };
           return `<div class="faq-admin-pergunta" id="faq-pergunta-${p.id}">
@@ -1054,6 +1074,18 @@ export function renderPainelFaq(
                   <label for="faq-pergunta-destino-${p.id}">Destino</label>
                   <select id="faq-pergunta-destino-${p.id}" name="destino"${errPerg ? attrsCampo(err.erros, 'destino') : ''}>${opcoesDestinoFaq(vp.destino)}</select>
                   ${errPerg ? erroDoCampo(err.erros, 'destino') : ''}
+                </div>
+              </div>
+              <div class="form-linha">
+                <div class="campo">
+                  <label for="faq-pergunta-categoria-${p.id}">Categoria</label>
+                  <select id="faq-pergunta-categoria-${p.id}" name="categoria_id"${errPerg ? attrsCampo(err.erros, 'categoria_id') : ''}>${opcoesCategoriaFaq(categorias, vp.categoria_id)}</select>
+                  ${errPerg ? erroDoCampo(err.erros, 'categoria_id') : ''}
+                </div>
+                <div class="campo">
+                  <label for="faq-pergunta-subcategoria-${p.id}">Subcategoria</label>
+                  <input id="faq-pergunta-subcategoria-${p.id}" type="text" name="subcategoria" value="${esc(vp.subcategoria)}" list="faq-subcategorias-sugeridas" maxlength="80" placeholder="Ex.: Conceitos"${errPerg ? attrsCampo(err.erros, 'subcategoria') : ''}>
+                  ${errPerg ? erroDoCampo(err.erros, 'subcategoria') : ''}
                 </div>
               </div>
               <div class="campo">
@@ -1088,6 +1120,8 @@ export function renderPainelFaq(
               ? Math.max(...grupo.perguntas.map((q) => Number(q.ordem) || 0)) + 1
               : 1,
             destino: 'ambos',
+            categoria_id: categoriaPadraoId,
+            subcategoria: '',
             publicado: true,
           };
       const prefixoNovo = `nova-pergunta-${grupo.id}`;
@@ -1149,6 +1183,18 @@ export function renderPainelFaq(
                 <label for="${prefixoNovo}-destino">Destino</label>
                 <select id="${prefixoNovo}-destino" name="destino"${errNovaPergunta ? attrsCampo(err.erros, 'destino') : ''}>${opcoesDestinoFaq(vn.destino)}</select>
                 ${errNovaPergunta ? erroDoCampo(err.erros, 'destino') : ''}
+              </div>
+            </div>
+            <div class="form-linha">
+              <div class="campo">
+                <label for="${prefixoNovo}-categoria">Categoria</label>
+                <select id="${prefixoNovo}-categoria" name="categoria_id"${errNovaPergunta ? attrsCampo(err.erros, 'categoria_id') : ''}>${opcoesCategoriaFaq(categorias, vn.categoria_id)}</select>
+                ${errNovaPergunta ? erroDoCampo(err.erros, 'categoria_id') : ''}
+              </div>
+              <div class="campo">
+                <label for="${prefixoNovo}-subcategoria">Subcategoria</label>
+                <input id="${prefixoNovo}-subcategoria" type="text" name="subcategoria" value="${esc(vn.subcategoria)}" list="faq-subcategorias-sugeridas" maxlength="80" placeholder="Ex.: Conceitos"${errNovaPergunta ? attrsCampo(err.erros, 'subcategoria') : ''}>
+                ${errNovaPergunta ? erroDoCampo(err.erros, 'subcategoria') : ''}
               </div>
             </div>
             <div class="campo">
@@ -1265,7 +1311,8 @@ export function renderPainelFaq(
     err.tipo === 'pergunta' &&
     err.id === null &&
     !grupos.some((g) => Number(g.id) === Number(err.valores?.grupo_id));
-  const conteudo = `<p class="dica">O FAQ publicado nesta tela é a página pública /faq, a base do chat do blog e o JSON /faq.json consumido pelo AideHandle. Cada pergunta pode ter destino blog, AideHandle ou ambos; na resposta, use {site} para o nome do site que exibe (AideBlog ou AideHandle) ser preenchido automaticamente. Links internos e de aidehandle.com nas respostas (como [página de Contato](/contato) ou https://aidehandle.com/conectar) viram links clicáveis no chat; outros domínios ficam como texto. Ordene grupos e perguntas pelos campos de ordem; desmarque “publicado” para ocultar sem excluir.</p>
+  const conteudo = `<datalist id="faq-subcategorias-sugeridas">${sugestoesSubcategorias}</datalist>
+    <p class="dica">O FAQ publicado nesta tela é a página pública /faq, a base do chat do blog e o JSON /faq.json consumido pelo AideHandle. Cada pergunta tem categoria e subcategoria (que organizam a página pública e o menu lateral), destino blog, AideHandle ou ambos e texto de resposta; na resposta, use {site} para o nome do site que exibe (AideBlog ou AideHandle) ser preenchido automaticamente. Links internos e de aidehandle.com nas respostas (como [página de Contato](/contato) ou https://aidehandle.com/conectar) viram links clicáveis no chat; outros domínios ficam como texto. Ordene grupos e perguntas pelos campos de ordem; desmarque “publicado” para ocultar sem excluir.</p>
     ${
       erroNovaPerguntaSemGrupo
         ? `<div class="bloco-form"><h2>Nova pergunta</h2><div class="aviso aviso-erro" role="alert">${esc(

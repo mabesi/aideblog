@@ -130,7 +130,9 @@ test('GET /faq.json público com grupos, perguntas, respostas, ordem, destino, s
     assert.match(resposta.headers.get('cache-control'), /public/);
     assert.match(resposta.headers.get('cache-control'), /max-age=\d+/);
     assert.equal(resposta.json.site, 'aidehandle');
-    assert.deepEqual(Object.keys(resposta.json).sort(), ['grupos', 'site']);
+    assert.deepEqual(Object.keys(resposta.json).sort(), ['categorias', 'grupos', 'site']);
+    assert.equal(resposta.json.categorias.length, 6);
+    assert.deepEqual(resposta.json.categorias.map((c) => c.nome), ['Plataforma', 'Assistentes', 'Lojas', 'Segurança', 'Guias', 'Comunidade']);
     assert.equal(resposta.json.grupos.length, 7);
     assert.deepEqual(
       resposta.json.grupos.map((g) => g.nome),
@@ -144,7 +146,8 @@ test('GET /faq.json público com grupos, perguntas, respostas, ordem, destino, s
       const ordens = grupo.perguntas.map((p) => p.ordem);
       assert.deepEqual(ordens, [...ordens].sort((a, b) => a - b));
       for (const pergunta of grupo.perguntas) {
-        assert.deepEqual(Object.keys(pergunta).sort(), ['destino', 'id', 'ordem', 'pergunta', 'resposta']);
+        assert.deepEqual(Object.keys(pergunta).sort(), ['categoria', 'categoria_slug', 'destino', 'id', 'ordem', 'pergunta', 'resposta', 'subcategoria']);
+        assert.ok(pergunta.categoria && pergunta.subcategoria);
         assert.ok(['blog', 'aidehandle', 'ambos'].includes(pergunta.destino));
         assert.ok(Number.isInteger(pergunta.ordem));
         assert.ok(pergunta.pergunta.length > 0 && pergunta.resposta.length > 0);

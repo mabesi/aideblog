@@ -39,3 +39,4 @@ Cada proposta executada ganha um registro aqui, numerado, com o que foi constru�
 - [AB-036 — Atualizar o chat para ragmotor 0.4.0](./AB-036-ragmotor-0-4-0.md)
 - [AB-037 — Refino do chat após a bateria de 23/12](./AB-037-chat-refino-bateria.md)
 - [AB-038 — Indicador de digitando sempre visível](./AB-038-digitando-visivel.md)
+- [AB-039 — FAQ por categoria, barra lateral e busca](./AB-039-faq-categorias.md)

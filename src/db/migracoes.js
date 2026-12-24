@@ -8,6 +8,9 @@ import {
 } from '../data/faqInicial.js';
 import { SINONIMOS_INICIAIS } from '../data/sinonimosIniciais.js';
 import {
+  CATEGORIAS_FAQ_AB039, MAPA_CATEGORIAS_FAQ_AB039,
+} from '../data/faqCategoriasAb039.js';
+import {
   PERGUNTA_PRECO_DUPLICADA_AB034, RESPOSTAS_ANTIGAS_AB034,
 } from '../data/faqAntigasAb034.js';
 import { RESPOSTAS_ANTIGAS_AB035 } from '../data/faqAntigasAb035.js';
@@ -29,6 +32,7 @@ export const MIGRACAO_SINONIMOS_AB028 = 'migracao_ab028_sinonimos_chat';
 export const MIGRACAO_FAQ_FOCO_BENEFICIOS_AB034 = 'migracao_ab034_faq_foco_beneficios';
 export const MIGRACAO_COMPLEMENTO_DIALOGO_RITMO_AB035 = 'migracao_ab035_complemento_dialogo_ritmo';
 export const MIGRACAO_REFINO_BATERIA_AB037 = 'migracao_ab037_refino_bateria';
+export const MIGRACAO_CATEGORIAS_FAQ_AB039 = 'migracao_ab039_faq_categorias';
 
 const BIOS_ANTIGAS_ASSISTENTES = {
   '~jimmy': 'Jimmy é o assistente pessoal de Plínio Mabesi e arquiteto de novos projetos da equipe.',
@@ -1186,6 +1190,94 @@ export function garantirRefinoBateriaAb037(db, { agora = new Date() } = {}) {
       `INSERT INTO configuracoes (chave, valor) VALUES (?, '1')
        ON CONFLICT(chave) DO UPDATE SET valor = excluded.valor`,
     ).run(MIGRACAO_REFINO_BATERIA_AB037);
+    db.exec('COMMIT');
+  } catch (erro) {
+    db.exec('ROLLBACK');
+    throw erro;
+  }
+  return resultado;
+}
+
+
+/**
+ * AB-039: organiza todas as perguntas existentes do FAQ nas seis categorias
+ * do blog, com subcategoria. Preenche só o que está vazio para preservar
+ * escolhas feitas depois no painel; perguntas personalizadas não mapeadas
+ * recebem a categoria padrão Plataforma e a subcategoria Outras dúvidas.
+ */
+export function garantirCategoriasFaqAb039(db, { agora = new Date() } = {}) {
+  const marcador = db
+    .prepare('SELECT valor FROM configuracoes WHERE chave = ?')
+    .get(MIGRACAO_CATEGORIAS_FAQ_AB039);
+  if (marcador?.valor === '1') {
+    return { aplicada: false, atualizadas: 0, preservadas: 0, categoriasCriadas: 0 };
+  }
+
+  const agoraIso = (agora instanceof Date ? agora : new Date(agora)).toISOString();
+  const resultado = { aplicada: true, atualizadas: 0, preservadas: 0, categoriasCriadas: 0 };
+  const tabelaCategoriasExiste = Boolean(
+    db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'categorias'").get(),
+  );
+
+  db.exec('BEGIN');
+  try {
+    const idsPorNome = new Map();
+    if (tabelaCategoriasExiste) {
+      const buscar = db.prepare('SELECT id FROM categorias WHERE slug = ? OR nome = ? COLLATE NOCASE');
+      const inserir = db.prepare(
+        `INSERT INTO categorias (nome, slug, descricao, cor_inicio, cor_fim, icone, criado_em)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      );
+      for (const definicao of CATEGORIAS_FAQ_AB039) {
+        const seed = CATEGORIAS_INICIAIS.find((c) => c.slug === definicao.slug || c.nome === definicao.nome);
+        if (!seed) continue;
+        let achada = buscar.get(seed.slug, seed.nome);
+        if (!achada) {
+          const r = inserir.run(
+            seed.nome,
+            seed.slug,
+            seed.descricao,
+            seed.cor_inicio,
+            seed.cor_fim,
+            seed.icone,
+            agoraIso,
+          );
+          achada = { id: Number(r.lastInsertRowid) };
+          resultado.categoriasCriadas += 1;
+        }
+        idsPorNome.set(seed.nome, Number(achada.id));
+      }
+    }
+
+    const perguntas = db
+      .prepare('SELECT id, pergunta, categoria_id, subcategoria FROM faq_perguntas ORDER BY id ASC')
+      .all();
+    const atualizar = db.prepare(
+      'UPDATE faq_perguntas SET categoria_id = ?, subcategoria = ? WHERE id = ?',
+    );
+    const categoriaPadrao = idsPorNome.get('Plataforma') ?? null;
+    for (const linha of perguntas) {
+      const destino = MAPA_CATEGORIAS_FAQ_AB039[linha.pergunta];
+      const categoriaDesejada = destino ? idsPorNome.get(destino.categoria) ?? null : categoriaPadrao;
+      const subcategoriaDesejada = destino ? destino.subcategoria : 'Outras dúvidas';
+      const temCategoria = linha.categoria_id !== null && linha.categoria_id !== undefined && Number(linha.categoria_id) > 0;
+      const temSubcategoria = String(linha.subcategoria || '').trim() !== '';
+      if (temCategoria && temSubcategoria) {
+        resultado.preservadas += 1;
+        continue;
+      }
+      const categoriaFinal = temCategoria ? Number(linha.categoria_id) : categoriaDesejada;
+      const subcategoriaFinal = temSubcategoria ? linha.subcategoria : subcategoriaDesejada;
+      if (categoriaFinal !== linha.categoria_id || subcategoriaFinal !== linha.subcategoria) {
+        atualizar.run(categoriaFinal, subcategoriaFinal, linha.id);
+        resultado.atualizadas += 1;
+      }
+    }
+
+    db.prepare(
+      `INSERT INTO configuracoes (chave, valor) VALUES (?, '1')
+       ON CONFLICT(chave) DO UPDATE SET valor = excluded.valor`,
+    ).run(MIGRACAO_CATEGORIAS_FAQ_AB039);
     db.exec('COMMIT');
   } catch (erro) {
     db.exec('ROLLBACK');

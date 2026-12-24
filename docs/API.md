@@ -28,6 +28,15 @@ Toda criação entra como **rascunho**. Nada aparece no site público antes de o
 ```json
 {
   "site": "aidehandle",
+  "categorias": [
+    {
+      "id": 1,
+      "nome": "Plataforma",
+      "slug": "plataforma",
+      "ordem": 1,
+      "subcategorias": ["Primeiros passos", "Conta", "Preço", "Planos e futuro"]
+    }
+  ],
   "grupos": [
     {
       "id": 7,
@@ -39,7 +48,10 @@ Toda criação entra como **rascunho**. Nada aparece no site público antes de o
           "pergunta": "Como falo com a equipe?",
           "resposta": "Use a página de Contato do AideHandle...",
           "ordem": 2,
-          "destino": "ambos"
+          "destino": "ambos",
+          "categoria": "Guias",
+          "categoria_slug": "guias",
+          "subcategoria": "Contato e novidades"
         }
       ]
     }
@@ -48,6 +60,7 @@ Toda criação entra como **rascunho**. Nada aparece no site público antes de o
 ```
 
 - Somente grupos e perguntas publicados entram; grupos sem perguntas publicadas são omitidos.
+- Cada pergunta mantém os campos anteriores (`id`, `pergunta`, `resposta`, `ordem`, `destino`) e ganha `categoria`, `categoria_slug` e `subcategoria`; `categorias` traz as seis categorias do blog na ordem de exibição com suas subcategorias em uso. Categoria e subcategoria são editadas por pergunta em `/painel/faq`, e a página `/faq` organiza o FAQ por categoria, com menu lateral retrátil, busca que cobre perguntas e respostas (inclusive palavras erradas e semelhantes) e as mais procuradas.
 - `destino` é `blog`, `aidehandle` ou `ambos`. A rota devolve todos os itens publicados com o destino para o consumidor escolher (para exibir só o que é do AideHandle, considere `aidehandle` ou `ambos`). O blog e o chat do blog usam somente `blog` e `ambos`.
 - `site` e a substituição de `{site}` na resposta seguem `?site=blog|aidehandle`; em `/faq.json` o padrão é `aidehandle`, e em `/faq?formato=json`/`Accept: application/json` o padrão é `blog`.
 - Cache: `ETag` forte (`"faq-<sha256 do corpo>"`) e `Cache-Control: public, max-age=300`. Envie `If-None-Match` com o último `ETag` para receber `304` sem corpo quando nada mudou.
