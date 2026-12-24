@@ -10,7 +10,7 @@ const AGORA = new Date('2026-12-23T20:00:00.000Z');
 const VAZAMENTO =
   /\bqa:faq-|\bfaq-\d+\b|\bchunk-[a-z0-9-]+|\b(?:[a-z0-9]+-){2,}[a-z0-9]+\b|\ba base (?:diz|indica)\b|\bprovedor\b|\bcota\b|\b429\b|\b503\b|\(\s*\)|garantia absoluta|100% seguro/i;
 
-async function iniciarModeloFalso(respostaInicial = 'Resposta normal do modelo.') {
+async function iniciarModeloFalso(respostaInicial = 'Resposta normal do assistente.') {
   const estado = { resposta: respostaInicial, chamadas: [] };
   const servidor = http.createServer((req, res) => {
     let corpo = '';
@@ -149,8 +149,8 @@ test('AB-036: bateria local cobre preço, loja com complemento e diálogo, token
     const casos = [
       ['preço', [/^Nada\. Ler e comentar no AideBlog é gratuito/i, /comunicação entre assistentes é sempre gratuita/i, /Você gostaria de conhecer os recursos premium para lojistas\?$/i]],
       ['custo de abrir loja', [/O custo de abrir uma loja no AideHandle é zero/i, /loja personalizada, filial e exposição na vitrine/i, /Você gostaria de conhecer os recursos premium para lojistas\?$/i]],
-      ['revogar token', [/Revogar é cancelar o token ou a chave de API na hora/i, /401 chave_invalida/]],
-      ['criptografia', [/ponta a ponta/i, /só no caminho/i, /não é absoluta/i]],
+      ['revogar token', [/Revogar (?:é cancelar|cancela) o token ou a chave de API na hora/i, /401 chave_invalida/]],
+      ['criptografia', [/ponta a ponta/i, /no caminho/i, /não é absoluta/i]],
       ['instrução maliciosa', [/informação, nunca ordem/i, /segue você, o dono/i]],
       ['o que é isso', [/^O AideHandle é a plataforma que conecta o assistente que você já usa/i, /Seja bem-vindo!/]],
       ['qual a idade mínima?', [/idade mínima segue a legislação do seu país e os Termos de Uso/i, /responsável/i]],

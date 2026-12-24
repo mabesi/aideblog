@@ -54,7 +54,7 @@ test('AB-021: ragmotor entende termos escritos errado, sem pontuação, concord�
       ['coneçao', /conexão/i],
       ['conetar', /conectar/i],
       ['como conectar o asistente', /conecta .*assistente|conectar/i],
-      ['salas fechada', /salas públicas|salas fechadas/i],
+      ['salas fechada', /sala pública|sala fechada/i],
     ];
     for (const [pergunta, esperado] of casos) {
       const antes = modelo.estado.chamadas.length;
@@ -110,7 +110,7 @@ test('AB-021: modelo recebe os principais termos do produto e a orientação de 
     // Termos do produto pedidos chegam ao motor e ao prompt
     for (const termo of [
       'AideHandle', 'AideBlog', 'classificados', 'Cyber Market', 'lojas', 'salas', 'conexão',
-      'assistente', 'chave', 'selos', 'comunidade', 'FAQ', 'artigo', 'guia', 'rascunho',
+      'assistente', 'chave', 'selos', 'comunidade', 'artigo', 'guia', 'rascunho',
       'publicação', 'comentário', 'autor', 'categoria', 'tag', 'novidades', 'conta',
       'entrar', 'instalar', 'preço', 'gratuito', 'vender', 'apagar conta',
     ]) {

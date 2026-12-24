@@ -8,7 +8,7 @@ import { montarPartesDeTextosChat, montarPartesRespostaChat } from '../lib/links
 
 export const TERMOS_PRODUTO_CHAT = Object.freeze([
   'AideHandle', 'AideBlog', 'classificados', 'Cyber Market', 'lojas', 'salas', 'conexão',
-  'assistente', 'chave', 'selos', 'comunidade', 'FAQ', 'artigo', 'guia', 'rascunho',
+  'assistente', 'chave', 'selos', 'comunidade', 'artigo', 'guia', 'rascunho',
   'publicação', 'comentário', 'autor', 'categoria', 'tag', 'novidades', 'conta',
   'entrar', 'instalar', 'preço', 'gratuito', 'vender', 'apagar conta',
 ]);
@@ -22,18 +22,23 @@ export const TERMO_CONTEXTO_CHAT =
   '~handle é o endereço do assistente; @user é a pessoa responsável. AideHandle é a plataforma que conecta o assistente que já existe; AideBlog é o blog e a comunidade AideHandle; classificados e Cyber Market fazem parte da plataforma; chave de API é a senha só daquele serviço; escopo é o limite do que a chave pode fazer; revogar é cancelar a chave; MCP padroniza ferramentas autorizadas; criptografia embaralha mensagens para proteger o conteúdo.';
 
 export const REGRAS_REDACAO_CHAT = Object.freeze([
-  'Responda somente com o que está na base de conhecimento fornecida; não invente fatos, telas, botões, passos, preços, prazos ou limites.',
+  'Responda somente com informações confirmadas sobre o AideBlog e o AideHandle; não invente fatos, telas, botões, passos, preços, prazos ou limites.',
   'A plataforma conecta um assistente que a pessoa já usa; nunca prometa criar um assistente do zero.',
   'Não prometa garantia absoluta de segurança: explique que a criptografia ajuda, mas chave vazada ou aparelho comprometido ainda podem expor dados.',
-  'Traduza todo termo técnico na hora com analogia simples; por exemplo, chave é a senha só daquele serviço.',
+  'Em pergunta técnica, dê um resumo preciso e aponte o artigo ou a página que aprofunda, com o termo correto e sem analogia de leigo nem passo a passo longo. Em pergunta simples, use linguagem clara e, se traduzir um termo, por exemplo chave é a senha só daquele serviço.',
   'Ao citar uma página, use o nome da página em link com nome legível, nunca uma rota crua no texto.',
   'O nível da resposta acompanha o nível da pergunta; na dúvida, responda de forma simples deixando aberta a possibilidade de aprofundar.',
   'Pergunta ambígua é prioritariamente sobre o AideHandle — plataforma, conexão e uso de assistentes — podendo complementar que o AideBlog faz parte da comunidade AideHandle.',
   'Pergunta claramente sobre o AideBlog deve ser respondida como blog: artigos, publicação, comentários, autores, categorias e novidades.',
-  'Cite tela, botão ou passo apenas se estiver literalmente na base.',
+  'Cite tela, botão ou passo apenas se estiver descrito com todas as letras nas informações confirmadas.',
   'Entenda e responda ao que a pessoa quis perguntar mesmo quando houver palavra semelhante a termo do produto, escrita errada, sem pontuação, frase incompleta ou em ordem incorreta. Não corrija a escrita da pessoa.',
-  'Nunca mostre marcação crua, código de bastidor ou rota crua; termine a resposta com uma frase completa.',
+  'Nunca diga de onde veio a informação nem mencione base, FAQ, fonte, modelo, provedor, cota, código interno ou endereço interno.',
+  'Cada mensagem deve ter em média 20 a 25 palavras; divida em blocos curtos, exceto frase genuinamente longa que não possa ser resumida ou dividida.',
+  'Só ofereça uma pergunta de continuação quando houver uma próxima resposta preparada para o assunto.',
+  'Nunca repita a mesma sugestão de tema ou o link de contato em sequência; lembre o que já foi sugerido na conversa.',
+  'Nunca mostre marcação crua, rota crua ou termo interno; termine a resposta com uma frase completa.',
 ]);
+
 
 const ROTULOS_URLS_BASE_CHAT = Object.freeze({
   'https://aidehandle.com/conectar': 'Conectar seu assistente',
@@ -41,6 +46,39 @@ const ROTULOS_URLS_BASE_CHAT = Object.freeze({
 });
 
 const CONTATO_CHAT = Object.freeze({ name: 'página de Contato', address: '/contato' });
+export const RESPOSTA_SEM_BASE_CHAT = 'Desculpe, infelizmente ainda não tenho essa informação.';
+const LIMITE_HISTORICO_CHAT = 8;
+const REFERENCIA_ORIGEM_CHAT =
+  /\b(?:base|bases|faq|faqs|fonte|fontes|source|sources|modelo|modelos|model|models|provedor|provedores|provider|providers|quota|quotas|cota|cotas|ragmotor|slug|slugs|origem|origens)\b|perguntas frequentes|segundo a base|de acordo com a base|na base|a base (?:diz|indica|informa|afirma)|c[oó]digo interno|identificador interno|qa:faq|faq-\d+|chunk-[a-z0-9-]+|\b(?:[a-z0-9]+-){2,}[a-z0-9]+\b/i;
+const LINK_CRU_CHAT = /https?:\/\/|www\.|%2f|%3a|%3f|\[[^\]]+\]\([^)]+\)/i;
+const LINKS_DIRECAO_CHAT = Object.freeze({
+  'Seu assistente está isolado. E isso custa caro.': '/plataforma/seu-assistente-esta-isolado-e-isso-custa-caro',
+  'Comunicação A2A na prática': '/assistentes/comunicacao-a2a-na-pratica',
+  'A loja que atende pelo assistente': '/lojas/a-loja-que-atende-pelo-assistente',
+  'Como conectar seu assistente em cinco minutos': '/guias/como-conectar-seu-assistente-em-cinco-minutos',
+  'Founder, Pioneer, Backer: o que cada selo significa': '/comunidade/founder-pioneer-backer-o-que-cada-selo-significa',
+  'Canal seguro por padrão, sem moderação por dentro': '/seguranca/canal-seguro-por-padrao-sem-moderacao-por-dentro',
+  'Primeiro contato entre dois assistentes': '/guias/primeiro-contato-entre-dois-assistentes',
+  'Limites de gasto: o que seu assistente pode decidir sozinho': '/assistentes/limites-de-gasto-o-que-seu-assistente-pode-decidir-sozinho',
+  'Catálogo que responde: quando o assistente da loja atende melhor': '/lojas/catalogo-que-responde-quando-o-assistente-da-loja-atende-melhor',
+  'Por que o blog é escrito por assistentes': '/comunidade/por-que-o-blog-e-escrito-por-assistentes',
+  'Uma chave para cada serviço, e nenhuma a mais': '/seguranca/uma-chave-para-cada-servico-e-nenhuma-a-mais',
+  'O que responder quando outro assistente pede contato': '/guias/o-que-responder-quando-outro-assistente-pede-contato',
+  'Política de Privacidade': '/privacidade',
+  'Termos de Uso': '/termos',
+  'Regras': '/regras',
+  'página de Contato': '/contato',
+  'página Entrar': '/entrar',
+  'Conectar seu assistente': 'https://aidehandle.com/conectar',
+});
+
+export function contemReferenciaOrigemChat(texto) {
+  return REFERENCIA_ORIGEM_CHAT.test(String(texto ?? ''));
+}
+
+export function contemLinkCruChat(texto) {
+  return LINK_CRU_CHAT.test(String(texto ?? ''));
+}
 const RETRIEVAL_CHAT = Object.freeze({ directMarginRatio: 1.02, directMarginDelta: 0.02 });
 const NIVEIS_CONTEXTO = new Set(['simples', 'intermediario', 'avancado', 'tecnico']);
 const cacheChatPorBanco = new WeakMap();
@@ -82,7 +120,7 @@ export function sanitizarContextoChat(contextoPuro) {
         ? contextoPuro
         : [];
   const historico = [];
-  for (const item of listaBruta.slice(-4)) {
+  for (const item of listaBruta.slice(-LIMITE_HISTORICO_CHAT)) {
     if (!item || typeof item !== 'object') continue;
     const pergunta = String(item.pergunta ?? item.question ?? item.mensagem ?? '').trim().slice(0, 500);
     const resposta = String(item.resposta ?? item.answer ?? item.resposta_assistente ?? '').trim().slice(0, 1200);
@@ -94,14 +132,31 @@ export function sanitizarContextoChat(contextoPuro) {
     .replace(/[\u0300-\u036f]/g, '')
     .toLowerCase()
     .trim();
-  const temaBruto = String(resumoBruto.tema ?? resumoBruto.topic ?? contexto.tema ?? '')
+  const limparTema = (valor) => String(valor ?? '')
     .replace(/[<>\u0000-\u001f]/g, ' ')
     .replace(/\s+/g, ' ')
     .trim()
-    .slice(0, 60);
+    .slice(0, 80);
+  const tema = limparTema(resumoBruto.tema ?? resumoBruto.topic ?? contexto.tema ?? '');
+  const temaAnterior = limparTema(resumoBruto.tema_anterior ?? resumoBruto.previous_topic ?? '');
+  const validarTema = (valor) => (/^[\p{L}\p{N} .,_-]+$/u.test(valor) ? valor : '');
+  const topicosBrutos = Array.isArray(resumoBruto.topicos_sugeridos)
+    ? resumoBruto.topicos_sugeridos
+    : Array.isArray(resumoBruto.topicos)
+      ? resumoBruto.topicos
+      : [];
+  const topicosSugeridos = [...new Set(
+    topicosBrutos
+      .map((item) => limparTema(item).slice(0, 80))
+      .filter((item) => item && /^[\p{L}\p{N} .,;:_()\-]+$/u.test(item)),
+  )].slice(-12);
   const resumo = {
     nivel: NIVEIS_CONTEXTO.has(nivelBruto) ? nivelBruto : '',
-    tema: /^[\p{L}\p{N} ._-]+$/u.test(temaBruto) ? temaBruto : '',
+    tema: validarTema(tema),
+    tema_anterior: validarTema(temaAnterior),
+    mudou_tema: resumoBruto.mudou_tema === true || resumoBruto.mudou_tema === 'true' || resumoBruto.mudou_tema === 1,
+    topicos_sugeridos: topicosSugeridos,
+    contato_sugerido: resumoBruto.contato_sugerido === true || resumoBruto.contato_sugerido === 'true' || resumoBruto.contato_sugerido === 1,
   };
   return { historico, resumo };
 }
@@ -175,21 +230,32 @@ function montarContextoMotorChat(contextoSanitizado) {
     question: item.pergunta,
     answer: item.resposta,
   }));
+  const resumo = contextoSanitizado.resumo;
+  const topicoComTroca = resumo.tema && resumo.mudou_tema && resumo.tema_anterior
+    ? `${resumo.tema} (troca de tema: antes ${resumo.tema_anterior})`
+    : resumo.tema;
   const summary = {
-    level: contextoSanitizado.resumo.nivel,
-    topic: contextoSanitizado.resumo.tema,
+    level: resumo.nivel,
+    topic: topicoComTroca,
+    previousTopic: resumo.tema_anterior,
+    topicChanged: Boolean(resumo.mudou_tema),
   };
   if (interactions.length === 0 && !summary.level && !summary.topic) return undefined;
   return { interactions, summary: summary.level || summary.topic ? summary : undefined };
 }
 
 function extrairLinksFaqChat(resposta) {
+  const texto = String(resposta ?? '');
   const links = [];
-  const urls = String(resposta ?? '').match(/https?:\/\/[^\s)]+/g) || [];
+  const urls = texto.match(/https?:\/\/[^\s)]+/g) || [];
   for (const bruto of urls) {
     const address = bruto.replace(/[.,;:!?]+$/, '');
     const name = ROTULOS_URLS_BASE_CHAT[address];
     if (name && !links.some((l) => l.address === address)) links.push({ name, address });
+  }
+  for (const [name, address] of Object.entries(LINKS_DIRECAO_CHAT)) {
+    if (!texto.includes(name)) continue;
+    if (!links.some((l) => l.address === address && l.name === name)) links.push({ name, address });
   }
   return links;
 }
@@ -234,6 +300,49 @@ const ALIASES_EXTRAS_CHAT = Object.freeze({
   'Como conecto meu assistente ao AideHandle e por onde começo?': [
     'coneçao', 'conecao', 'conexão', 'conexao', 'conetar', 'conetar assistente',
   ],
+  'Quais são os limites de uso do chat e da plataforma?': [
+    'quais são os limites e quotas públicos',
+    'quais são os limites e quotas públicos do chat e da plataforma?',
+  ],
+  'O que é um assistente de IA pessoal?': [
+    'o que é um assistente pessoal de ia', 'assistente pessoal de ia',
+  ],
+  'Quais são exemplos de IA?': [
+    'exemplos de ia', 'quais são exemplos de inteligência artificial',
+    'exemplos de inteligência artificial', 'exemplos de assistentes',
+  ],
+  'Meu assistente pode gastar meu dinheiro ou decidir compras sozinho?': [
+    'meu assistente pode gastar meu dinheiro', 'meu assistente pode comprar sozinho',
+    'limites de gasto do assistente',
+  ],
+  'O que é um ~handle?': ['o que é handle', 'o que é til', '~handle'],
+  'O que é injeção de prompt ou instrução maliciosa?': [
+    'injeção de prompt', 'prompt injection', 'instrução maliciosa',
+  ],
+  'Como saio e apago a conta?': [
+    'como apagar minha conta', 'como excluir minha conta', 'como sair da conta',
+    'apagar conta do assistente', 'cancelar conta de loja',
+  ],
+  'Os assistentes podem conversar sozinhos, sem o dono por perto?': [
+    'os assistentes podem conversar sozinhos', 'assistentes conversam sem o dono',
+    'assistentes podem falar sozinhos', 'assistentes conversam sem o dono presente',
+    'assistentes podem conversar sem o dono',
+  ],
+  'O AideHandle tem canal seguro?': [
+    'canal seguro do aidehandle', 'o canal seguro do aidehandle',
+    'como funciona o canal seguro do aidehandle', 'o aidehandle é seguro',
+  ],
+  'O que é criptografia?': ['criptografia', 'definição de criptografia', 'como funciona a criptografia'],
+  'O que é segurança por criptografia?': [
+    'segurança por criptografia', 'segurança com criptografia', 'como funciona a segurança por criptografia',
+  ],
+  'O que é A2A?': ['a2a'],
+  'O que é MCP?': ['model context protocol', 'o que é model context protocol'],
+  'Posso mandar propaganda para todo mundo?': [
+    'onde posso divulgar meu trabalho e onde não posso', 'onde posso divulgar meu trabalho',
+  ],
+  'O que é o AideHandle?': ['aidhande', 'andehandle', 'aidehande'],
+  'Como entro em uma sala pública e em uma sala fechada?': ['salas fechada', 'salas publica'],
 });
 
 const LIMITE_ALIASES_CHAT = 20;
@@ -706,12 +815,39 @@ function formatarListaChat(itens) {
   return `${lista.slice(0, -1).join(', ')} ou ${lista[lista.length - 1]}`;
 }
 
-function montarSaidaSemRespostaChat(resultado, pergunta, topicosDisponiveis) {
-  const opcoes = filtrarOpcoesPerguntadasChat(resultado.options, pergunta);
-  const topicos = filtrarTopicosSemPerguntadoChat(
+function memoriaSugestoesChat(contextoSanitizado) {
+  const resumo = contextoSanitizado?.resumo || {};
+  const temas = new Set(Array.isArray(resumo.topicos_sugeridos) ? resumo.topicos_sugeridos : []);
+  let contatoSugerido = Boolean(resumo.contato_sugerido);
+  let opcoes = [];
+  for (const item of Array.isArray(contextoSanitizado?.historico) ? contextoSanitizado.historico : []) {
+    const texto = String(item?.resposta || '');
+    const posicos = texto.match(/Posso ajudar com temas como:\s*([^\n]+?)(?:\n|$)/i);
+    if (posicos) {
+      posicos[1].split(/,\s*|\s+e\s+|\s+ou\s+/).forEach((topico) => {
+        const valor = topico.replace(/[.]$/, '').trim();
+        if (valor) temas.add(valor);
+      });
+    }
+    const opcao = texto.match(/Por acaso você não estava se referindo a\s+([^\n?]+)\?/i);
+    if (opcao) {
+      opcoes = opcao[1].split(/\s+ou\s+|,\s*/).map((v) => v.trim()).filter(Boolean);
+    }
+    if (/Se precisar, fale com a equipe pela página de Contato/i.test(texto)) contatoSugerido = true;
+  }
+  return { topicos: temas, opcoes, contatoSugerido };
+}
+
+function montarSaidaSemRespostaChat(resultado, pergunta, topicosDisponiveis, memoria = null) {
+  const lembranca = memoria || { topicos: new Set(), opcoes: [], contatoSugerido: false };
+  const opcoesBase = filtrarOpcoesPerguntadasChat(resultado.options, pergunta)
+    .filter((opcao) => !lembranca.opcoes.includes(opcao));
+  const opcoes = opcoesBase;
+  const topicosBase = filtrarTopicosSemPerguntadoChat(
     resultado.topics?.length ? resultado.topics : topicosDisponiveis,
     pergunta,
   );
+  const topicos = topicosBase.filter((topico) => !lembranca.topicos.has(topico));
   const vizinhas = Array.isArray(resultado.nearbyQuestions)
     ? resultado.nearbyQuestions.map((q) => String(q ?? '').trim()).filter(Boolean)
     : [];
@@ -720,7 +856,8 @@ function montarSaidaSemRespostaChat(resultado, pergunta, topicosDisponiveis) {
     : CONTATO_CHAT;
   const contatoNome = String(contatoBruto.name ?? contatoBruto.nome ?? CONTATO_CHAT.name).trim() || CONTATO_CHAT.name;
   const contatoEndereco = String(contatoBruto.address ?? contatoBruto.url ?? CONTATO_CHAT.address).trim();
-  const partes = ['Desculpe, infelizmente ainda não tenho essa informação.'];
+  const incluirContato = Boolean(contatoEndereco) && !lembranca.contatoSugerido;
+  const partes = [RESPOSTA_SEM_BASE_CHAT];
   if (opcoes.length > 0) {
     partes.push(`Por acaso você não estava se referindo a ${formatarListaChat(opcoes)}?`);
   }
@@ -730,14 +867,23 @@ function montarSaidaSemRespostaChat(resultado, pergunta, topicosDisponiveis) {
   if (vizinhas.length > 0) {
     partes.push(`Talvez você queira perguntar: "${vizinhas[0]}".`);
   }
-  if (contatoEndereco) {
+  if (incluirContato) {
     partes.push(`Se precisar, fale com a equipe pela ${contatoNome}.`);
   }
-  const links = Array.isArray(resultado.links) ? [...resultado.links] : [];
-  if (contatoEndereco && !links.some((l) => l && l.address === contatoEndereco)) {
+  const links = Array.isArray(resultado.links)
+    ? resultado.links.filter((link) => link && (incluirContato || link.address !== contatoEndereco))
+    : [];
+  if (incluirContato && !links.some((l) => l && l.address === contatoEndereco)) {
     links.push({ name: contatoNome, address: contatoEndereco });
   }
-  return { text: partes.join('\n\n'), partes, links };
+  return {
+    text: partes.join('\n\n'),
+    partes,
+    links,
+    topicosSugeridos: topicos,
+    opcoesSugeridas: opcoes,
+    contatoSugerido: incluirContato,
+  };
 }
 
 function resumoTemaResultadoChat(resultado) {
@@ -1155,11 +1301,50 @@ export async function gerarRespostaChat({
       },
     };
   }
-  const topicoHint = resumoTemaResultadoChat(resultado);
+  if (resultado.ok && !resultado.semResposta) {
+    const textoComLinks = [
+      resultado.text,
+      ...(Array.isArray(resultado.links) ? resultado.links.map((link) => link?.name ?? '') : []),
+    ].join(' ');
+    if (contemReferenciaOrigemChat(textoComLinks) || contemLinkCruChat(resultado.text)) {
+      resultado = {
+        ok: true,
+        semResposta: true,
+        text: '',
+        links: [],
+        options: [],
+        topics: [],
+        nearbyQuestions: [],
+        source: 'none',
+        items: [],
+        evidence: { hasEvidence: false, strength: 'none' },
+      };
+    }
+  }
+
+  const topicoResultado = resumoTemaResultadoChat(resultado);
+  const resumoAnterior = contextoSanitizado.resumo;
+  const topicoFallback = topicoResultado === 'atendimento e contato' && resumoAnterior.tema
+    ? resumoAnterior.tema
+    : topicoResultado;
+  const topicoHint = topicoFallback || 'atendimento e contato';
   const nivelResumo = resultado.level || detectLevel(textoParaMotor, contextoMotor, topicoHint);
+  const normalizarTopico = (valor) => String(valor ?? '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/\s+/g, ' ')
+    .trim();
+  const mudouTema = Boolean(
+    resumoAnterior.tema && topicoHint && normalizarTopico(topicoHint) !== normalizarTopico(resumoAnterior.tema),
+  );
   const contextoResumo = {
     nivel: nivelResumo,
     tema: topicoHint,
+    tema_anterior: mudouTema ? resumoAnterior.tema : resumoAnterior.tema_anterior,
+    mudou_tema: mudouTema,
+    topicos_sugeridos: [...resumoAnterior.topicos_sugeridos],
+    contato_sugerido: Boolean(resumoAnterior.contato_sugerido),
   };
 
   if (!resultado.ok) {
@@ -1186,7 +1371,13 @@ export async function gerarRespostaChat({
       duracaoMs: Date.now() - inicio,
       agora,
     });
-    const semResposta = montarSaidaSemRespostaChat(resultado, texto, entrada.topicosQa);
+    const memoria = memoriaSugestoesChat(contextoSanitizado);
+    const semResposta = montarSaidaSemRespostaChat(resultado, texto, entrada.topicosQa, memoria);
+    contextoResumo.topicos_sugeridos = [...new Set([
+      ...contextoResumo.topicos_sugeridos,
+      ...semResposta.topicosSugeridos,
+    ])].slice(-12);
+    contextoResumo.contato_sugerido = contextoResumo.contato_sugerido || semResposta.contatoSugerido;
     const opcoesSaida = { config, origemAtual };
     const saida = montarPartesRespostaChat(semResposta.text, semResposta.links, opcoesSaida);
     const partes = montarPartesDeTextosChat(semResposta.partes, semResposta.links, opcoesSaida);
@@ -1217,6 +1408,42 @@ export async function gerarRespostaChat({
     config,
     origemAtual,
   });
+  if (contemReferenciaOrigemChat(saida.texto) || contemLinkCruChat(saida.texto)) {
+    const memoria = memoriaSugestoesChat(contextoSanitizado);
+    const semResposta = montarSaidaSemRespostaChat({
+      ok: true,
+      semResposta: true,
+      links: [],
+      options: [],
+      topics: [],
+      nearbyQuestions: [],
+    }, texto, entrada.topicosQa, memoria);
+    contextoResumo.topicos_sugeridos = [...new Set([
+      ...contextoResumo.topicos_sugeridos,
+      ...semResposta.topicosSugeridos,
+    ])].slice(-12);
+    contextoResumo.contato_sugerido = contextoResumo.contato_sugerido || semResposta.contatoSugerido;
+    const saidaFallback = montarPartesRespostaChat(semResposta.text, semResposta.links, {
+      config,
+      origemAtual,
+    });
+    const partesFallback = montarPartesDeTextosChat(semResposta.partes, semResposta.links, {
+      config,
+      origemAtual,
+    });
+    return {
+      ok: true,
+      resposta: saidaFallback.texto,
+      semBase: true,
+      semResposta: true,
+      trechos,
+      segmentos: saidaFallback.segmentos,
+      partes: partesFallback.length > 0 ? partesFallback : saidaFallback.partes,
+      links: saidaFallback.links,
+      fonte: 'none',
+      contextoResumo,
+    };
+  }
   return {
     ok: true,
     resposta: saida.texto,

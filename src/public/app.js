@@ -335,7 +335,28 @@
     var proximaRespostaChatId = 0;
     var botaoEnviar = form ? form.querySelector('button[type="submit"]') : null;
     var CHAVE_CONTEXTO_CHAT = 'aideblog-chat-contexto';
-    var contextoChat = { historico: [], resumo: { nivel: '', tema: '' } };
+    var contextoChat = {
+      historico: [],
+      resumo: { nivel: '', tema: '', tema_anterior: '', mudou_tema: false, topicos_sugeridos: [], contato_sugerido: false },
+    };
+
+    function normalizarResumoChat(resumo) {
+      var bruto = resumo && typeof resumo === 'object' ? resumo : {};
+      var topicos = Array.isArray(bruto.topicos_sugeridos)
+        ? bruto.topicos_sugeridos
+          .filter(function (item) { return typeof item === 'string' && item.trim(); })
+          .map(function (item) { return item.trim().slice(0, 80); })
+          .slice(-12)
+        : [];
+      return {
+        nivel: typeof bruto.nivel === 'string' ? bruto.nivel.slice(0, 30) : '',
+        tema: typeof bruto.tema === 'string' ? bruto.tema.slice(0, 80) : '',
+        tema_anterior: typeof bruto.tema_anterior === 'string' ? bruto.tema_anterior.slice(0, 80) : '',
+        mudou_tema: bruto.mudou_tema === true,
+        topicos_sugeridos: topicos,
+        contato_sugerido: bruto.contato_sugerido === true,
+      };
+    }
 
     function carregarContextoChat() {
       try {
@@ -346,7 +367,7 @@
               .filter(function (item) {
                 return item && typeof item === 'object' && typeof item.pergunta === 'string';
               })
-              .slice(-4)
+              .slice(-8)
               .map(function (item) {
                 return {
                   pergunta: item.pergunta.slice(0, 500),
@@ -355,14 +376,14 @@
               });
           }
           if (salvo.resumo && typeof salvo.resumo === 'object') {
-            contextoChat.resumo = {
-              nivel: typeof salvo.resumo.nivel === 'string' ? salvo.resumo.nivel.slice(0, 30) : '',
-              tema: typeof salvo.resumo.tema === 'string' ? salvo.resumo.tema.slice(0, 60) : '',
-            };
+            contextoChat.resumo = normalizarResumoChat(salvo.resumo);
           }
         }
       } catch (erro) {
-        contextoChat = { historico: [], resumo: { nivel: '', tema: '' } };
+        contextoChat = {
+          historico: [],
+          resumo: { nivel: '', tema: '', tema_anterior: '', mudou_tema: false, topicos_sugeridos: [], contato_sugerido: false },
+        };
       }
     }
 
@@ -371,7 +392,7 @@
         localStorage.setItem(
           CHAVE_CONTEXTO_CHAT,
           JSON.stringify({
-            historico: contextoChat.historico.slice(-4),
+            historico: contextoChat.historico.slice(-8),
             resumo: contextoChat.resumo,
           }),
         );
@@ -385,14 +406,11 @@
         pergunta: String(pergunta || '').slice(0, 500),
         resposta: String(resposta || '').slice(0, 1200),
       });
-      if (contextoChat.historico.length > 4) {
-        contextoChat.historico = contextoChat.historico.slice(-4);
+      if (contextoChat.historico.length > 8) {
+        contextoChat.historico = contextoChat.historico.slice(-8);
       }
       if (resumo && typeof resumo === 'object' && typeof resumo.nivel === 'string') {
-        contextoChat.resumo = {
-          nivel: resumo.nivel.slice(0, 30),
-          tema: typeof resumo.tema === 'string' ? resumo.tema.slice(0, 60) : '',
-        };
+        contextoChat.resumo = normalizarResumoChat(resumo);
       }
       salvarContextoChat();
     }
@@ -510,6 +528,27 @@
       return parte;
     }
 
+    function criarIndicadorDigitando(ms) {
+      var indicador = document.createElement('div');
+      indicador.className = 'chat-digitando';
+      indicador.setAttribute('aria-hidden', 'true');
+      indicador.setAttribute('data-espera-ms', String(ms || CHAT_ESPERA_ENTRE_PARTES_MS));
+      var pontos = document.createElement('span');
+      pontos.className = 'chat-digitando-pontos';
+      pontos.setAttribute('aria-hidden', 'true');
+      for (var i = 0; i < 3; i += 1) {
+        var ponto = document.createElement('span');
+        ponto.textContent = '.';
+        pontos.appendChild(ponto);
+      }
+      indicador.appendChild(pontos);
+      return indicador;
+    }
+
+    function removerIndicadorDigitando(elemento) {
+      if (elemento && elemento.parentNode) elemento.parentNode.removeChild(elemento);
+    }
+
     function normalizarPartesResposta(dados) {
       if (dados && Array.isArray(dados.partes) && dados.partes.length > 0) {
         var partes = [];
@@ -557,8 +596,11 @@
       });
     }
 
-    function revelarRespostaChat(dados) {
+    function revelarRespostaChat(dados, opcoes) {
       if (!mensagens) return;
+      var cfg = opcoes || {};
+      var digitandoPendente = cfg.digitando || null;
+      var enviadoEm = Number(cfg.enviadoEm) || Date.now();
       var textoCompleto = dados && typeof dados.resposta === 'string' ? dados.resposta : '';
       var partes = normalizarPartesResposta(dados);
       if (!textoCompleto) {
@@ -569,9 +611,12 @@
           .join('\n\n');
       }
       anunciarRespostaChat(textoCompleto);
-      if (!partes.length) return;
+      if (!partes.length) {
+        removerIndicadorDigitando(digitandoPendente);
+        return;
+      }
 
-      var semEspera = partes.length === 1 || prefereMenosMovimento();
+      var semEspera = prefereMenosMovimento();
       var estado = {
         respostaId: String(++proximaRespostaChatId),
         partes: partes,
@@ -590,33 +635,18 @@
       }
 
       function removerDigitando() {
-        if (estado.digitando && estado.digitando.parentNode) {
-          estado.digitando.parentNode.removeChild(estado.digitando);
-        }
+        removerIndicadorDigitando(estado.digitando);
         estado.digitando = null;
       }
 
       function mostrarDigitando(ms) {
-        removerDigitando();
-        var indicador = document.createElement('div');
-        indicador.className = 'chat-digitando';
-        indicador.setAttribute('aria-hidden', 'true');
-        indicador.setAttribute('data-espera-ms', String(ms));
-        var texto = document.createElement('span');
-        texto.className = 'chat-digitando-texto';
-        texto.textContent = 'Assistente de IA digitando';
-        indicador.appendChild(texto);
-        var pontos = document.createElement('span');
-        pontos.className = 'chat-digitando-pontos';
-        pontos.setAttribute('aria-hidden', 'true');
-        for (var i = 0; i < 3; i += 1) {
-          var ponto = document.createElement('span');
-          ponto.textContent = '.';
-          pontos.appendChild(ponto);
+        if (estado.digitando && estado.digitando.parentNode) {
+          estado.digitando.setAttribute('data-espera-ms', String(ms));
+          return;
         }
-        indicador.appendChild(pontos);
-        mensagens.appendChild(indicador);
-        estado.digitando = indicador;
+        removerDigitando();
+        estado.digitando = criarIndicadorDigitando(ms);
+        mensagens.appendChild(estado.digitando);
       }
 
       function finalizar() {
@@ -677,6 +707,7 @@
       };
 
       if (semEspera) {
+        removerIndicadorDigitando(digitandoPendente);
         var noFimInicio = usuarioNoFimChat();
         partes.forEach(function (segmentos, indice) {
           estado.indice = indice;
@@ -691,9 +722,23 @@
         return;
       }
 
+      var noFimAntesPrimeira = usuarioNoFimChat();
+      if (digitandoPendente && digitandoPendente.parentNode) {
+        estado.digitando = digitandoPendente;
+        estado.digitando.setAttribute('data-espera-ms', String(CHAT_ESPERA_ENTRE_PARTES_MS));
+      } else {
+        mostrarDigitando(CHAT_ESPERA_ENTRE_PARTES_MS);
+      }
+      rolarChatSeNoFim(noFimAntesPrimeira);
       revelacaoAtual = estado;
-      revelarParte(0);
-      agendarProxima();
+      var esperaPrimeira = Math.max(0, CHAT_ESPERA_ENTRE_PARTES_MS - Math.max(0, Date.now() - enviadoEm));
+      estado.timer = window.setTimeout(function () {
+        estado.timer = null;
+        if (estado.completo) return;
+        removerDigitando();
+        revelarParte(0);
+        agendarProxima();
+      }, esperaPrimeira);
     }
 
     function adicionarMensagem(texto, tipo, segmentos, links) {
@@ -752,10 +797,17 @@
       if (cfg.mostrarUsuario !== false) adicionarMensagem(texto, 'usuario');
       enviando = true;
       if (botaoEnviar) botaoEnviar.disabled = true;
-      var pensando = adicionarMensagem('Assistente de IA digitando...', 'pensando');
-      if (pensando) pensando.setAttribute('aria-hidden', 'true');
+      var enviadoEm = Date.now();
+      var pensando = null;
+      if (!prefereMenosMovimento()) {
+        pensando = criarIndicadorDigitando(CHAT_ESPERA_ENTRE_PARTES_MS);
+        var noFimEnvio = usuarioNoFimChat();
+        mensagens.appendChild(pensando);
+        rolarChatSeNoFim(noFimEnvio);
+      }
       function finalizar() {
-        if (pensando && pensando.parentNode) pensando.remove();
+        removerIndicadorDigitando(pensando);
+        pensando = null;
         enviando = false;
         if (botaoEnviar && !input.disabled) botaoEnviar.disabled = false;
       }
@@ -765,7 +817,7 @@
         body: JSON.stringify({
           mensagem: texto,
           contexto: {
-            historico: contextoChat.historico.slice(-4),
+            historico: contextoChat.historico.slice(-8),
             resumo: contextoChat.resumo,
           },
         }),
@@ -776,12 +828,14 @@
           });
         })
         .then(function (resultado) {
-          if (pensando && pensando.parentNode) pensando.remove();
           if (resultado.ok && resultado.dados && typeof resultado.dados.resposta === 'string') {
-            revelarRespostaChat(resultado.dados);
+            revelarRespostaChat(resultado.dados, { digitando: pensando, enviadoEm: enviadoEm });
+            pensando = null;
             registrarContextoChat(texto, resultado.dados.resposta, resultado.dados.contexto_resumo);
             return;
           }
+          removerIndicadorDigitando(pensando);
+          pensando = null;
           var erro = (resultado.dados && resultado.dados.erro) || {};
           var tipoErro = String(erro.tipo || '');
           var codigo = String(erro.codigo || '');
@@ -815,7 +869,8 @@
           mostrarErroComRetry(mensagemErro, texto);
         })
         .catch(function () {
-          if (pensando && pensando.parentNode) pensando.remove();
+          removerIndicadorDigitando(pensando);
+          pensando = null;
           mostrarErroComRetry('Sem conexão com o assistente agora. Verifique sua internet e tente novamente.', texto);
         })
         .finally(finalizar);

@@ -40,7 +40,7 @@ async function iniciarServidorModelos(roteiroInicial = {}) {
       }
       const conteudo = regra.modo === 'sem_resposta'
         ? 'SEM_RESPOSTA'
-        : regra.resposta || 'Resposta de teste do modelo.';
+        : regra.resposta || 'Resposta de teste do assistente.';
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ choices: [{ message: { content: conteudo }, finish_reason: 'stop' }] }));
     });
@@ -122,7 +122,7 @@ test('AB-025: resposta direta não chama modelo; primeiro modelo responde sem ch
     const primeira = await c.postJson('/chat', { _csrf: token, mensagem: 'Quero um resumo criativo sobre robótica espacial' });
     assert.equal(primeira.status, 200);
     assert.equal(primeira.json.fonte, 'model');
-    assert.equal(primeira.json.resposta, 'Resposta de teste do modelo.');
+    assert.equal(primeira.json.resposta, 'Resposta de teste do assistente.');
     assert.deepEqual(servidor.estado.chamadas.map((x) => x.modelo), ['free-alfa']);
     assert.doesNotMatch(JSON.stringify(primeira.json), /free-alfa|free-beta|pago-gama|segredo_ab025|openai/i);
 
@@ -151,7 +151,7 @@ test('AB-025: fallback por cota vai do primeiro ao segundo e só usa o terceiro 
     const segunda = await c.postJson('/chat', { _csrf: token, mensagem: 'Quero um resumo criativo sobre robótica espacial' });
     assert.equal(segunda.status, 200);
     assert.equal(segunda.json.fonte, 'model');
-    assert.equal(segunda.json.resposta, 'Resposta de teste do modelo.');
+    assert.equal(segunda.json.resposta, 'Resposta de teste do assistente.');
     assert.deepEqual(servidor.estado.chamadas.map((x) => x.modelo), ['free-alfa', 'free-beta']);
     assert.doesNotMatch(JSON.stringify(segunda.json), /free-alfa|free-beta|pago-gama|segredo_ab025/i);
 
@@ -162,7 +162,7 @@ test('AB-025: fallback por cota vai do primeiro ao segundo e só usa o terceiro 
     const terceira = await c.postJson('/chat', { _csrf: token, mensagem: 'Outra pergunta nova sobre robótica lunar' });
     assert.equal(terceira.status, 200);
     assert.equal(terceira.json.fonte, 'model');
-    assert.equal(terceira.json.resposta, 'Resposta de teste do modelo.');
+    assert.equal(terceira.json.resposta, 'Resposta de teste do assistente.');
     assert.deepEqual(servidor.estado.chamadas.map((x) => x.modelo), ['free-alfa', 'free-beta', 'pago-gama']);
     assert.doesNotMatch(JSON.stringify(terceira.json), /free-alfa|free-beta|pago-gama|segredo_ab025/i);
   } finally {
@@ -262,7 +262,7 @@ test('AB-025: pergunta com fallback conta uma vez no limite interno do visitante
     const token = await tokenChat(c);
     const primeira = await c.postJson('/chat', { _csrf: token, mensagem: 'Quero um resumo criativo sobre robótica espacial' });
     assert.equal(primeira.status, 200);
-    assert.equal(primeira.json.resposta, 'Resposta de teste do modelo.');
+    assert.equal(primeira.json.resposta, 'Resposta de teste do assistente.');
     const segunda = await c.postJson('/chat', { _csrf: token, mensagem: 'O que é o AideHandle?' });
     assert.equal(segunda.status, 429);
     assert.equal(segunda.json.erro.codigo, 'limite_chat');
@@ -285,7 +285,7 @@ test('AB-025: edição de FAQ e artigo atualiza a base de todas as instâncias c
     const motoresOriginais = entradaInicial.motores.map((m) => m.motor);
 
     const alvo = listarFaqAdmin(amb.db).flatMap((g) => g.perguntas).find((p) => p.pergunta === 'O que é o AideHandle?');
-    const novaResposta = 'O AideHandle conecta o assistente que você já usa; base atualizada para todos os modelos.';
+    const novaResposta = 'O AideHandle conecta o assistente que você já usa; resposta atualizada para todos os canais.';
     const editado = atualizarPerguntaFaq(
       amb.db,
       alvo.id,

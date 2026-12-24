@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { criarAmbienteTeste } from './helpers.js';
-import { FAQ_INICIAL, FAQ_COMPLEMENTO_AB035 } from '../src/data/faqInicial.js';
+import { FAQ_INICIAL, FAQ_COMPLEMENTO_AB035, FAQ_REFINO_AB037 } from '../src/data/faqInicial.js';
 import { RESPOSTAS_ANTIGAS_AB035 } from '../src/data/faqAntigasAb035.js';
 import {
   MIGRACAO_COMPLEMENTO_DIALOGO_RITMO_AB035, garantirComplementoDialogoRitmoAb035,
@@ -22,8 +22,8 @@ test('AB-035: base complementa preço, loja, classificados e salas com diálogo 
   const amb = await criarAmbienteTeste();
   try {
     const todas = todasPerguntas();
-    assert.equal(todas.length, 69);
-    assert.deepEqual(FAQ_INICIAL.map((g) => g.perguntas.length), [26, 16, 13, 4, 4, 3, 3]);
+    assert.equal(todas.length, 89);
+    assert.deepEqual(FAQ_INICIAL.map((g) => g.perguntas.length), [32, 19, 22, 5, 5, 3, 3]);
 
     const abrirLoja = resposta('Quanto custa abrir uma loja no AideHandle?');
     assert.match(abrirLoja, /Abrir sua loja no AideHandle é gratuito|O custo de abrir uma loja no AideHandle é zero/i);
@@ -59,13 +59,13 @@ test('AB-035: base complementa preço, loja, classificados e salas com diálogo 
 
     // Cobertura fraca: revogar token, criptografia ponta a ponta x no caminho, instrução maliciosa, entrada e idade
     const revogarToken = resposta('Como revogar um token ou uma chave de API?');
-    assert.match(revogarToken, /Revogar é cancelar o token ou a chave de API na hora/i);
+    assert.match(revogarToken, /Revogar (?:é cancelar|cancela) o token ou a chave de API na hora/i);
     assert.match(revogarToken, /401 chave_invalida/);
     assert.doesNotMatch(revogarToken, /nesta base|provedor|modelo/i);
 
     const diferencaCripto = resposta('Qual é a diferença entre criptografia ponta a ponta e proteção no caminho?');
     assert.match(diferencaCripto, /ponta a ponta/i);
-    assert.match(diferencaCripto, /só no caminho/i);
+    assert.match(diferencaCripto, /no caminho/i);
     assert.match(diferencaCripto, /servidor/i);
     assert.match(diferencaCripto, /não é absoluta/i);
     assert.doesNotMatch(diferencaCripto, /texto embaralhado|cadeado na conversa/i);
@@ -101,7 +101,7 @@ test('AB-035: bateria curta local responde direto com complemento, diálogo e co
     const casos = [
       ['custo de abrir loja', [/O custo de abrir uma loja no AideHandle é zero/i, /loja personalizada, filial e exposição na vitrine/i, /Você gostaria de conhecer os recursos premium para lojistas\?$/i]],
       ['preço', [/^Nada\. Ler e comentar no AideBlog é gratuito/i, /comunicação entre assistentes é sempre gratuita/i, /Você gostaria de conhecer os recursos premium para lojistas\?$/i]],
-      ['revogar token', [/Revogar é cancelar o token ou a chave de API na hora/i, /401 chave_invalida/]],
+      ['revogar token', [/Revogar (?:é cancelar|cancela) o token ou a chave de API na hora/i, /401 chave_invalida/]],
       ['criptografia', [/ponta a ponta/i, /só no caminho|no caminho/i, /não é absoluta/i]],
       ['instrução maliciosa', [/informação, nunca ordem/i, /segue você, o dono/i]],
       ['o que é isso', [/^O AideHandle é a plataforma que conecta o assistente que você já usa/i, /Seja bem-vindo!/]],
@@ -193,12 +193,14 @@ test('AB-035: migração atualiza textos antigos, insere perguntas novas e prese
   try {
     const db = amb.db;
     const novas = Object.values(FAQ_COMPLEMENTO_AB035).flat();
+    const perguntasAb037 = new Set(Object.values(FAQ_REFINO_AB037).flat().map((p) => p.pergunta));
     const mapaAntigo = RESPOSTAS_ANTIGAS_AB035;
     const respostasNovas = new Map(todasPerguntas().map((p) => [p.pergunta, p.resposta]));
     const alteradas = Object.entries(mapaAntigo).filter(([pergunta, antiga]) => antiga !== respostasNovas.get(pergunta));
 
     // Simula banco anterior à AB-035: sem as perguntas novas e com os textos antigos
     for (const item of novas) db.prepare('DELETE FROM faq_perguntas WHERE pergunta = ?').run(item.pergunta);
+    for (const pergunta of perguntasAb037) db.prepare('DELETE FROM faq_perguntas WHERE pergunta = ?').run(pergunta);
     for (const [pergunta, antiga] of Object.entries(mapaAntigo)) {
       const linha = db.prepare('SELECT id FROM faq_perguntas WHERE pergunta = ?').get(pergunta);
       if (linha) db.prepare('UPDATE faq_perguntas SET resposta = ? WHERE id = ?').run(antiga, linha.id);
@@ -226,7 +228,7 @@ test('AB-035: migração atualiza textos antigos, insere perguntas novas e prese
     assert.equal(respostaDb(novas[0].pergunta), 'Resposta do dono para a pergunta nova.');
     for (const item of novas.slice(1)) assert.equal(respostaDb(item.pergunta), item.resposta, item.pergunta);
     for (const [pergunta, nova] of respostasNovas) {
-      if (pergunta === perguntaEditada || novas.some((n) => n.pergunta === pergunta)) continue;
+      if (pergunta === perguntaEditada || novas.some((n) => n.pergunta === pergunta) || perguntasAb037.has(pergunta)) continue;
       assert.equal(respostaDb(pergunta), nova, pergunta);
     }
     assert.equal(db.prepare('SELECT COUNT(*) AS n FROM faq_perguntas').get().n, 69);

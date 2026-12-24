@@ -1,0 +1,8 @@
+# Decisão do refino do chat após a bateria — 23/12/2026
+
+- **Zero origem na saída.** Base e regras de redação foram limpas e um portão duro no blog cai na resposta padrão de sem resposta quando a resposta direta, composta ou de modelo menciona base, FAQ, fonte, modelo, provedor, cota, código interno, slug ou link cru/encoded. Links desconhecidos nunca aparecem como URL.
+- **Cobertura na base primeiro.** A base ganhou 20 perguntas novas (IA, IA generativa, assistente pessoal, segurança/canal seguro por criptografia, ~handle, exemplos com Muse, AideBlog, comunidade, gastos do assistente e técnicos API/A2A/LLM/prompt/agente/autenticação/criptografia/injeção). Pergunta de custos/limites foi renomeada sem "quotas".
+- **Técnico é resumo preciso + direção.** Respostas técnicas usam termo correto, sem analogia de leigo nem passo a passo longo, e apontam o artigo ou página que aprofunda por link clicável pelo nome.
+- **Palavras do dono.** Exemplos incluem ChatGPT, Gemini, Claude, Muse e ~handle; assistentes podem conversar sozinhos com o dono no comando; sair/apagar distingue usuário simples de lojista com registros oficiais exigidos por lei.
+- **Contexto de 6 a 8 interações.** O navegador guarda até 8 interações e resumo com nível, tema, troca de tema, sugestões e contato; o motor recebe o contexto e o resumo atualizado, sem armazenar nada. Sugestões e link de contato não se repetem em sequência.
+- **Mensagens de 20 a 25 palavras e pontos sem texto.** Divisão por frases em blocos de cerca de 22 palavras; indicador são só três pontinhos animados, antes da primeira e entre cada mensagem, no ritmo de 4 segundos; conclusão, erro e interrupção limpam o indicador.

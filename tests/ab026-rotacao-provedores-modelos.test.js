@@ -72,7 +72,7 @@ async function iniciarProvedoresFalsos(roteiroInicial = {}) {
       }
       const conteudo = regra.modo === 'sem_resposta'
         ? 'SEM_RESPOSTA'
-        : regra.resposta || 'Resposta de teste do modelo.';
+        : regra.resposta || 'Resposta de teste do assistente.';
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({
         choices: [{ message: { content: conteudo }, finish_reason: 'stop' }],
@@ -237,7 +237,7 @@ test('AB-026: resposta direta não chama modelo; primeiro candidato responde e n
     const criativa = await c.postJson('/chat', { _csrf: token, mensagem: 'Quero um resumo criativo sobre robótica espacial' });
     assert.equal(criativa.status, 200);
     assert.equal(criativa.json.fonte, 'model');
-    assert.equal(criativa.json.resposta, 'Resposta de teste do modelo.');
+    assert.equal(criativa.json.resposta, 'Resposta de teste do assistente.');
     assert.deepEqual(modelosDasChamadas(servidor), ['1:modelo-g1-1']);
     assert.equal(servidor.estado.chamadas[0].headers.authorization, `Bearer ${CHAVE_G1}`);
     assert.doesNotMatch(
@@ -448,7 +448,7 @@ test('AB-026: candidato em espera é pulado na pergunta seguinte e volta à posi
 
     amb.avancar(9000);
     servidor.estado.chamadas.length = 0;
-    servidor.estado.roteiro['modelo-g1-1'] = { modo: 'ok', resposta: 'Resposta do modelo 1 de volta.' };
+    servidor.estado.roteiro['modelo-g1-1'] = { modo: 'ok', resposta: 'Resposta do assistente 1 de volta.' };
     const aindaEspera = await c.postJson('/chat', { _csrf: token, mensagem: 'Mais uma pergunta nova sobre robótica solar' });
     assert.equal(aindaEspera.status, 200);
     assert.deepEqual(modelosDasChamadas(servidor), ['1:modelo-g1-2']);
@@ -457,7 +457,7 @@ test('AB-026: candidato em espera é pulado na pergunta seguinte e volta à posi
     servidor.estado.chamadas.length = 0;
     const voltou = await c.postJson('/chat', { _csrf: token, mensagem: 'Pergunta nova sobre robótica marciana' });
     assert.equal(voltou.status, 200);
-    assert.equal(voltou.json.resposta, 'Resposta do modelo 1 de volta.');
+    assert.equal(voltou.json.resposta, 'Resposta do assistente 1 de volta.');
     assert.deepEqual(modelosDasChamadas(servidor), ['1:modelo-g1-1']);
   } finally {
     await amb.fechar();

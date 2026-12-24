@@ -217,7 +217,7 @@ async function principal() {
       const pergunta = json?.messages?.at(-1)?.content || '';
       const conteudo = /bolo de cenoura|xilofone/i.test(pergunta)
         ? 'SEM_RESPOSTA'
-        : 'Resposta de teste do modelo para: ' + pergunta;
+        : 'Resposta de teste do assistente para: ' + pergunta;
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ choices: [{ message: { content: conteudo } }] }));
     });
@@ -672,7 +672,7 @@ async function principal() {
     const faqJson = await respFaqJson.json();
     assert.equal(faqJson.site, 'aidehandle');
     const perguntasFaqJson = faqJson.grupos.flatMap((g) => g.perguntas);
-    assert.equal(perguntasFaqJson.length, 69);
+    assert.equal(perguntasFaqJson.length, 89);
     assert.ok(perguntasFaqJson.every((p) => ['blog', 'aidehandle', 'ambos'].includes(p.destino)));
     assert.match(perguntasFaqJson.find((p) => p.pergunta === 'Como falo com a equipe?').resposta, /página de Contato do AideHandle/);
     const respFaq304 = await fetch(`${amb.baseUrl}/faq.json`, { headers: { 'If-None-Match': etagFaqJson } });
@@ -752,10 +752,12 @@ async function principal() {
     const cardsLinks = page.locator(`#chat-mensagens .chat-msg-assistente.chat-parte[data-chat-resposta="${respostaLinks.id}"]`);
     assert.match(respostaLinks.texto, /em Conectar seu assistente e siga o passo a passo/);
     assert.doesNotMatch(respostaLinks.texto, /https:\/\/aidehandle\.com\/conectar|\[Conectar seu assistente\]/);
-    assert.equal(await cardsLinks.locator('a.chat-link').count(), 1);
-    const linkConectar = cardsLinks.locator('a.chat-link').nth(0);
+    assert.equal(await cardsLinks.locator('a.chat-link').count(), 2);
+    const linkConectar = cardsLinks.locator('a.chat-link', { hasText: 'Conectar seu assistente' });
+    assert.equal(await linkConectar.count(), 1);
     assert.equal(await linkConectar.getAttribute('href'), 'https://aidehandle.com/conectar');
     assert.equal(await linkConectar.innerText(), 'Conectar seu assistente');
+    assert.equal(await cardsLinks.locator('a.chat-link', { hasText: 'página de Contato' }).getAttribute('href'), '/contato');
     assert.equal(await linkConectar.getAttribute('target'), '_blank');
     assert.match(await linkConectar.getAttribute('rel'), /noopener noreferrer/);
     assert.equal((await ultimaRespostaChat(page)).qtd >= 1, true);
@@ -814,9 +816,10 @@ async function principal() {
     assert.match(respostaBlog.texto, /aprova a publicação/);
     assert.equal(groqChamadas.length, 1, 'perguntas diretas da base não chamam o modelo');
     const contextoApos5 = await page.evaluate(() => JSON.parse(localStorage.getItem('aideblog-chat-contexto') || 'null'));
-    assert.equal(contextoApos5.historico.length, 4);
-    assert.equal(contextoApos5.historico[0].pergunta, 'Por onde começo no AideBlog e no AideHandle?');
-    assert.equal(contextoApos5.historico[3].pergunta, 'como posso publicar um artigo?');
+    assert.equal(contextoApos5.historico.length, 5);
+    assert.equal(contextoApos5.historico[0].pergunta, 'O que é o AideHandle?');
+    assert.equal(contextoApos5.historico[4].pergunta, 'como posso publicar um artigo?');
+    assert.equal(typeof contextoApos5.resumo.mudou_tema, 'boolean');
 
     // AB-029: erro de limite é acolhedor, sem contagem regressiva e sem bloquear campos
     await page.fill('#chat-input', 'Mais uma pergunta');
@@ -989,7 +992,11 @@ async function principal() {
     filaRespostasAb029.push({ dados: respostaMockAb029(partesAprovadas, { semResposta: true }) });
     await pageAb.fill('#chat-input', 'Pergunta com sugestão e temas?');
     await pageAb.click('#chat-form button[type="submit"]');
-    await pageAb.waitForFunction(() => document.querySelectorAll('#chat-mensagens .chat-msg-assistente.chat-parte').length >= 1);
+    assert.equal(await pageAb.locator('.chat-digitando').count(), 1, 'pontos aparecem assim que a pergunta é enviada');
+    assert.equal((await pageAb.locator('.chat-digitando').innerText()).trim(), '...');
+    assert.doesNotMatch(await pageAb.locator('.chat-digitando').innerText(), /Assistente|digitando/i);
+    await pageAb.waitForFunction(() => document.querySelectorAll('#chat-mensagens .chat-msg-assistente.chat-parte').length === 0, { timeout: 2000 });
+    await pageAb.waitForFunction(() => document.querySelectorAll('#chat-mensagens .chat-msg-assistente.chat-parte').length >= 1, { timeout: 6500 });
     const primeiroCardAb029 = cardsAb029().last();
     const idRespostaAb029 = await primeiroCardAb029.getAttribute('data-chat-resposta');
     assert.equal(await cardsDaResposta(idRespostaAb029).count(), 1);
@@ -1001,7 +1008,8 @@ async function principal() {
     assert.match(await primeiroCardAb029.innerText(), /Desculpe, infelizmente ainda não tenho essa informação\./);
     const digitandoAb029 = pageAb.locator('.chat-digitando');
     assert.equal(await digitandoAb029.count(), 1);
-    assert.match(await digitandoAb029.innerText(), /Assistente de IA digitando\.\.\./);
+    assert.equal((await digitandoAb029.innerText()).trim(), '...');
+    assert.doesNotMatch(await digitandoAb029.innerText(), /Assistente|digitando/i);
     assert.equal(await digitandoAb029.getAttribute('data-espera-ms'), '4000');
     assert.equal(await digitandoAb029.getAttribute('aria-hidden'), 'true');
     assert.equal(await digitandoAb029.locator('.chat-digitando-pontos span').count(), 3);
@@ -1058,7 +1066,7 @@ async function principal() {
     assert.equal(await cardCurtoAb029.getAttribute('data-chat-revelando'), 'false');
     assert.equal(await pageAb.locator('.chat-digitando').count(), 0);
     assert.equal((await cardCurtoAb029.innerText()).trim(), 'Resposta curta imediata.');
-    assert.ok(Date.now() - inicioCurtaAb029 < 1000, 'resposta curta não deve ter espera artificial');
+    assert.ok(Date.now() - inicioCurtaAb029 >= 3200 && Date.now() - inicioCurtaAb029 < 6500, 'primeira mensagem aparece no ritmo de 4 s');
 
     // Nova pergunta durante a revelação completa a anterior na hora, em cards separados, antes de processar a nova
     const anteriorLonga = [
@@ -1134,9 +1142,14 @@ async function principal() {
       const ultimo = cards[cards.length - 1];
       return cards.length > qtd && ultimo && /IA é a sigla de inteligência artificial/.test(ultimo.innerText);
     }, qtdCardsAntesIA);
-    const mensagemAposErro = cardsAb029().last();
-    const idAposErro = await mensagemAposErro.getAttribute('data-chat-resposta');
-    assert.equal(await cardsDaResposta(idAposErro).count(), 1);
+    const cardInicialAposErro = cardsAb029().last();
+    const idAposErro = await cardInicialAposErro.getAttribute('data-chat-resposta');
+    await pageAb.waitForFunction((id) => {
+      const cards = [...document.querySelectorAll(`#chat-mensagens .chat-msg-assistente.chat-parte[data-chat-resposta="${id}"]`)];
+      return cards.length >= 1 && cards.every((card) => card.getAttribute('data-chat-revelando') === 'false');
+    }, idAposErro, { timeout: 12000 });
+    const mensagemAposErro = cardsDaResposta(idAposErro).last();
+    assert.ok((await cardsDaResposta(idAposErro).count()) >= 1);
     assert.equal(await mensagemAposErro.getAttribute('data-chat-revelando'), 'false');
 
     // Celular, temas escuro e claro: mesmo ritmo de 4 s, cards separados, "..." digitando e sem overflow
@@ -1156,7 +1169,8 @@ async function principal() {
     assert.equal(await cardsDaResposta(idMobileDark).count(), 1);
     assert.equal(await cardMobileDark.getAttribute('data-chat-revelando'), 'true');
     assert.equal(await pageAb.locator('.chat-digitando').count(), 1);
-    assert.match(await pageAb.locator('.chat-digitando').innerText(), /Assistente de IA digitando\.\.\./);
+    assert.equal((await pageAb.locator('.chat-digitando').innerText()).trim(), '...');
+    assert.doesNotMatch(await pageAb.locator('.chat-digitando').innerText(), /Assistente|digitando/i);
     const inicioEsperaMobile = Date.now();
     await pageAb.waitForFunction((id) => {
       const cards = [...document.querySelectorAll(`#chat-mensagens .chat-msg-assistente.chat-parte[data-chat-resposta="${id}"]`)];
@@ -1268,7 +1282,7 @@ async function principal() {
       await pageAb032.waitForFunction((qtd) => {
         const lista = document.querySelectorAll('#chat-mensagens .chat-msg-assistente');
         return lista.length > qtd && /IA é a sigla de inteligência artificial/.test(lista[lista.length - 1].innerText);
-      }, antes, { timeout: 5000 });
+      }, antes, { timeout: 8500 });
       assert.equal(await pageAb032.locator('#chat-painel').isVisible(), true, `${tema}: conversa aberta`);
       await pageAb032.click('#chatbtn');
       assert.equal(await pageAb032.locator('#chat-painel').isVisible(), false, `${tema}: clique no robô aberto fecha o chat`);
@@ -1302,13 +1316,174 @@ async function principal() {
       await pageAb032.waitForFunction((qtd) => {
         const lista = document.querySelectorAll('#chat-mensagens .chat-msg-assistente');
         return lista.length > qtd && /IA é a sigla de inteligência artificial/.test(lista[lista.length - 1].innerText);
-      }, antesCel, { timeout: 5000 });
+      }, antesCel, { timeout: 8500 });
       const overflowAb032 = await pageAb032.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
       assert.ok(overflowAb032 <= 2, `${tema} celular: overflow horizontal ${overflowAb032}px`);
       await pageAb032.click('#chatbtn');
       await conferirBotaoAb032(tema, { aberto: false });
     }
     await contextoAb032.close();
+
+    // AB-037: pontos sem texto antes e entre mensagens no ritmo de 4 s, mensagens de 20 a 25 palavras e diálogo com contexto
+    const contextoAb037 = await navegador.newContext({ viewport: { width: 1366, height: 900 }, locale: 'pt-BR' });
+    const pageAb037 = await contextoAb037.newPage();
+    pageAb037.on('console', (msg) => {
+      if (msg.type() === 'error') errosConsole.push(`${pageAb037.url()} :: ${msg.text()}`);
+    });
+    pageAb037.on('pageerror', (erro) => errosPagina.push(`${pageAb037.url()} :: ${erro.message}`));
+    await pageAb037.addInitScript(() => {
+      const historico = Array.from({ length: 10 }, (_, i) => ({
+        pergunta: `Pergunta antiga ${i + 1}`,
+        resposta: `Resposta antiga ${i + 1}`,
+      }));
+      localStorage.setItem('aideblog-chat-contexto', JSON.stringify({
+        historico,
+        resumo: { nivel: 'simples', tema: 'Assistente', tema_anterior: '', mudou_tema: false, topicos_sugeridos: [], contato_sugerido: false },
+      }));
+    });
+    const filaAb037 = [];
+    const corposAb037 = [];
+    await pageAb037.route('**/chat', async (route) => {
+      if (route.request().method() !== 'POST') return route.continue();
+      try { corposAb037.push(JSON.parse(route.request().postData() || '{}')); } catch { corposAb037.push({}); }
+      const proxima = filaAb037.shift();
+      if (!proxima) return route.continue();
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify(proxima.dados),
+      });
+    });
+    const parteAb037A = 'Abrir sua loja no AideHandle é gratuito: seu assistente atende clientes, responde dúvidas do catálogo e acompanha pedidos dentro das regras que você definir.';
+    const parteAb037B = 'Para crescer, há recursos pagos para lojistas: loja personalizada, filial e exposição na vitrine. Você gostaria de conhecer os recursos premium para lojistas?';
+    const parteAb037C = 'Os recursos premium para lojistas são loja personalizada, filial e exposição na vitrine, opcionais para ajudar sua loja a vender mais e atender melhor.';
+    const contarPalavrasAb037 = (texto) => (String(texto).match(/[\p{L}\p{N}][\p{L}\p{N}'’-]*/gu) || []).length;
+    const cardsAb037 = () => pageAb037.locator('#chat-mensagens .chat-msg-assistente.chat-parte');
+
+    await pageAb037.goto(`${amb.baseUrl}/faq`, { waitUntil: 'networkidle' });
+    await pageAb037.emulateMedia({ reducedMotion: 'no-preference' });
+    await pageAb037.click('#chatbtn');
+    filaAb037.push({ dados: respostaMockAb029([parteAb037A, parteAb037B]) });
+    await pageAb037.fill('#chat-input', 'custo de abrir loja?');
+    const inicioAb037 = Date.now();
+    await pageAb037.click('#chat-form button[type="submit"]');
+    const digitandoInicioAb037 = pageAb037.locator('.chat-digitando');
+    assert.equal(await digitandoInicioAb037.count(), 1);
+    assert.equal((await digitandoInicioAb037.innerText()).trim(), '...');
+    assert.doesNotMatch(await digitandoInicioAb037.innerText(), /Assistente|IA|digitando/i);
+    assert.equal(await digitandoInicioAb037.locator('.chat-digitando-texto').count(), 0);
+    assert.equal(await cardsAb037().count(), 0, 'pontos aparecem antes da primeira mensagem');
+    await pageAb037.waitForFunction(() => document.querySelectorAll('#chat-mensagens .chat-msg-assistente.chat-parte').length >= 1, { timeout: 6500 });
+    const esperaPrimeiraAb037 = Date.now() - inicioAb037;
+    assert.ok(esperaPrimeiraAb037 >= 3300 && esperaPrimeiraAb037 <= 5600, `primeira mensagem fora do ritmo de 4 s: ${esperaPrimeiraAb037}ms`);
+    const primeiroAb037 = cardsAb037().last();
+    const idAb037 = await primeiroAb037.getAttribute('data-chat-resposta');
+    const cardsRespAb037 = () => pageAb037.locator(`#chat-mensagens .chat-msg-assistente.chat-parte[data-chat-resposta="${idAb037}"]`);
+    assert.equal(await cardsRespAb037().count(), 1);
+    assert.equal(await primeiroAb037.getAttribute('data-chat-revelando'), 'true');
+    assert.ok(contarPalavrasAb037(await primeiroAb037.innerText()) >= 20 && contarPalavrasAb037(await primeiroAb037.innerText()) <= 25, 'primeira mensagem entre 20 e 25 palavras');
+    const digitandoMeioAb037 = pageAb037.locator('.chat-digitando');
+    assert.equal(await digitandoMeioAb037.count(), 1);
+    assert.equal((await digitandoMeioAb037.innerText()).trim(), '...');
+    assert.doesNotMatch(await digitandoMeioAb037.innerText(), /Assistente|IA|digitando/i);
+    const inicioEntreAb037 = Date.now();
+    await pageAb037.waitForFunction((id) => document.querySelectorAll(`#chat-mensagens .chat-msg-assistente.chat-parte[data-chat-resposta="${id}"]`).length >= 2, idAb037, { timeout: 6500 });
+    const esperaEntreAb037 = Date.now() - inicioEntreAb037;
+    assert.ok(esperaEntreAb037 >= 3300 && esperaEntreAb037 <= 5600, `mensagens fora do ritmo de 4 s: ${esperaEntreAb037}ms`);
+    await pageAb037.waitForFunction((id) => {
+      const cards = [...document.querySelectorAll(`#chat-mensagens .chat-msg-assistente.chat-parte[data-chat-resposta="${id}"]`)];
+      return cards.length === 2 && cards.every((card) => card.getAttribute('data-chat-revelando') === 'false');
+    }, idAb037, { timeout: 6500 });
+    assert.equal(await pageAb037.locator('.chat-digitando').count(), 0, 'pontos somem ao concluir');
+    const textosAb037 = (await cardsRespAb037().allInnerTexts()).map((t) => t.trim());
+    assert.deepEqual(textosAb037, [parteAb037A, parteAb037B]);
+    assert.ok(textosAb037.every((texto) => contarPalavrasAb037(texto) >= 20 && contarPalavrasAb037(texto) <= 25), 'mensagens entre 20 e 25 palavras');
+    const caixasAb037 = await cardsRespAb037().evaluateAll((cards) => cards.map((c) => { const r = c.getBoundingClientRect(); return { top: r.top, bottom: r.bottom }; }));
+    assert.ok(caixasAb037[1].top > caixasAb037[0].bottom - 0.5, 'mensagens em cards separados');
+    assert.match(await pageAb037.locator('#chat-anuncio').innerText(), /custo|recursos pagos|loja personalizada/i);
+    assert.equal(await pageAb037.evaluate(() => document.getElementById('chat-mensagens').contains(document.activeElement)), false, 'mensagens não roubam foco');
+    assert.equal(corposAb037.length, 1);
+    assert.equal(corposAb037[0].contexto.historico.length, 8, 'contexto entrega as últimas 8 interações');
+    assert.ok('mudou_tema' in corposAb037[0].contexto.resumo);
+
+    // Resposta seguinte continua o diálogo e o contexto enviado carrega a pergunta anterior
+    filaAb037.push({ dados: respostaMockAb029([parteAb037C]) });
+    await pageAb037.fill('#chat-input', 'sim');
+    await pageAb037.click('#chat-form button[type="submit"]');
+    await pageAb037.waitForFunction(() => document.querySelectorAll('#chat-mensagens .chat-msg-assistente.chat-parte').length >= 3, { timeout: 6500 });
+    assert.equal(corposAb037.length, 2);
+    const ultimoContextoAb037 = corposAb037[1].contexto.historico;
+    assert.equal(ultimoContextoAb037.length, 8);
+    assert.equal(ultimoContextoAb037[7].pergunta, 'custo de abrir loja?');
+    assert.match(ultimoContextoAb037[7].resposta, /recursos premium para lojistas/i);
+    await pageAb037.waitForFunction(() => {
+      const cards = [...document.querySelectorAll('#chat-mensagens .chat-msg-assistente.chat-parte')];
+      const ultimo = cards[cards.length - 1];
+      return ultimo && ultimo.getAttribute('data-chat-revelando') === 'false';
+    }, { timeout: 6500 });
+    assert.equal(await cardsAb037().count(), 3);
+    assert.equal(await pageAb037.locator('.chat-digitando').count(), 0);
+
+    // Celular: pontos sem texto antes e entre, 4 s, mensagens de 20 a 25 palavras e sem overflow
+    await pageAb037.setViewportSize({ width: 390, height: 844 });
+    await pageAb037.goto(`${amb.baseUrl}/faq`, { waitUntil: 'networkidle' });
+    await pageAb037.emulateMedia({ reducedMotion: 'no-preference' });
+    await pageAb037.click('#chatbtn');
+    filaAb037.push({ dados: respostaMockAb029([parteAb037A, parteAb037B]) });
+    await pageAb037.fill('#chat-input', 'custo de abrir loja?');
+    await pageAb037.click('#chat-form button[type="submit"]');
+    assert.equal(await pageAb037.locator('.chat-digitando').count(), 1);
+    assert.equal((await pageAb037.locator('.chat-digitando').innerText()).trim(), '...');
+    await pageAb037.waitForFunction(() => document.querySelectorAll('#chat-mensagens .chat-msg-assistente.chat-parte').length >= 1, { timeout: 6500 });
+    const cardMobileAb037 = cardsAb037().last();
+    const idMobileAb037 = await cardMobileAb037.getAttribute('data-chat-resposta');
+    assert.equal(await pageAb037.locator('.chat-digitando').count(), 1);
+    assert.equal((await pageAb037.locator('.chat-digitando').innerText()).trim(), '...');
+    await pageAb037.waitForFunction((id) => {
+      const cards = [...document.querySelectorAll(`#chat-mensagens .chat-msg-assistente.chat-parte[data-chat-resposta="${id}"]`)];
+      return cards.length === 2 && cards.every((card) => card.getAttribute('data-chat-revelando') === 'false');
+    }, idMobileAb037, { timeout: 9000 });
+    assert.equal(await pageAb037.locator('.chat-digitando').count(), 0);
+    const textosMobileAb037 = await pageAb037.locator(`#chat-mensagens .chat-msg-assistente.chat-parte[data-chat-resposta="${idMobileAb037}"]`).allInnerTexts();
+    assert.equal(textosMobileAb037.length, 2);
+    assert.ok(textosMobileAb037.every((texto) => contarPalavrasAb037(texto.trim()) >= 20 && contarPalavrasAb037(texto.trim()) <= 25));
+    const caixasMobileAb037 = await pageAb037.locator(`#chat-mensagens .chat-msg-assistente.chat-parte[data-chat-resposta="${idMobileAb037}"]`).evaluateAll((cards) => cards.map((c) => { const r = c.getBoundingClientRect(); return { top: r.top, bottom: r.bottom }; }));
+    assert.ok(caixasMobileAb037[1].top > caixasMobileAb037[0].bottom - 0.5, 'cards separados no celular');
+    const overflowAb037 = await pageAb037.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    assert.ok(overflowAb037 <= 2, `overflow horizontal no celular AB-037: ${overflowAb037}px`);
+    await contextoAb037.close();
+
+    // Diálogo real no servidor local: custo de abrir loja e "sim" continuam o assunto e guardam contexto de 6 a 8 interações
+    const contextoAb037Dialogo = await navegador.newContext({ viewport: { width: 1366, height: 900 }, locale: 'pt-BR' });
+    const pageDialogoAb037 = await contextoAb037Dialogo.newPage();
+    pageDialogoAb037.on('console', (msg) => {
+      if (msg.type() === 'error') errosConsole.push(`${pageDialogoAb037.url()} :: ${msg.text()}`);
+    });
+    pageDialogoAb037.on('pageerror', (erro) => errosPagina.push(`${pageDialogoAb037.url()} :: ${erro.message}`));
+    await pageDialogoAb037.goto(`${amb.baseUrl}/faq`, { waitUntil: 'networkidle' });
+    await pageDialogoAb037.emulateMedia({ reducedMotion: 'reduce' });
+    await pageDialogoAb037.click('#chatbtn');
+    await pageDialogoAb037.fill('#chat-input', 'custo de abrir loja');
+    await pageDialogoAb037.click('#chat-form button[type="submit"]');
+    await pageDialogoAb037.waitForFunction(() => {
+      const cards = [...document.querySelectorAll('#chat-mensagens .chat-msg-assistente.chat-parte')];
+      return cards.length >= 2 && /Você gostaria de conhecer os recursos premium para lojistas\?/.test(cards[cards.length - 1].innerText);
+    }, { timeout: 8000 });
+    const qtdCardsAntesSimAb037 = await pageDialogoAb037.locator('#chat-mensagens .chat-msg-assistente.chat-parte').count();
+    await pageDialogoAb037.fill('#chat-input', 'sim');
+    await pageDialogoAb037.click('#chat-form button[type="submit"]');
+    await pageDialogoAb037.waitForFunction((qtd) => {
+      const cards = [...document.querySelectorAll('#chat-mensagens .chat-msg-assistente.chat-parte')];
+      return cards.length > qtd && cards.slice(qtd).some((card) => /Os recursos premium para lojistas são loja personalizada, filial e exposição na vitrine/.test(card.innerText));
+    }, qtdCardsAntesSimAb037, { timeout: 8000 });
+    const contextoDialogoAb037 = await pageDialogoAb037.evaluate(() => JSON.parse(localStorage.getItem('aideblog-chat-contexto') || 'null'));
+    assert.equal(contextoDialogoAb037.historico.length, 2);
+    assert.equal(contextoDialogoAb037.historico[0].pergunta, 'custo de abrir loja');
+    assert.equal(contextoDialogoAb037.historico[1].pergunta, 'sim');
+    assert.match(contextoDialogoAb037.historico[1].resposta, /recursos premium para lojistas/i);
+    assert.equal(typeof contextoDialogoAb037.resumo.mudou_tema, 'boolean');
+    assert.ok(Array.isArray(contextoDialogoAb037.resumo.topicos_sugeridos));
+    await contextoAb037Dialogo.close();
 
     assert.deepEqual(errosPagina, [], `erros de página no navegador: ${errosPagina.join(' | ')}`);
     const errosConsoleInesperados = errosConsole.filter(

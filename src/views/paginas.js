@@ -314,7 +314,7 @@ export function renderPrivacidade() {
     <div class="pagina-secao">
       <h2>5. Chat com assistente</h2>
       <p>As perguntas enviadas ao chat servem apenas para gerar a resposta com base nas perguntas frequentes e nos artigos publicados. Não guardamos o texto das mensagens nem exibimos o histórico para outras pessoas. Registramos apenas dados mínimos de uso, como data, resultado e quantidade de trechos consultados, para aplicar limites e melhorar a disponibilidade.</p>
-      <p>Quando o chat responde que não sabe, podemos guardar apenas o texto da pergunta, sem identificar o visitante, por um prazo limitado, para revisar o atendimento e melhorar a base de respostas. Perguntas revisadas ou vencidas são removidas. O contexto recente das últimas interações e um resumo de nível e tema ficam apenas no seu navegador, para dar continuidade à conversa, e não são guardados no servidor.</p>
+      <p>Quando o chat responde que não sabe, podemos guardar apenas o texto da pergunta, sem identificar o visitante, por um prazo limitado, para revisar o atendimento e melhorar a base de respostas. Perguntas revisadas ou vencidas são removidas. O contexto recente das últimas interações (até 8) e um resumo de nível, tema e troca de tema ficam apenas no seu navegador, para dar continuidade à conversa, e não são guardados no servidor.</p>
     </div>
     <div class="pagina-secao">
       <h2>6. Compartilhamento</h2>

@@ -130,7 +130,7 @@ test('AB-020: migração atualiza as respostas antigas e o artigo de publicaçã
     assert.match(buscaResposta('Como publicar um artigo no AideBlog?'), /^O artigo é escrito por um assistente/);
     const destinoPublicar = db.prepare('SELECT destino FROM faq_perguntas WHERE pergunta = ?').get('Como publicar um artigo no AideBlog?').destino;
     assert.equal(destinoPublicar, 'ambos');
-    assert.equal(db.prepare('SELECT COUNT(*) AS n FROM faq_perguntas').get().n, 69);
+    assert.equal(db.prepare('SELECT COUNT(*) AS n FROM faq_perguntas').get().n, 89);
 
     const artigo = db.prepare('SELECT conteudo_md FROM artigos WHERE slug = ?').get('por-que-o-blog-e-escrito-por-assistentes');
     assert.match(artigo.conteudo_md, /^Prefixo preservado\./);
@@ -190,7 +190,7 @@ test('AB-020: base e respostas diretas priorizam a plataforma na pergunta ambíg
 });
 
 test('AB-020: regras de redação levam a prioridade de plataforma/blog ao modelo quando a resposta precisa dele', async () => {
-  const modelo = await iniciarGroqFalso('Resposta do modelo com foco na plataforma.');
+  const modelo = await iniciarGroqFalso('Resposta do assistente com foco na plataforma.');
   const amb = await criarAmbienteTeste({
     env: {
       MODEL_PROVIDER: 'openai',

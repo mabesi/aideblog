@@ -162,7 +162,7 @@ test('conteúdo para visitante: Sobre/Conectar/FAQ/Contato/footer sem tom de bas
     assert.match(faq.texto, /data-abrir-chat/);
     assert.doesNotMatch(faq.texto, /Markdown|RSS|newsletter|bastidor/i);
     const faqLd = extrairJsonLd(faq.texto).find((b) => b['@type'] === 'FAQPage');
-    assert.equal(faqLd.mainEntity.length, 69);
+    assert.equal(faqLd.mainEntity.length, 89);
 
     const contato = await c.get('/contato');
     assert.match(contato.texto, /Acessar o site AideHandle/);

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { criarAmbienteTeste, Cliente } from './helpers.js';
-import { FAQ_INICIAL, FAQ_COMPLEMENTO_AB035 } from '../src/data/faqInicial.js';
+import { FAQ_INICIAL, FAQ_COMPLEMENTO_AB035, FAQ_REFINO_AB037 } from '../src/data/faqInicial.js';
 import {
   PERGUNTA_PRECO_DUPLICADA_AB034, RESPOSTAS_ANTIGAS_AB034,
 } from '../src/data/faqAntigasAb034.js';
@@ -40,7 +40,7 @@ test('AB-034: base mantém preço unificado, perguntas de custo consistentes e o
   const amb = await criarAmbienteTeste();
   try {
     const todas = respostasDaBase();
-    assert.equal(todas.length, 69);
+    assert.equal(todas.length, 89);
     const dePreco = todas.filter((p) => /quanto custa|gratuito|[eé] gr[aá]tis/i.test(p.pergunta));
     assert.ok(dePreco.some((p) => p.pergunta === 'O AideHandle é gratuito? Quanto custa?'));
     assert.ok(dePreco.every((p) => /gratuit|recursos pagos/i.test(p.resposta)));
@@ -71,7 +71,7 @@ test('AB-034: base mantém preço unificado, perguntas de custo consistentes e o
     const json = await c.get('/faq.json');
     assert.equal(json.status, 200);
     const publicadas = json.json.grupos.flatMap((g) => g.perguntas);
-    assert.equal(publicadas.length, 69);
+    assert.equal(publicadas.length, 89);
     assert.equal(
       publicadas.find((p) => p.pergunta === 'O AideHandle é gratuito? Quanto custa?').resposta,
       APROVADAS['O AideHandle é gratuito? Quanto custa?'],
@@ -149,7 +149,10 @@ test('AB-034: migração atualiza os textos antigos, unifica a pergunta de preç
   const amb = await criarAmbienteTeste();
   try {
     const db = amb.db;
-    const perguntasNovasAb035 = new Set(Object.values(FAQ_COMPLEMENTO_AB035).flat().map((p) => p.pergunta));
+    const perguntasNovasAb035 = new Set([
+      ...Object.values(FAQ_COMPLEMENTO_AB035).flat(),
+      ...Object.values(FAQ_REFINO_AB037).flat(),
+    ].map((p) => p.pergunta));
     for (const pergunta of perguntasNovasAb035) {
       db.prepare('DELETE FROM faq_perguntas WHERE pergunta = ?').run(pergunta);
     }
@@ -225,6 +228,9 @@ test('AB-034: pergunta duplicada de preço editada pelo dono é preservada pela 
       .prepare('SELECT id FROM faq_perguntas WHERE pergunta = ?')
       .get(PERGUNTA_PRECO_DUPLICADA_AB034);
     assert.equal(perguntaDuplicada, undefined);
+    for (const item of [...Object.values(FAQ_COMPLEMENTO_AB035).flat(), ...Object.values(FAQ_REFINO_AB037).flat()]) {
+      db.prepare('DELETE FROM faq_perguntas WHERE pergunta = ?').run(item.pergunta);
+    }
     for (const [pergunta, respostaAntiga] of Object.entries(RESPOSTAS_ANTIGAS_AB034)) {
       const linha = db.prepare('SELECT id FROM faq_perguntas WHERE pergunta = ?').get(pergunta);
       if (linha) db.prepare('UPDATE faq_perguntas SET resposta = ? WHERE id = ?').run(respostaAntiga, linha.id);
@@ -250,7 +256,7 @@ test('AB-034: pergunta duplicada de preço editada pelo dono é preservada pela 
       .prepare('SELECT resposta FROM faq_perguntas WHERE pergunta = ?')
       .get(PERGUNTA_PRECO_DUPLICADA_AB034);
     assert.equal(preservada.resposta, 'Resposta personalizada do dono para a pergunta de preço.');
-    assert.equal(db.prepare('SELECT COUNT(*) AS n FROM faq_perguntas').get().n, 70);
+    assert.equal(db.prepare('SELECT COUNT(*) AS n FROM faq_perguntas').get().n, 63);
   } finally {
     await amb.fechar();
   }

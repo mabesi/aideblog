@@ -45,6 +45,7 @@ function hostPermitido(hostname, hosts) {
 export function classificarEnderecoLinkChat(bruta, hosts) {
   const texto = String(bruta || '').trim();
   if (!texto) return null;
+  if (/%[0-9a-f]{2}/i.test(texto)) return null;
   if (texto.startsWith('/')) {
     if (texto.startsWith('//')) return null;
     if (!/^\/(?!\/)[A-Za-z0-9\-._~!$&'()*+,;=:@%?#/]*$/.test(texto)) return null;
@@ -101,9 +102,10 @@ export function montarSegmentosRespostaChat(
     const name = limparNomeLink(link.name ?? link.nome ?? link.label ?? '') ||
       rotuloPaginaLink(addressBruto) || info?.url || addressBruto;
     if (!info) {
-      if (addressBruto && !textoFinal.includes(addressBruto)) {
-        if (name && textoFinal.includes(name)) textoFinal = textoFinal.replace(name, `${name} (${addressBruto})`);
-        else textoFinal = `${textoFinal}${textoFinal && !/\s$/.test(textoFinal) ? ' ' : ''}${addressBruto}`;
+      // Endereço fora da lista de confiança nunca vira link nem aparece cru:
+      // o nome legível pode ficar como texto, sem URL e sem Markdown visível.
+      if (addressBruto && textoFinal.includes(addressBruto)) {
+        textoFinal = textoFinal.replace(addressBruto, name || '').replace(/\s{2,}/g, ' ').trim();
       }
       continue;
     }
@@ -144,12 +146,87 @@ export function montarSegmentosRespostaChat(
 }
 
 
-const LIMITE_PARTE_CHAT = 360;
+export const PALAVRAS_POR_MENSAGEM_CHAT = Object.freeze({
+  min: 20,
+  alvo: 22.5,
+  max: 25,
+});
+
+function contarPalavrasChat(texto) {
+  const palavras = String(texto ?? '').match(/[\p{L}\p{N}][\p{L}\p{N}'’-]*/gu);
+  return palavras ? palavras.length : 0;
+}
+
+function separarFrasesChat(texto) {
+  const frases = String(texto ?? '').match(/[^.!?]+[.!?]+(?:\s+|$)|[^.!?]+$/g) || [String(texto ?? '')];
+  return frases.map((frase) => frase.trim()).filter(Boolean);
+}
+
+function melhorParticaoFrasesChat(frases) {
+  const n = frases.length;
+  if (n <= 1) return [frases.join(' ')];
+  const palavras = frases.map(contarPalavrasChat);
+  const total = palavras.reduce((soma, valor) => soma + valor, 0);
+  if (total <= PALAVRAS_POR_MENSAGEM_CHAT.max) return [frases.join(' ')];
+
+  let melhorK = 1;
+  let melhorPontuacao = Number.POSITIVE_INFINITY;
+  for (let k = 1; k <= n; k += 1) {
+    const media = total / k;
+    const dentro = media >= PALAVRAS_POR_MENSAGEM_CHAT.min && media <= PALAVRAS_POR_MENSAGEM_CHAT.max;
+    const distancia = dentro
+      ? Math.abs(media - PALAVRAS_POR_MENSAGEM_CHAT.alvo)
+      : Math.min(
+        Math.abs(media - PALAVRAS_POR_MENSAGEM_CHAT.min),
+        Math.abs(media - PALAVRAS_POR_MENSAGEM_CHAT.max),
+      ) * 4 + 50;
+    const pontuacao = distancia + Math.abs(k - Math.round(total / PALAVRAS_POR_MENSAGEM_CHAT.alvo)) * 0.01;
+    if (pontuacao < melhorPontuacao) {
+      melhorPontuacao = pontuacao;
+      melhorK = k;
+    }
+  }
+
+  const k = Math.max(1, Math.min(n, melhorK));
+  if (k === 1) return [frases.join(' ')];
+  const alvo = total / k;
+  const prefixo = [0];
+  for (let i = 0; i < n; i += 1) prefixo.push(prefixo[i] + palavras[i]);
+  const dp = Array.from({ length: n + 1 }, () => Array(k + 1).fill(Number.POSITIVE_INFINITY));
+  const pai = Array.from({ length: n + 1 }, () => Array(k + 1).fill(-1));
+  dp[0][0] = 0;
+  for (let i = 1; i <= n; i += 1) {
+    for (let j = 1; j <= Math.min(i, k); j += 1) {
+      for (let p = j - 1; p < i; p += 1) {
+        if (!Number.isFinite(dp[p][j - 1])) continue;
+        const quantidade = prefixo[i] - prefixo[p];
+        const custo = (quantidade - alvo) ** 2;
+        const valor = dp[p][j - 1] + custo;
+        if (valor < dp[i][j]) {
+          dp[i][j] = valor;
+          pai[i][j] = p;
+        }
+      }
+    }
+  }
+  if (!Number.isFinite(dp[n][k])) return [frases.join(' ')];
+  const grupos = [];
+  let i = n;
+  let j = k;
+  while (j > 0) {
+    const p = pai[i][j];
+    if (p < 0) return [frases.join(' ')];
+    grupos.unshift(frases.slice(p, i).join(' '));
+    i = p;
+    j -= 1;
+  }
+  return grupos.filter(Boolean).length > 0 ? grupos.filter(Boolean) : [frases.join(' ')];
+}
 
 /**
- * Divide texto já limpo em partes lógicas para revelação sequencial:
- * parágrafos separados por linha em branco e, quando um parágrafo é longo,
- * frases agrupadas com tamanho confortável. Resposta curta continua uma parte.
+ * Divide texto já limpo em mensagens lógicas de cerca de 20 a 25 palavras.
+ * Preserva frases inteiras: uma frase genuinamente longa que não pode ser
+ * resumida ou dividida permanece sozinha na sua mensagem.
  */
 export function dividirTextoEmPartesChat(texto) {
   const bruto = String(texto ?? '').replace(/\r\n/g, '\n').trim();
@@ -157,23 +234,13 @@ export function dividirTextoEmPartesChat(texto) {
   const blocos = bruto.split(/\n{2,}/).map((b) => b.trim()).filter(Boolean);
   const partes = [];
   for (const bloco of blocos) {
-    if (bloco.length <= LIMITE_PARTE_CHAT) {
-      partes.push(bloco);
+    const textoBloco = bloco.replace(/\s*\n\s*/g, ' ').replace(/\s+/g, ' ').trim();
+    const frases = separarFrasesChat(textoBloco);
+    if (frases.length <= 1) {
+      partes.push(textoBloco);
       continue;
     }
-    const frases = bloco.match(/[^.!?]+[.!?]+(?:\s+|$)|[^.!?]+$/g) || [bloco];
-    let atual = '';
-    for (const fraseBruta of frases) {
-      const frase = fraseBruta.trim();
-      if (!frase) continue;
-      if (atual && atual.length + 1 + frase.length > Math.round(LIMITE_PARTE_CHAT * 0.75)) {
-        partes.push(atual);
-        atual = frase;
-      } else {
-        atual = atual ? `${atual} ${frase}` : frase;
-      }
-    }
-    if (atual) partes.push(atual);
+    partes.push(...melhorParticaoFrasesChat(frases));
   }
   return partes.length > 0 ? partes : [bruto];
 }

@@ -65,7 +65,7 @@ test('FAQ inicial vem do banco, aparece na página pública, no JSON-LD e na bas
   try {
     const publicos = listarFaqPublico(amb.db);
     assert.equal(publicos.length, 7);
-    assert.equal(publicos.reduce((n, g) => n + g.perguntas.length, 0), 69);
+    assert.equal(publicos.reduce((n, g) => n + g.perguntas.length, 0), 89);
     assert.equal(amb.db.infoFaqInicial?.aplicada, true);
 
     const c = new Cliente(amb.baseUrl);
@@ -76,7 +76,7 @@ test('FAQ inicial vem do banco, aparece na página pública, no JSON-LD e na bas
     assert.match(faq.texto, /O AideHandle é a plataforma que dá um contato próprio ao seu assistente\./);
     const lds = extrairJsonLd(faq.texto);
     const faqLd = lds.find((b) => b['@type'] === 'FAQPage');
-    assert.equal(faqLd.mainEntity.length, 69);
+    assert.equal(faqLd.mainEntity.length, 89);
 
     // FAQ publicado é a base do motor do chat
     const base = montarBaseChat(amb.db, { agora: amb.agora() });
@@ -246,7 +246,7 @@ async function iniciarModeloFalso() {
   const estado = {
     chamadas: [],
     modo: 'ok',
-    resposta: 'Resposta do modelo de teste.',
+    resposta: 'Resposta do assistente de teste.',
   };
   const servidor = http.createServer((req, res) => {
     let corpo = '';
@@ -378,11 +378,11 @@ test('chat responde direto da base sem chamar o modelo, chama quando precisa, tr
     assert.ok(!JSON.stringify(direta.json).includes('segredo_modelo_nao_vazar'));
 
     // Pergunta nova chama o modelo com as regras de redação e a base
-    modelo.estado.resposta = 'Resposta nova do modelo de teste.';
+    modelo.estado.resposta = 'Resposta nova do assistente de teste.';
     const modeloUsado = await c.postJson('/chat', { _csrf: token, mensagem: 'Quero um resumo criativo sobre robótica espacial' });
     assert.equal(modeloUsado.status, 200);
     assert.equal(modeloUsado.json.fonte, 'model');
-    assert.equal(modeloUsado.json.resposta, 'Resposta nova do modelo de teste.');
+    assert.equal(modeloUsado.json.resposta, 'Resposta nova do assistente de teste.');
     assert.equal(modelo.estado.chamadas.length, 1);
     const chamada = modelo.estado.chamadas[0];
     assert.equal(chamada.authorization, 'Bearer segredo_modelo_nao_vazar');

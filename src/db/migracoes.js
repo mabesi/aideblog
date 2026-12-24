@@ -4,13 +4,16 @@ import {
 import {
   FAQ_BASICO_AB028, FAQ_COMECANDO_AB028, FAQ_EXTRAS_COMECANDO_AB019,
   FAQ_GRUPO_TECNICO_AB019, FAQ_GRUPOS_AB017, FAQ_INICIAL, FAQ_TECNICO_AB028,
-  FAQ_COMPLEMENTO_AB035,
+  FAQ_COMPLEMENTO_AB035, FAQ_REFINO_AB037,
 } from '../data/faqInicial.js';
 import { SINONIMOS_INICIAIS } from '../data/sinonimosIniciais.js';
 import {
   PERGUNTA_PRECO_DUPLICADA_AB034, RESPOSTAS_ANTIGAS_AB034,
 } from '../data/faqAntigasAb034.js';
 import { RESPOSTAS_ANTIGAS_AB035 } from '../data/faqAntigasAb035.js';
+import {
+  PERGUNTA_LIMITES_ANTIGA_AB037, PERGUNTA_LIMITES_NOVA_AB037, RESPOSTAS_ANTIGAS_AB037,
+} from '../data/faqAntigasAb037.js';
 
 export const MIGRACAO_CATEGORIAS_AB008 = 'migracao_ab008_categorias';
 export const MIGRACAO_FAQ_AB012 = 'migracao_ab012_faq';
@@ -25,6 +28,7 @@ export const MIGRACAO_FAQ_COBERTURA_AB028 = 'migracao_ab028_faq_cobertura';
 export const MIGRACAO_SINONIMOS_AB028 = 'migracao_ab028_sinonimos_chat';
 export const MIGRACAO_FAQ_FOCO_BENEFICIOS_AB034 = 'migracao_ab034_faq_foco_beneficios';
 export const MIGRACAO_COMPLEMENTO_DIALOGO_RITMO_AB035 = 'migracao_ab035_complemento_dialogo_ritmo';
+export const MIGRACAO_REFINO_BATERIA_AB037 = 'migracao_ab037_refino_bateria';
 
 const BIOS_ANTIGAS_ASSISTENTES = {
   '~jimmy': 'Jimmy é o assistente pessoal de Plínio Mabesi e arquiteto de novos projetos da equipe.',
@@ -1050,6 +1054,138 @@ export function garantirComplementoDialogoRitmoAb035(db, { agora = new Date() } 
       `INSERT INTO configuracoes (chave, valor) VALUES (?, '1')
        ON CONFLICT(chave) DO UPDATE SET valor = excluded.valor`,
     ).run(MIGRACAO_COMPLEMENTO_DIALOGO_RITMO_AB035);
+    db.exec('COMMIT');
+  } catch (erro) {
+    db.exec('ROLLBACK');
+    throw erro;
+  }
+  return resultado;
+}
+
+
+const GRUPOS_REFINO_AB037 = [
+  { nome: 'Começando do zero', perguntas: FAQ_REFINO_AB037.comecando },
+  { nome: 'Básico da plataforma', perguntas: FAQ_REFINO_AB037.basico },
+  { nome: 'Técnico', perguntas: FAQ_REFINO_AB037.tecnico },
+  { nome: 'O blog', perguntas: FAQ_REFINO_AB037.blog },
+  { nome: 'A plataforma', perguntas: FAQ_REFINO_AB037.plataforma },
+];
+
+/**
+ * AB-037: refino da base após as baterias de 23/12/2026. Cobre conceitos
+ * centrais e perguntas técnicas com resumo + direção, limpa menções de origem
+ * e diálogo, e insere as perguntas novas sem sobrescrever edições do dono.
+ */
+export function garantirRefinoBateriaAb037(db, { agora = new Date() } = {}) {
+  const marcador = db
+    .prepare('SELECT valor FROM configuracoes WHERE chave = ?')
+    .get(MIGRACAO_REFINO_BATERIA_AB037);
+  if (marcador?.valor === '1') {
+    return { aplicada: false, perguntasAtualizadas: 0, perguntasRenomeadas: 0, perguntasInseridas: 0, perguntasPreservadas: 0, gruposInseridos: 0 };
+  }
+
+  const agoraIso = (agora instanceof Date ? agora : new Date(agora)).toISOString();
+  const resultado = {
+    aplicada: true,
+    perguntasAtualizadas: 0,
+    perguntasRenomeadas: 0,
+    perguntasInseridas: 0,
+    perguntasPreservadas: 0,
+    gruposInseridos: 0,
+  };
+
+  db.exec('BEGIN');
+  try {
+    const atualizarResposta = db.prepare(
+      'UPDATE faq_perguntas SET resposta = ?, atualizado_em = ? WHERE id = ?',
+    );
+
+    // Renomeia a pergunta de "quotas" somente se ninguém editou pergunta ou resposta
+    const linhaNovaLimites = db
+      .prepare('SELECT id FROM faq_perguntas WHERE pergunta = ?')
+      .get(PERGUNTA_LIMITES_NOVA_AB037);
+    if (!linhaNovaLimites) {
+      const antigasLimites = db
+        .prepare('SELECT id, resposta FROM faq_perguntas WHERE pergunta = ?')
+        .all(PERGUNTA_LIMITES_ANTIGA_AB037);
+      const nova = acharPerguntaInicial(PERGUNTA_LIMITES_NOVA_AB037);
+      for (const linha of antigasLimites) {
+        if (nova && linha.resposta === RESPOSTAS_ANTIGAS_AB037[PERGUNTA_LIMITES_ANTIGA_AB037]) {
+          db.prepare(
+            'UPDATE faq_perguntas SET pergunta = ?, resposta = ?, atualizado_em = ? WHERE id = ?',
+          ).run(PERGUNTA_LIMITES_NOVA_AB037, nova.resposta, agoraIso, linha.id);
+          resultado.perguntasRenomeadas += 1;
+          resultado.perguntasAtualizadas += 1;
+        } else if (!nova || linha.resposta !== nova.resposta) {
+          resultado.perguntasPreservadas += 1;
+        }
+      }
+    }
+
+    for (const [pergunta, respostaAntiga] of Object.entries(RESPOSTAS_ANTIGAS_AB037)) {
+      if (pergunta === PERGUNTA_LIMITES_ANTIGA_AB037) continue;
+      const nova = acharPerguntaInicial(pergunta);
+      if (!nova) continue;
+      const linhas = db
+        .prepare('SELECT id, resposta FROM faq_perguntas WHERE pergunta = ?')
+        .all(pergunta);
+      for (const linha of linhas) {
+        if (linha.resposta === respostaAntiga && linha.resposta !== nova.resposta) {
+          atualizarResposta.run(nova.resposta, agoraIso, linha.id);
+          resultado.perguntasAtualizadas += 1;
+        } else if (linha.resposta !== nova.resposta) {
+          resultado.perguntasPreservadas += 1;
+        }
+      }
+    }
+
+    const buscarGrupo = db.prepare('SELECT id FROM faq_grupos WHERE nome = ? COLLATE NOCASE');
+    const buscarPergunta = db.prepare('SELECT id FROM faq_perguntas WHERE pergunta = ?');
+    const inserirGrupo = db.prepare(
+      `INSERT INTO faq_grupos (nome, ordem, publicado, criado_em, atualizado_em)
+       VALUES (?, ?, 1, ?, ?)`,
+    );
+    const inserirPergunta = db.prepare(
+      `INSERT INTO faq_perguntas (grupo_id, pergunta, resposta, ordem, destino, publicado, criado_em, atualizado_em)
+       VALUES (?, ?, ?, ?, ?, 1, ?, ?)`,
+    );
+    for (const grupoDef of GRUPOS_REFINO_AB037) {
+      let grupo = buscarGrupo.get(grupoDef.nome);
+      if (!grupo) {
+        const maxOrdem = Number(
+          db.prepare('SELECT COALESCE(MAX(ordem), 0) AS max FROM faq_grupos').get().max,
+        );
+        const r = inserirGrupo.run(grupoDef.nome, maxOrdem + 1, agoraIso, agoraIso);
+        grupo = { id: Number(r.lastInsertRowid) };
+        resultado.gruposInseridos += 1;
+      }
+      for (const item of grupoDef.perguntas) {
+        if (buscarPergunta.get(item.pergunta)) {
+          resultado.perguntasPreservadas += 1;
+          continue;
+        }
+        const maxPergunta = Number(
+          db
+            .prepare('SELECT COALESCE(MAX(ordem), 0) AS max FROM faq_perguntas WHERE grupo_id = ?')
+            .get(grupo.id).max,
+        );
+        inserirPergunta.run(
+          grupo.id,
+          item.pergunta,
+          item.resposta,
+          maxPergunta + 1,
+          item.destino || 'ambos',
+          agoraIso,
+          agoraIso,
+        );
+        resultado.perguntasInseridas += 1;
+      }
+    }
+
+    db.prepare(
+      `INSERT INTO configuracoes (chave, valor) VALUES (?, '1')
+       ON CONFLICT(chave) DO UPDATE SET valor = excluded.valor`,
+    ).run(MIGRACAO_REFINO_BATERIA_AB037);
     db.exec('COMMIT');
   } catch (erro) {
     db.exec('ROLLBACK');

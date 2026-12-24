@@ -40,7 +40,7 @@ async function iniciarProvedoresFalsos(roteiroInicial = {}) {
       }
       const conteudo = regra.modo === 'sem_resposta'
         ? 'SEM_RESPOSTA'
-        : regra.resposta || 'Resposta de teste do modelo.';
+        : regra.resposta || 'Resposta de teste do assistente.';
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({
         choices: [{ message: { content: conteudo }, finish_reason: 'stop' }],
@@ -108,7 +108,7 @@ test('AB-027: primeiro candidato sem resposta com evidência sobe para o segundo
     const r = await c.postJson('/chat', { _csrf: token, mensagem: PERGUNTA_EVIDENCIA });
     assert.equal(r.status, 200);
     assert.equal(r.json.fonte, 'model');
-    assert.equal(r.json.resposta, 'Resposta de teste do modelo.');
+    assert.equal(r.json.resposta, 'Resposta de teste do assistente.');
     assert.equal(r.json.sem_base, false);
     assert.deepEqual(modelosDasChamadas(servidor), ['1:modelo-g1-1', '1:modelo-g1-2']);
     assert.ok(infos.some((m) => /grupo 1 modelo 1 - sem_resposta_evidencia/.test(m)));

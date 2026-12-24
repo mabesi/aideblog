@@ -44,7 +44,7 @@ async function iniciarProvedoresFalsos(roteiroInicial = {}) {
       }
       const conteudo = regra.modo === 'sem_resposta'
         ? 'SEM_RESPOSTA'
-        : regra.resposta || 'Resposta de teste do modelo.';
+        : regra.resposta || 'Resposta de teste do assistente.';
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({
         choices: [{ message: { content: conteudo }, finish_reason: 'stop' }],
@@ -282,7 +282,7 @@ test('AB-030: troca de base ou de configuração não ressuscita espera vencida'
     const primeira = await c.postJson('/chat', { _csrf: token, mensagem: PERGUNTA_MODELO });
     assert.equal(primeira.status, 502);
     amb.avancar(61000);
-    servidor.estado.roteiro['modelo-g1-1'] = { modo: 'ok', resposta: 'Resposta após troca de base.' };
+    servidor.estado.roteiro['modelo-g1-1'] = { modo: 'ok', resposta: 'Resposta após troca de configuração.' };
     servidor.estado.chamadas.length = 0;
     const alvo = listarFaqAdmin(amb.db).flatMap((g) => g.perguntas).find((p) => p.pergunta === 'O que é IA?');
     const editado = atualizarPerguntaFaq(
@@ -301,7 +301,7 @@ test('AB-030: troca de base ou de configuração não ressuscita espera vencida'
     assert.equal(editado.erros ? Object.keys(editado.erros).length : 0, 0);
     const segunda = await c.postJson('/chat', { _csrf: token, mensagem: PERGUNTA_MODELO });
     assert.equal(segunda.status, 200);
-    assert.equal(segunda.json.resposta, 'Resposta após troca de base.');
+    assert.equal(segunda.json.resposta, 'Resposta após troca de configuração.');
     assert.deepEqual(modelosDasChamadas(servidor), ['1:modelo-g1-1']);
     assert.ok(infos.some((m) => /espera_vencida_rechecada/.test(m)));
 

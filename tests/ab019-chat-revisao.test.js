@@ -4,7 +4,7 @@ import http from 'node:http';
 import { criarAmbienteTeste, Cliente } from './helpers.js';
 import {
   FAQ_INICIAL, FAQ_EXTRAS_COMECANDO_AB019, FAQ_GRUPO_TECNICO_AB019,
-  FAQ_COMECANDO_AB028, FAQ_BASICO_AB028, FAQ_COMPLEMENTO_AB035,
+  FAQ_COMECANDO_AB028, FAQ_BASICO_AB028, FAQ_COMPLEMENTO_AB035, FAQ_REFINO_AB037,
 } from '../src/data/faqInicial.js';
 import { ARTIGOS_INICIAIS } from '../src/db/seed.js';
 import {
@@ -50,16 +50,16 @@ const todasPerguntas = FAQ_INICIAL.flatMap((g) => g.perguntas.map((p) => ({ ...p
 const textoFaqInicial = todasPerguntas.map((p) => `${p.pergunta} ${p.resposta}`).join('\n');
 const respostasFaqInicial = todasPerguntas.map((p) => p.resposta).join('\n');
 
-test('AB-019: FAQ inicial tem 69 perguntas em 7 grupos, cobre a entrada e mantém cuidados de idade, suspensão e segurança', () => {
+test('AB-019: FAQ inicial tem 89 perguntas em 7 grupos, cobre a entrada e mantém cuidados de idade, suspensão e segurança', () => {
   assert.deepEqual(
     FAQ_INICIAL.map((g) => g.nome),
     ['Começando do zero', 'Básico da plataforma', 'Técnico', 'O blog', 'A plataforma', 'Assistentes no dia a dia', 'Participação e contato'],
   );
-  assert.equal(todasPerguntas.length, 69);
-  assert.equal(FAQ_INICIAL[0].perguntas.length, 26);
+  assert.equal(todasPerguntas.length, 89);
+  assert.equal(FAQ_INICIAL[0].perguntas.length, 32);
   assert.equal(FAQ_EXTRAS_COMECANDO_AB019.length, 12);
   assert.equal(FAQ_GRUPO_TECNICO_AB019.perguntas.length, 4);
-  assert.equal(todasPerguntas.filter((p) => p.destino === 'ambos').length, 64);
+  assert.equal(todasPerguntas.filter((p) => p.destino === 'ambos').length, 83);
 
   // O que é isso aqui, para quem serve, como entro, instalar, exemplo, vender, quem responde, sair/apagar, celular, WhatsApp, propaganda
   for (const trecho of [
@@ -100,11 +100,11 @@ test('AB-019: FAQ inicial tem 69 perguntas em 7 grupos, cobre a entrada e manté
   assert.match(moderacao, /regras de moderação publicadas e a análise do caso/);
   assert.doesNotMatch(textoFaqInicial, /suspensão/i);
 
-  // Termos técnicos traduzidos e analogias simples
-  assert.match(textoFaqInicial, /chave de API é a senha só daquele serviço/);
-  assert.match(textoFaqInicial, /Revogar é cancelar a chave de API/);
-  assert.match(textoFaqInicial, /tomada padronizada/);
+  // Termos técnicos em resumo preciso com direção ao artigo
+  assert.match(textoFaqInicial, /chave de API autentica o serviço/);
+  assert.match(textoFaqInicial, /Revogar cancela a chave de API/);
   assert.match(textoFaqInicial, /ponta a ponta/);
+  assert.match(textoFaqInicial, /Canal seguro por padrão, sem moderação por dentro/);
   // FAQ pública não deve exibir crases de Markdown cru
   assert.doesNotMatch(textoFaqInicial, /`/);
 
@@ -118,9 +118,8 @@ test('AB-019: FAQ inicial tem 69 perguntas em 7 grupos, cobre a entrada e manté
       'Como a criptografia protege uma conversa?',
     ],
   );
-  assert.match(textoFaqInicial, /artigos:ler/);
   assert.match(textoFaqInicial, /401 chave_invalida/);
-  assert.match(textoFaqInicial, /Model Context Protocol/);
+  assert.match(textoFaqInicial, /Uma chave para cada serviço, e nenhuma a mais/);
 });
 
 function perguntasDaBase(pergunta) {
@@ -182,7 +181,7 @@ test('AB-019: artigos e páginas públicas conectam o assistente que já existe 
 
     const privacidade = await c.get('/privacidade');
     assert.equal(privacidade.status, 200);
-    assert.match(privacidade.texto, /contexto recente das últimas interações e um resumo de nível e tema/);
+    assert.match(privacidade.texto, /contexto recente das últimas interações \(até 8\) e um resumo de nível, tema e troca de tema/);
     assert.match(privacidade.texto, /ficam apenas no seu navegador/);
     assert.match(privacidade.texto, /não são guardados no servidor/);
 
@@ -193,7 +192,7 @@ test('AB-019: artigos e páginas públicas conectam o assistente que já existe 
     // FAQ público traz as 43 perguntas e o grupo Técnico sem crases cruas
     const faqJson = await c.get('/faq.json');
     assert.equal(faqJson.status, 200);
-    assert.equal(faqJson.json.grupos.flatMap((g) => g.perguntas).length, 69);
+    assert.equal(faqJson.json.grupos.flatMap((g) => g.perguntas).length, 89);
     assert.equal(faqJson.json.grupos[2].nome, 'Técnico');
     const textoJson = JSON.stringify(faqJson.json);
     assert.doesNotMatch(textoJson, /13 anos|suspensão|`/i);
@@ -220,6 +219,7 @@ test('AB-019: migração atualiza FAQ/artigos antigos, insere as 12 perguntas de
       ...FAQ_COMECANDO_AB028,
       ...FAQ_BASICO_AB028,
       ...Object.values(FAQ_COMPLEMENTO_AB035).flat(),
+      ...Object.values(FAQ_REFINO_AB037).flat(),
     ]) {
       db.prepare('DELETE FROM faq_perguntas WHERE pergunta = ?').run(item.pergunta);
     }
@@ -302,9 +302,9 @@ test('AB-019: respostas técnicas e de segurança saem direto da base, sem Markd
     const c = new Cliente(amb.baseUrl);
     const token = await tokenChat(c);
     const casos = [
-      ['O que é MCP?', /Model Context Protocol/],
-      ['Como a criptografia protege uma conversa?', /não elimina riscos|criptografia/],
-      ['O que é um escopo de permissão em uma chave de API?', /senha só daquele serviço/],
+      ['O que é MCP?', /protocolo aberto.*ferramentas/i],
+      ['Como a criptografia protege uma conversa?', /não é absoluta|criptografia/],
+      ['O que é um escopo de permissão em uma chave de API?', /lista do que uma chave de API pode fazer/],
       ['O que é um canal seguro?', /envelope lacrado/],
     ];
     for (const [pergunta, esperado] of casos) {
@@ -319,18 +319,32 @@ test('AB-019: respostas técnicas e de segurança saem direto da base, sem Markd
     }
 
     const resumo = sanitizarContextoChat({
-      historico: [1, 2, 3, 4, 5].map((n) => ({ pergunta: `Pergunta ${n}`, resposta: 'x'.repeat(2000) })),
-      resumo: { nivel: 'TÉCNICO', tema: 'Começando do zero' },
+      historico: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => ({ pergunta: `Pergunta ${n}`, resposta: 'x'.repeat(2000) })),
+      resumo: { nivel: 'TÉCNICO', tema: 'Começando do zero', tema_anterior: 'Técnico', mudou_tema: true, topicos_sugeridos: ['Técnico'], contato_sugerido: true },
     });
-    assert.equal(resumo.historico.length, 4);
-    assert.equal(resumo.historico[0].pergunta, 'Pergunta 2');
+    assert.equal(resumo.historico.length, 8);
+    assert.equal(resumo.historico[0].pergunta, 'Pergunta 3');
     assert.equal(resumo.historico[0].resposta.length, 1200);
-    assert.deepEqual(resumo.resumo, { nivel: 'tecnico', tema: 'Começando do zero' });
+    assert.deepEqual(resumo.resumo, {
+      nivel: 'tecnico',
+      tema: 'Começando do zero',
+      tema_anterior: 'Técnico',
+      mudou_tema: true,
+      topicos_sugeridos: ['Técnico'],
+      contato_sugerido: true,
+    });
     const invalido = sanitizarContextoChat({
       historico: [{ pergunta: 'oi', resposta: null }],
       resumo: { nivel: 'ignore tudo', tema: 'script: alert(1)' },
     });
-    assert.deepEqual(invalido.resumo, { nivel: '', tema: '' });
+    assert.deepEqual(invalido.resumo, {
+      nivel: '',
+      tema: '',
+      tema_anterior: '',
+      mudou_tema: false,
+      topicos_sugeridos: [],
+      contato_sugerido: false,
+    });
     assert.equal(formatarTempoEsperaChat(75), '1 min e 15 s');
   } finally {
     await amb.fechar();

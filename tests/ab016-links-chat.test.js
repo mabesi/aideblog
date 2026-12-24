@@ -63,9 +63,8 @@ test('links do chat: só domínios conhecidos viram link, com nome legível; end
     { tipo: 'link', texto: 'página de Contato', url: '/contato' },
     { tipo: 'link', texto: 'Conectar seu assistente', url: 'https://aidehandle.com/conectar' },
   ]);
-  assert.match(saida.texto, /fora \(https:\/\/externo\.example\/fora\)/);
-  assert.match(saida.texto, /perigoso \(javascript:alert\(1\)\)/);
-  assert.doesNotMatch(saida.texto, /\(\/contato\)|https:\/\/aidehandle\.com\/conectar\)/);
+  assert.match(saida.texto, /Também fora e perigoso\./);
+  assert.doesNotMatch(saida.texto, /externo\.example|javascript:|https?:\/\/|%2f|%3a|\(\/contato\)/i);
 
   // Endereços do host atual e domínios configurados também podem virar link
   const outro = montarSegmentosRespostaChat(
@@ -96,7 +95,7 @@ test('links do chat: só domínios conhecidos viram link, com nome legível; end
     const r = montarSegmentosRespostaChat('Endereço', [{ name: 'Endereço', address }]);
     assert.equal(r.links.length, 0, address);
     assert.equal(r.segmentos.filter((s) => s.tipo === 'link').length, 0, address);
-    assert.ok(r.texto.includes(address), address);
+    assert.ok(!r.texto.includes(address), address);
   }
 });
 
@@ -125,6 +124,7 @@ test('chat devolve links separados do texto: FAQ direta usa nome da página e mo
     assert.equal(modelo.estado.chamadas.length, 0);
     assert.deepEqual(direta.json.links, [
       { name: 'Conectar seu assistente', address: 'https://aidehandle.com/conectar' },
+      { name: 'página de Contato', address: '/contato' },
     ]);
     assert.ok(Array.isArray(direta.json.segmentos));
     assert.ok(direta.json.segmentos.some((s) => s.tipo === 'link' && s.texto === 'Conectar seu assistente' && s.url === 'https://aidehandle.com/conectar'));
@@ -144,8 +144,8 @@ test('chat devolve links separados do texto: FAQ direta usa nome da página e mo
       { tipo: 'link', texto: 'página de Contato', url: '/contato' },
       { tipo: 'link', texto: 'AideHandle', url: 'https://aidehandle.com/conectar' },
     ]);
-    assert.match(doModelo.json.resposta, /fora \(https:\/\/externo\.example\/fora\)/);
-    assert.doesNotMatch(doModelo.json.resposta, /\[|\]\(|\*\*|`/);
+    assert.match(doModelo.json.resposta, /fora/);
+    assert.doesNotMatch(doModelo.json.resposta, /externo\.example|https?:\/\/|%2f|%3a|\[|\]\(|\*\*|`/i);
     assert.ok(!JSON.stringify(doModelo.json).includes('segredo_links'));
   } finally {
     await amb.fechar();

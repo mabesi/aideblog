@@ -76,7 +76,7 @@ test('AB-023: resposta direta da base não chama o modelo e a base é remontada 
     const alvo = listarFaqAdmin(amb.db)
       .flatMap((g) => g.perguntas)
       .find((p) => p.pergunta === 'O que é o AideHandle?');
-    const novaResposta = 'O AideHandle conecta o assistente que a pessoa já usa e foi atualizado agora pela base.';
+    const novaResposta = 'O AideHandle conecta o assistente que a pessoa já usa e foi atualizado agora pelo painel.';
     const editar = await dono.postForm(`/painel/faq/perguntas/${alvo.id}`, {
       _csrf: csrf,
       grupo_id: String(alvo.grupo_id),
