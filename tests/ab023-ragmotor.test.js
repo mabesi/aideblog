@@ -106,7 +106,7 @@ test('AB-023: pergunta sem resposta guarda origem blog e oferece opções, temas
   try {
     const c = new Cliente(amb.baseUrl);
     const token = await tokenChat(c);
-    const r = await c.postJson('/chat', { _csrf: token, mensagem: 'como conecta o asistente' });
+    const r = await c.postJson('/chat', { _csrf: token, mensagem: 'asistente' });
     assert.equal(r.status, 200);
     assert.equal(r.json.sem_base, true);
     assert.equal(r.json.sem_resposta, true);
@@ -118,7 +118,7 @@ test('AB-023: pergunta sem resposta guarda origem blog e oferece opções, temas
     const links = r.json.segmentos.filter((s) => s.tipo === 'link');
     assert.ok(links.some((l) => l.texto === 'página de Contato' && l.url === '/contato'));
     const linha = amb.db.prepare('SELECT pergunta, origem FROM chat_perguntas_sem_resposta').get();
-    assert.equal(linha.pergunta, 'como conecta o asistente');
+    assert.equal(linha.pergunta, 'asistente');
     assert.equal(linha.origem, 'blog');
   } finally {
     await amb.fechar();

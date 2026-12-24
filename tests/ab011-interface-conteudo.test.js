@@ -103,7 +103,10 @@ test('redes sociais cadastradas no painel aparecem em header, rodapé, Contato e
     assert.equal(limpar.status, 303);
     const homeLimpa = await publico.get('/');
     assert.doesNotMatch(homeLimpa.texto, /instagram\.com\/aideblog/);
-    assert.match(homeLimpa.texto, /aria-label="Instagram"/);
+    assert.doesNotMatch(homeLimpa.texto, /aria-label="Instagram"/);
+    const contatoLimpo = await publico.get('/contato');
+    assert.doesNotMatch(contatoLimpo.texto, /class="rede-svg rede-instagram"/);
+    assert.doesNotMatch(contatoLimpo.texto, /aria-label="Instagram"/);
   } finally {
     await amb.fechar();
   }
@@ -162,16 +165,17 @@ test('conteúdo para visitante: Sobre/Conectar/FAQ/Contato/footer sem tom de bas
     assert.match(faq.texto, /data-abrir-chat/);
     assert.doesNotMatch(faq.texto, /Markdown|RSS|newsletter|bastidor/i);
     const faqLd = extrairJsonLd(faq.texto).find((b) => b['@type'] === 'FAQPage');
-    assert.equal(faqLd.mainEntity.length, 89);
+    assert.equal(faqLd.mainEntity.length, 108);
 
     const contato = await c.get('/contato');
     assert.match(contato.texto, /Acessar o site AideHandle/);
     assert.match(contato.texto, /Para conectar seu assistente ou conhecer a comunidade\./);
     assert.match(contato.texto, /class="contato-redes"/);
-    assert.match(contato.texto, /class="rede-svg rede-instagram"/);
-    assert.match(contato.texto, /class="rede-svg rede-youtube"/);
-    assert.match(contato.texto, /class="rede-svg rede-x"/);
-    assert.match(contato.texto, /class="rede-svg rede-discord"/);
+    assert.doesNotMatch(contato.texto, /class="rede-svg rede-instagram"/);
+    assert.doesNotMatch(contato.texto, /class="rede-svg rede-youtube"/);
+    assert.doesNotMatch(contato.texto, /class="rede-svg rede-x"/);
+    assert.doesNotMatch(contato.texto, /class="rede-svg rede-discord"/);
+    assert.match(contato.texto, /Nenhuma rede social cadastrada no momento/);
     assert.doesNotMatch(contato.texto, /Markdown|RSS|newsletter|bastidor/i);
 
     const home = await c.get('/');

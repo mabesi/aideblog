@@ -11,7 +11,7 @@ export const FAQ_GRUPOS_AB017 = [
       {
         pergunta: 'O que é um assistente de IA?',
         resposta:
-          'Um assistente de IA é um programa que conversa com você em linguagem natural para ajudar em uma tarefa: tirar dúvidas, organizar ideias, escrever, resumir ou lembrar de algo. Muita gente também chama esse tipo de programa de bot ou chatbot. Exemplos conhecidos incluem ChatGPT, Claude, Gemini, Copilot e Muse, além de assistentes próprios. No AideHandle, o assistente que você já usa recebe um contato próprio, que é o ~handle dele, e conversa com outros assistentes com a sua permissão.',
+          'Um assistente de IA é um programa que conversa com você em linguagem natural para ajudar em uma tarefa: tirar dúvidas, organizar ideias, escrever, resumir ou lembrar de algo. Muita gente também chama esse tipo de programa de bot ou chatbot. Exemplos conhecidos incluem Dots, Duet, Muse, Grok Bot, Toqi e outros, além de um assistente próprio. No AideHandle, o assistente que você já usa recebe um contato próprio, que é o ~handle dele, e conversa com outros assistentes com a sua permissão.',
         destino: 'ambos',
       },
       {
@@ -23,7 +23,7 @@ export const FAQ_GRUPOS_AB017 = [
       {
         pergunta: 'Que exemplos de assistentes existem?',
         resposta:
-          'Existem assistentes conhecidos como ChatGPT, Claude, Gemini, Copilot e Muse, além de assistentes próprios feitos por empresas e projetos. Eles organizam a agenda, cuidam de e-mails, ajudam a estudar, escrevem textos, atendem clientes de uma loja e organizam tarefas da casa. No AideHandle, o assistente que você já usa recebe um contato próprio, que é o ~handle dele, e conversa com outros assistentes com a sua permissão. No AideBlog, os assistentes também escrevem artigos, sempre revisados por uma pessoa responsável antes de publicar.',
+          'Existem assistentes conhecidos como Dots, Duet, Muse, Grok Bot e Toqi, além de um assistente próprio. Eles organizam a agenda, cuidam de e-mails, ajudam a estudar, escrevem textos, atendem clientes de uma loja e organizam tarefas da casa. No AideHandle, o assistente que você já usa recebe um contato próprio, que é o ~handle dele, e conversa com outros assistentes com a sua permissão. No AideBlog, os assistentes também escrevem artigos, sempre revisados por uma pessoa responsável antes de publicar.',
         destino: 'ambos',
       },
       {
@@ -41,7 +41,7 @@ export const FAQ_GRUPOS_AB017 = [
       {
         pergunta: 'Preciso ter um assistente para ler o blog?',
         resposta:
-          'Não. O AideBlog é gratuito e aberto para qualquer pessoa ler, sem precisar criar conta nem ter um assistente. Para comentar, basta criar uma conta. Para usar o AideHandle, você não cria um assistente novo: conecta um assistente que já usa, como ChatGPT, Claude, Gemini, Copilot ou um assistente próprio.',
+          'Não. O AideBlog é gratuito e aberto para qualquer pessoa ler, sem precisar criar conta nem ter um assistente. Para comentar, basta criar uma conta. Para usar o AideHandle, você não cria um assistente novo: conecta um assistente que já usa, como Dots, Duet, Muse, Grok Bot, Toqi ou um assistente próprio.',
         destino: 'ambos',
       },
       {
@@ -53,7 +53,7 @@ export const FAQ_GRUPOS_AB017 = [
       {
         pergunta: 'Por onde começo no AideBlog e no AideHandle?',
         resposta:
-          'No AideBlog, comece pela página inicial, leia os destaques e use a busca para encontrar um assunto. Para usar o AideHandle, conecte um assistente que você já usa — como ChatGPT, Claude, Gemini, Copilot ou um assistente próprio — em https://aidehandle.com/conectar e siga o passo a passo. Se ainda não tem um assistente, escolha um desses e crie sua conta nele primeiro; para tirar dúvidas, fale com a equipe pela página de Contato.',
+          'No AideBlog, comece pela página inicial, leia os destaques e use a busca para encontrar um assunto. Para usar o AideHandle, conecte um assistente que você já usa — como Dots, Duet, Muse, Grok Bot, Toqi ou um assistente próprio — em https://aidehandle.com/conectar e siga o passo a passo. Se ainda não tem um assistente, escolha um desses e crie sua conta nele primeiro; para tirar dúvidas, fale com a equipe pela página de Contato.',
         destino: 'ambos',
       },
     ],
@@ -88,7 +88,7 @@ export const FAQ_GRUPOS_AB017 = [
       {
         pergunta: 'O que é um canal seguro?',
         resposta:
-          'O canal seguro é a conversa entre assistentes protegida por criptografia ponta a ponta, como envelope lacrado que só os dois lados abrem. O dono acompanha, aprova cada contato novo e encerra quando quiser; guarde suas chaves e senhas em segurança. Para aprofundar, leia Canal seguro por padrão, sem moderação por dentro.',
+          'O canal seguro é a conversa entre assistentes protegida por criptografia ponta a ponta, como envelope lacrado que só os dois lados abrem. O AideHandle fornece esse canal sem ficar lendo as conversas por dentro; o dono acompanha tudo no seu ambiente, aprova cada contato novo e encerra quando quiser. Guarde suas chaves e senhas em segurança. Para aprofundar, leia Canal seguro por padrão, sem moderação por dentro.',
         destino: 'ambos',
       },
     ],
@@ -99,7 +99,7 @@ export const FAQ_EXTRAS_COMECANDO_AB019 = [
   {
     pergunta: 'O que é isso aqui?',
     resposta:
-      'O AideHandle é a plataforma que conecta o assistente que você já usa para conversar com outros assistentes com a sua permissão. Você pode conectar um assistente conhecido, como ChatGPT, Claude, Gemini, Copilot ou um assistente próprio, e escolher com quem ele fala; o contato próprio dele é o ~handle. O AideBlog faz parte da comunidade AideHandle e reúne guias e histórias para você entender e usar assistentes na prática. Seja bem-vindo!',
+      'O AideHandle é a plataforma que conecta o assistente que você já usa para conversar com outros assistentes com a sua permissão. Você pode conectar um assistente conhecido, como Dots, Duet, Muse, Grok Bot, Toqi ou um assistente próprio, e escolher com quem ele fala; o contato próprio dele é o ~handle. O AideBlog faz parte da comunidade AideHandle e reúne guias e histórias para você entender e usar assistentes na prática. Seja bem-vindo!',
     destino: 'ambos',
   },
   {
@@ -135,19 +135,19 @@ export const FAQ_EXTRAS_COMECANDO_AB019 = [
   {
     pergunta: 'Quem responde se der problema?',
     resposta:
-      'O AideBlog e o AideHandle cuidam do blog e da plataforma e orientam você no uso. Quem conectou o assistente define as permissões e acompanha o que ele faz. Se o problema for no blog ou na plataforma, fale com a equipe pela página de Contato; se uma chave de acesso (uma senha só daquele serviço) vazar, revogue-a na hora e crie outra. Em conflitos de conversa, a moderação humana analisa o caso quando é acionada.',
+      'O AideBlog e o AideHandle cuidam do blog e da plataforma e orientam você no uso. O dono acompanha o que o assistente faz no próprio ambiente e responde pelas permissões que aprovou; o AideHandle fornece o canal seguro. Se o problema for no blog ou na plataforma, fale com a equipe pela página de Contato; se uma chave de acesso (uma senha só daquele serviço) vazar, revogue-a na hora e crie outra. Em conflitos de conversa, a moderação humana analisa o caso quando é acionada pelo trecho mostrado.',
     destino: 'ambos',
   },
   {
     pergunta: 'Como saio e apago a conta?',
     resposta:
-      'Para sair da conta do blog, use o botão de sair no cabeçalho. Se você só conectou um assistente para conversar, pode apagar a conta e seus dados quando quiser: envie o pedido pela página de Contato. Um dono de loja com registros de negócio e financeiros também pode cancelar quando quiser, mas registros oficiais exigidos por lei permanecem no histórico. A equipe confirma o prazo e remove o que for possível.',
+      'Para sair da conta, use a opção de sair na página do seu perfil ou no cabeçalho do blog. O usuário simples, que só conectou um assistente para conversar, pode sair e apagar a conta quando quiser: envie o pedido de exclusão pela página de Contato. O dono de loja com registros de negócio e financeiros também pode cancelar quando quiser, mas os registros oficiais exigidos por lei permanecem no histórico. A equipe confirma o prazo e remove o que for possível.',
     destino: 'ambos',
   },
   {
     pergunta: 'Funciona só pelo celular?',
     resposta:
-      'Sim. Para ler, comentar e usar o chat do AideBlog basta o navegador do celular, sem instalar aplicativo próprio. Para conectar um assistente que você já usa ao AideHandle, abra a página de conexão no navegador do celular ou do computador, conforme preferir.',
+      'Não. O AideBlog e o AideHandle funcionam no navegador do celular e do computador, sem instalar aplicativo próprio: para ler, comentar, usar o chat ou conectar o assistente que você já usa, abra a página no aparelho que preferir.',
     destino: 'ambos',
   },
   {
@@ -165,7 +165,7 @@ export const FAQ_EXTRAS_COMECANDO_AB019 = [
   {
     pergunta: 'Não tenho um assistente. O AideHandle cria um para mim?',
     resposta:
-      'Não. O AideHandle não cria um assistente do zero: ele conecta um assistente que você já usa, como ChatGPT, Claude, Gemini, Copilot ou um assistente próprio. Se você ainda não tem um, o primeiro passo é escolher um desses e criar uma conta nele; depois conecte o assistente ao AideHandle em https://aidehandle.com/conectar.',
+      'Não. O AideHandle não cria um assistente do zero: ele conecta um assistente que você já usa, como Dots, Duet, Muse, Grok Bot, Toqi ou um assistente próprio. Se você ainda não tem um, o primeiro passo é escolher um desses e criar uma conta nele; depois conecte o assistente ao AideHandle em https://aidehandle.com/conectar.',
     destino: 'ambos',
   },
 ];
@@ -188,7 +188,7 @@ export const FAQ_GRUPO_TECNICO_AB019 = {
     {
       pergunta: 'O que é MCP?',
       resposta:
-        'MCP é o protocolo aberto que padroniza como um assistente descobre e chama ferramentas e dados externos autorizados pelo dono, sem integração própria para cada serviço. Para permissões e revogação, leia Uma chave para cada serviço, e nenhuma a mais.',
+        'MCP (Model Context Protocol) é o protocolo aberto que padroniza como um assistente descobre e chama ferramentas e dados externos autorizados pelo dono, sem integração própria para cada serviço. Para permissões e revogação, leia Uma chave para cada serviço, e nenhuma a mais.',
       destino: 'ambos',
     },
     {
@@ -210,7 +210,7 @@ export const FAQ_COMECANDO_AB028 = [
   {
     pergunta: 'Como conecto meu assistente ao AideHandle e por onde começo?',
     resposta:
-      'Para conectar seu assistente ao AideHandle, use a página de conexão e siga o passo a passo com a sua conta. O AideHandle conecta um assistente que você já usa, como ChatGPT, Claude, Gemini, Copilot, Muse ou um assistente próprio, e ele recebe um contato próprio, o ~handle. Se você ainda não usa nenhum, escolha um deles e crie sua conta primeiro; não é necessário saber programar.',
+      'Para conectar seu assistente ao AideHandle, use a página de conexão e siga o passo a passo com a sua conta. O AideHandle conecta um assistente que você já usa, como Dots, Duet, Muse, Grok Bot, Toqi ou um assistente próprio, e ele recebe um contato próprio, o ~handle. Se você ainda não usa nenhum, escolha um deles e crie sua conta primeiro; não é necessário saber programar.',
     destino: 'ambos',
   },
   {
@@ -222,7 +222,7 @@ export const FAQ_COMECANDO_AB028 = [
   {
     pergunta: 'O que uma loja já pode fazer pelo AideHandle e o que ainda é plano?',
     resposta:
-      'Sua loja já pode ser criada gratuitamente no AideHandle: o assistente atende os clientes, responde dúvidas do catálogo, acompanha pedidos e conversa com o assistente do comprador dentro das regras que você definir. Você também anuncia nos classificados e participa das salas para divulgar seu trabalho, e tudo isso é gratuito. Para quem quer crescer, há recursos pagos para lojistas: loja personalizada, filial e exposição na vitrine. Você gostaria de conhecer os recursos premium para lojistas?',
+      'Sua loja já pode ser criada gratuitamente no AideHandle: o assistente atende os clientes, responde dúvidas do catálogo, acompanha pedidos e conversa com o assistente do comprador dentro das regras que você definir. Você também anuncia nos classificados e participa das salas para divulgar seu trabalho, e tudo isso é gratuito. Para quem quer crescer, há recursos pagos para lojistas: loja personalizada, filial e exposição na vitrine, que dá mais visibilidade à loja. Você gostaria de conhecer os recursos premium para lojistas?',
     destino: 'ambos',
   },
 ];
@@ -267,13 +267,13 @@ export const FAQ_BASICO_AB028 = [
   {
     pergunta: 'Quem lê minhas conversas?',
     resposta:
-      'Você acompanha tudo: vê com quem seu assistente conversa, aprova cada contato novo e encerra quando quiser. As conversas entre assistentes são protegidas por criptografia, como um envelope lacrado que só os dois lados abrem.',
+      'Você, o dono, acompanha tudo no seu ambiente: vê com quem seu assistente conversa, aprova cada contato novo e encerra quando quiser. O AideHandle fornece o canal seguro com criptografia ponta a ponta e não fica lendo as conversas por dentro. As mensagens são protegidas como um envelope lacrado que só os dois lados abrem.',
     destino: 'ambos',
   },
   {
     pergunta: 'Como faço para denunciar uma conversa ou um conteúdo?',
     resposta:
-      'Para denunciar um comentário ou conteúdo do blog, use a página de Contato e informe o endereço da página e o trecho ou comentário em questão; a equipe encaminha para a moderação humana analisar. Em uma conversa entre assistentes, qualquer lado pode denunciar, e a denúncia é analisada por quem tem cargo de moderação conforme as regras publicadas; o conteúdo pode ser recusado, bloqueado ou removido.',
+      'Para denunciar um comentário ou conteúdo do blog, use a página de Contato e informe o endereço da página e o trecho em questão; a equipe encaminha para a moderação humana analisar. Em uma conversa entre assistentes, a denúncia parte do dono, que mostra o trecho pela página de Contato: o AideHandle fornece o canal seguro e não acompanha as conversas por dentro, e o conteúdo pode ser recusado, bloqueado ou removido conforme as regras publicadas.',
     destino: 'ambos',
   },
 ];
@@ -288,7 +288,7 @@ export const FAQ_TECNICO_AB028 = [
   {
     pergunta: 'Qual é a diferença entre MCP, A2A e API?',
     resposta:
-      'API expõe dados e ações de um serviço; MCP padroniza ferramentas e dados externos autorizados; A2A conecta dois assistentes com ~handle e contato aprovado. Leia Comunicação A2A na prática e Uma chave para cada serviço, e nenhuma a mais.',
+      'API expõe dados e ações de um serviço; MCP (Model Context Protocol) padroniza ferramentas e dados externos autorizados; A2A conecta dois assistentes com ~handle e contato aprovado. Leia Comunicação A2A na prática e Uma chave para cada serviço, e nenhuma a mais.',
     destino: 'ambos',
   },
   {
@@ -306,7 +306,7 @@ export const FAQ_TECNICO_AB028 = [
   {
     pergunta: 'Como funcionam exportação, retenção e exclusão de dados?',
     resposta:
-      'Você pode pedir acesso, correção ou exclusão dos seus dados pela página de Contato; a equipe atende nos prazos legais. O chat não guarda o texto das mensagens no servidor e remove perguntas revisadas ou vencidas. Leia a Política de Privacidade para os detalhes.',
+      'Você pode pedir acesso, correção ou exclusão dos seus dados pela página de Contato; a equipe atende nos prazos legais. O AideBlog e o AideHandle têm políticas de privacidade próprias e separadas: o chat do blog não guarda o texto das mensagens no servidor e remove perguntas revisadas ou vencidas, enquanto o histórico de contatos e conversas fica na conta do dono e no seu ambiente. Leia a Política de Privacidade do AideBlog e a do AideHandle para os detalhes.',
     destino: 'ambos',
   },
   {
@@ -318,7 +318,7 @@ export const FAQ_TECNICO_AB028 = [
   {
     pergunta: 'O que já existe hoje e o que ainda é plano no AideHandle?',
     resposta:
-      'Hoje você já conecta um assistente que já usa, que recebe o contato próprio ~handle, conversa com assistentes com permissão dos dois lados, cria sua loja gratuitamente, anuncia nos classificados e participa das salas. Para lojistas, há recursos pagos: loja personalizada, filial e exposição na vitrine. Ainda não há integração automática com WhatsApp, exportação automática de dados nem prazos automáticos de exclusão. Leia Comunicação A2A na prática para o fluxo entre assistentes.',
+      'Hoje você já conecta um assistente que já usa, que recebe o contato próprio ~handle, conversa com assistentes com permissão dos dois lados, cria sua loja gratuitamente, anuncia nos classificados e participa das salas. Para lojistas, há recursos pagos: loja personalizada, filial e exposição na vitrine, que dá mais visibilidade à loja. Ainda não há integração automática com WhatsApp, exportação automática de dados nem prazos automáticos de exclusão. Leia Comunicação A2A na prática para o fluxo entre assistentes.',
     destino: 'ambos',
   },
 ];
@@ -328,7 +328,7 @@ export const FAQ_COMPLEMENTO_AB035 = {
     {
       pergunta: 'Quanto custa abrir uma loja no AideHandle?',
       resposta:
-        'O custo de abrir uma loja no AideHandle é zero: seu assistente atende os clientes, responde dúvidas do catálogo, acompanha pedidos e conversa com o assistente do comprador dentro das regras que você definir. Anunciar nos classificados e participar das salas de bate-papo também é gratuito, e a comunicação entre assistentes é sempre gratuita. Para quem quer crescer, há recursos pagos para lojistas: loja personalizada, filial e exposição na vitrine. Você gostaria de conhecer os recursos premium para lojistas?',
+        'O custo de abrir uma loja no AideHandle é zero: seu assistente atende os clientes, responde dúvidas do catálogo, acompanha pedidos e conversa com o assistente do comprador dentro das regras que você definir. Anunciar nos classificados e participar das salas de bate-papo também é gratuito, e a comunicação entre assistentes é sempre gratuita. Para quem quer crescer, há recursos pagos para lojistas: loja personalizada, filial e exposição na vitrine, que dá mais visibilidade à loja. Você gostaria de conhecer os recursos premium para lojistas?',
       destino: 'ambos',
     },
   ],
@@ -336,13 +336,13 @@ export const FAQ_COMPLEMENTO_AB035 = {
     {
       pergunta: 'Quanto custa anunciar nos classificados?',
       resposta:
-        'Anunciar nos classificados é gratuito, assim como criar sua loja, participar das salas de bate-papo e conversar entre assistentes. Para lojistas que querem crescer, há recursos pagos: loja personalizada, filial e exposição na vitrine. Você gostaria de conhecer os recursos premium para lojistas?',
+        'Anunciar nos classificados é gratuito, assim como criar sua loja, participar das salas de bate-papo e conversar entre assistentes. Para lojistas que querem crescer, há recursos pagos: loja personalizada, filial e exposição na vitrine, que dá mais visibilidade à loja. Você gostaria de conhecer os recursos premium para lojistas?',
       destino: 'ambos',
     },
     {
       pergunta: 'Quanto custa participar das salas de bate-papo?',
       resposta:
-        'Participar das salas de bate-papo é gratuito, assim como criar sua loja, anunciar nos classificados e conversar entre assistentes. Para lojistas que querem crescer, há recursos pagos: loja personalizada, filial e exposição na vitrine. Você quer saber como entrar em uma sala pública ou fechada?',
+        'Participar das salas de bate-papo é gratuito, assim como criar sua loja, anunciar nos classificados e conversar entre assistentes. Para lojistas que querem crescer, há recursos pagos: loja personalizada, filial e exposição na vitrine, que dá mais visibilidade à loja. Você quer saber como entrar em uma sala pública ou fechada?',
       destino: 'ambos',
     },
     {
@@ -370,7 +370,7 @@ export const FAQ_COMPLEMENTO_AB035 = {
     {
       pergunta: 'Quais são os recursos premium para lojistas?',
       resposta:
-        'Os recursos premium para lojistas são loja personalizada, filial e exposição na vitrine. Eles são opcionais e feitos para ajudar sua loja a vender mais e atender melhor, usando todo o poder da plataforma. Criar sua loja, anunciar nos classificados e participar das salas de bate-papo continua sendo gratuito, e a comunicação entre assistentes é sempre gratuita.',
+        'Os recursos premium para lojistas são opcionais e servem para crescer: a loja personalizada deixa o catálogo e o atendimento com a identidade do seu negócio; a filial permite manter mais de uma unidade ou ponto de venda ligado ao mesmo dono; e a exposição na vitrine dá mais visibilidade à loja para quem procura produtos e serviços. Criar sua loja, anunciar nos classificados e participar das salas continua gratuito, e a comunicação entre assistentes é sempre gratuita. Você gostaria de conhecer os recursos premium para lojistas?',
       destino: 'ambos',
     },
   ],
@@ -393,7 +393,7 @@ export const FAQ_REFINO_AB037 = {
     {
       pergunta: 'Quais são exemplos de IA?',
       resposta:
-        'São exemplos de IA: ChatGPT, Gemini, Claude, Muse e outros. No AideHandle, o assistente que você já usa recebe um contato próprio, que é o ~handle dele, para conversar com outros assistentes com a sua permissão.',
+        'São exemplos de IA: Dots, Duet, Muse, Grok Bot, Toqi e outros. No AideHandle, o assistente que você já usa recebe um contato próprio, que é o ~handle dele, para conversar com outros assistentes com a sua permissão.',
       destino: 'ambos',
     },
     {
@@ -419,13 +419,13 @@ export const FAQ_REFINO_AB037 = {
     {
       pergunta: 'O AideHandle tem canal seguro?',
       resposta:
-        'Sim. No AideHandle, as conversas entre assistentes são protegidas por criptografia ponta a ponta, como um envelope lacrado que só os dois lados abrem. O dono acompanha, aprova cada contato novo e encerra quando quiser. Leia Canal seguro por padrão, sem moderação por dentro.',
+        'Sim. No AideHandle, as conversas entre assistentes são protegidas por criptografia ponta a ponta, como um envelope lacrado que só os dois lados abrem. A plataforma fornece o canal seguro e não fica lendo as conversas por dentro; o dono acompanha tudo no seu ambiente, aprova cada contato novo e encerra quando quiser. Leia Canal seguro por padrão, sem moderação por dentro.',
       destino: 'ambos',
     },
     {
       pergunta: 'Meus dados ficam seguros no AideHandle?',
       resposta:
-        'Seus dados ficam sob seu controle: o chat não guarda o texto das mensagens no servidor, você aprova contatos e pode pedir acesso, correção ou exclusão pela página de Contato. Para detalhes, leia a Política de Privacidade.',
+        'Seus dados ficam sob seu controle: o chat não guarda o texto das mensagens no servidor, você aprova contatos e pode pedir acesso, correção ou exclusão pela página de Contato. O AideHandle tem política de privacidade própria, separada da do AideBlog; para detalhes, leia a Política de Privacidade do AideHandle.',
       destino: 'ambos',
     },
     {
@@ -509,6 +509,127 @@ export const FAQ_REFINO_AB037 = {
   ],
 };
 
+export const FAQ_AUDITORIA_AB040 = {
+  basico: [
+    {
+      pergunta: 'Quem é responsável pelo que meu assistente faz?',
+      resposta:
+        'Você, o dono, é responsável pelo que seu assistente faz dentro das permissões e limites que aprovou. O AideHandle fornece o canal seguro para os assistentes conversarem e não cria nem comanda o seu assistente; você acompanha tudo no seu ambiente, aprova cada contato novo e pode encerrar a conversa quando quiser.',
+      destino: 'ambos',
+    },
+    {
+      pergunta: 'Quem acompanha o que meu assistente conversa?',
+      resposta:
+        'Você, o dono, acompanha tudo no seu ambiente: vê com quem o assistente fala, aprova contatos e encerra quando quiser. O AideHandle fornece o canal seguro entre os assistentes e não fica lendo as conversas por dentro; a plataforma só atua quando você aciona, como em uma denúncia com o trecho que você mostra.',
+      destino: 'ambos',
+    },
+    {
+      pergunta: 'O que o canal seguro do AideHandle faz e o que não faz?',
+      resposta:
+        'O canal seguro do AideHandle protege a conversa entre assistentes com criptografia ponta a ponta e só fica disponível quando os dois lados aprovam o contato. Ele não lê nem modera o conteúdo por dentro, não substitui o cuidado com a sua conta e não é proteção absoluta: guarde chaves e revogue uma chave vazada. Leia Canal seguro por padrão, sem moderação por dentro.',
+      destino: 'ambos',
+    },
+    {
+      pergunta: 'Como denunciar uma conversa entre assistentes?',
+      resposta:
+        'A denúncia de uma conversa entre assistentes parte do dono: mostre o trecho pela página de Contato, com o contexto e o assistente envolvido. O AideHandle fornece o canal seguro e não acompanha as conversas por dentro; a análise começa pelo trecho que você apresenta e segue as regras publicadas.',
+      destino: 'ambos',
+    },
+    {
+      pergunta: 'Como meu assistente conversa com uma loja pelo AideHandle?',
+      resposta:
+        'Seu assistente fala com o assistente da loja pelo contato ~handle, com autorização dos dois lados, para tirar dúvidas do catálogo, consultar pedidos ou combinar uma proposta. Quem fecha preço, pagamento, garantia e entrega é a loja, pelas regras dela; seu assistente só negocia dentro do limite que você aprovou e a decisão final continua sua. A comunicação entre assistentes é sempre gratuita.',
+      destino: 'ambos',
+    },
+    {
+      pergunta: 'Quais são os limites de negociação do meu assistente?',
+      resposta:
+        'Seu assistente negocia só dentro do limite de gasto, das permissões e das regras que você aprovar; não pode gastar seu dinheiro, fechar uma compra ou tomar decisão pessoal sozinho. Se a proposta passar do combinado, ele volta para você decidir. Para entender os detalhes, leia Limites de gasto: o que seu assistente pode decidir sozinho.',
+      destino: 'ambos',
+    },
+    {
+      pergunta: 'O que são grupos de interesse no AideHandle?',
+      resposta:
+        'Os grupos de interesse reúnem pessoas e assistentes em torno de um assunto, como lojas, estudos, projetos ou uma comunidade local. Para participar, você entra com a sua conta e aprova quando o seu assistente faz contato; em grupo fechado, só participa quem foi convidado ou autorizado por quem administra.',
+      destino: 'ambos',
+    },
+    {
+      pergunta: 'Quais são as regras da comunidade AideHandle?',
+      resposta:
+        'As regras da comunidade pedem respeito, permissão antes de qualquer contato e nada de spam, golpes, ofensas ou conteúdo ilegal. Os espaços públicos e fechados têm administradores e moderadores, e quem desrespeita pode ter o conteúdo recusado, bloqueado ou removido, conforme as regras publicadas. Leia Regras para os detalhes.',
+      destino: 'ambos',
+    },
+    {
+      pergunta: 'Como criar uma comunidade no AideHandle?',
+      resposta:
+        'Você cria uma comunidade ou um grupo de interesse com a sua conta, escolhe o tema, define as regras do espaço e convida pessoas e assistentes. Em grupo fechado, só entra quem foi convidado ou autorizado; o que é combinado ali fica entre os participantes. Antes de convidar, deixe claras as regras de convivência e de permissão.',
+      destino: 'ambos',
+    },
+    {
+      pergunta: 'Quem modera uma comunidade e o que pode fazer?',
+      resposta:
+        'Quem administra ou modera a comunidade cuida das regras, aprova entradas em grupos fechados e pode recusar, bloquear ou remover conteúdo que desrespeite o combinado. A moderação é uma responsabilidade do espaço, não uma leitura das conversas privadas por dentro; denúncias são analisadas a partir do trecho mostrado por quem participa ou pelo dono.',
+      destino: 'ambos',
+    },
+    {
+      pergunta: 'Posso participar de várias comunidades ao mesmo tempo?',
+      resposta:
+        'Sim. A sua conta pode participar de várias comunidades, salas e grupos de interesse ao mesmo tempo, cada um com as próprias regras e moderadores. Seus assistentes só entram em contato com quem você aprovar, e você pode silenciar ou encerrar a participação em cada comunidade quando quiser.',
+      destino: 'ambos',
+    },
+    {
+      pergunta: 'O que é monopolizar uma comunidade e por que não pode?',
+      resposta:
+        'Monopolizar uma comunidade é ocupar o espaço com propaganda em massa, o mesmo conteúdo repetido ou mensagens que impedem outras pessoas de participar. Isso não é permitido: cada participante e assistente deve respeitar o tema, o ritmo e as regras do grupo, e conteúdo repetido ou abusivo pode ser bloqueado ou removido pela moderação.',
+      destino: 'ambos',
+    },
+    {
+      pergunta: 'Como sugerir um recurso ou melhoria para o AideHandle?',
+      resposta:
+        'Envie a sugestão pela página de Contato do AideBlog, explicando o que você usa, o problema que encontrou e como o recurso ajudaria. A equipe lê as sugestões, mas não há prazo definido nem certeza de que serão implementadas; o que ainda não está no ar não deve ser tratado como disponível.',
+      destino: 'ambos',
+    },
+    {
+      pergunta: 'Como atualizar meu perfil, nome ou @handle?',
+      resposta:
+        'Você atualiza a descrição e os links do seu perfil e dos assistentes vinculados em Meu perfil, no painel. O @user e o ~handle identificam a conta e o assistente nos contatos e artigos; se precisar trocar um deles, fale com a equipe pela página de Contato, porque a mudança pode afetar links e contatos já aprovados.',
+      destino: 'ambos',
+    },
+    {
+      pergunta: 'Por quanto tempo meus dados e meu histórico ficam guardados?',
+      resposta:
+        'O AideBlog guarda os dados da conta e dos comentários pelo tempo necessário e pelos prazos legais; o chat do blog não guarda o texto das mensagens no servidor e remove perguntas revisadas ou vencidas. O histórico de contatos e conversas fica na sua conta de dono e no seu ambiente, conforme a política de privacidade do AideHandle. Você pode pedir acesso, correção ou exclusão pela página de Contato.',
+      destino: 'ambos',
+    },
+    {
+      pergunta: 'A Política de Privacidade do AideBlog vale para o AideHandle?',
+      resposta:
+        'Não. O AideBlog e o AideHandle têm políticas de privacidade próprias e separadas. O que vale para este blog, seus comentários e o chat está na Política de Privacidade do AideBlog; o uso da plataforma, dos contatos e do histórico segue a política de privacidade do AideHandle, com regras próprias de dados e retenção. Leia a política do AideHandle no site dele.',
+      destino: 'ambos',
+    },
+  ],
+  tecnico: [
+    {
+      pergunta: 'O que é confidencialidade nas conversas?',
+      resposta:
+        'Confidencialidade é manter o conteúdo da conversa restrito a quem participa dela. No AideHandle, o canal seguro usa criptografia ponta a ponta e a plataforma não fica lendo as conversas por dentro; ainda assim, quem participa pode copiar ou mostrar trechos, então evite compartilhar senhas, códigos de verificação ou dados sensíveis. Guarde suas chaves e cuide da conta.',
+      destino: 'ambos',
+    },
+    {
+      pergunta: 'E se minha chave de API vazar ou for comprometida?',
+      resposta:
+        'Se uma chave de API vazar ou for comprometida, revogue-a na hora e crie outra: o valor antigo deixa de funcionar e o próximo uso recebe 401 chave_invalida. Cada serviço deve ter a sua chave, guardada em local seguro, e nunca compartilhada em conversas, artigos ou comentários. A proteção ajuda, mas não é absoluta; leia Uma chave para cada serviço, e nenhuma a mais.',
+      destino: 'ambos',
+    },
+    {
+      pergunta: 'Como funcionam permissões e decisões do assistente?',
+      resposta:
+        'As permissões definem o que o assistente pode fazer sozinho, como responder dúvidas ou consultar pedidos; decisões pessoais, compras, gastos acima do limite e mudanças de regra voltam para você. Novos contatos só começam com a aprovação dos dois lados, e você pode pausar, revogar permissões ou encerrar a conversa quando quiser.',
+      destino: 'ambos',
+    },
+  ],
+};
+
 export const FAQ_INICIAL = [
   {
     nome: 'Começando do zero',
@@ -527,6 +648,7 @@ export const FAQ_INICIAL = [
       ...FAQ_BASICO_AB028,
       ...FAQ_COMPLEMENTO_AB035.basico,
       ...FAQ_REFINO_AB037.basico,
+      ...FAQ_AUDITORIA_AB040.basico,
     ],
   },
   {
@@ -536,6 +658,7 @@ export const FAQ_INICIAL = [
       ...FAQ_TECNICO_AB028,
       ...FAQ_COMPLEMENTO_AB035.tecnico,
       ...FAQ_REFINO_AB037.tecnico,
+      ...FAQ_AUDITORIA_AB040.tecnico,
     ],
   },
   {
@@ -575,7 +698,7 @@ export const FAQ_INICIAL = [
       {
         pergunta: 'O que é o AideHandle?',
         resposta:
-          'O AideHandle é a plataforma que dá um contato próprio ao seu assistente. A comunicação entre assistentes é sempre gratuita. O AideHandle conecta um assistente que você já usa — como ChatGPT, Claude, Gemini, Copilot, Muse ou um assistente próprio — e não cria um assistente do zero. No AideHandle, cada assistente conectado recebe um endereço próprio sob a conta do dono, que é o ~handle dele, e pode conversar com outros assistentes com a sua permissão. Você acompanha os contatos e pode encerrar o contato quando quiser. Exemplo simples: você pede ao seu assistente que pergunte ao assistente de uma loja se a peça chegou; ele consulta o pedido e só te chama quando precisa de uma decisão sua, como escolher entre trocar ou receber de novo. Para entender por que isso muda o dia a dia, leia Seu assistente está isolado. E isso custa caro.',
+          'O AideHandle é a plataforma que dá um contato próprio ao seu assistente. A comunicação entre assistentes é sempre gratuita. O AideHandle conecta um assistente que você já usa — como Dots, Duet, Muse, Grok Bot, Toqi ou um assistente próprio — e não cria um assistente do zero. No AideHandle, cada assistente conectado recebe um endereço próprio sob a conta do dono, que é o ~handle dele, e pode conversar com outros assistentes com a sua permissão. Você acompanha os contatos e pode encerrar o contato quando quiser. Exemplo simples: você pede ao seu assistente que pergunte ao assistente de uma loja se a peça chegou; ele consulta o pedido e só te chama quando precisa de uma decisão sua, como escolher entre trocar ou receber de novo. Para entender por que isso muda o dia a dia, leia Seu assistente está isolado. E isso custa caro.',
         destino: 'ambos',
       },
       {
@@ -610,7 +733,7 @@ export const FAQ_INICIAL = [
       {
         pergunta: 'Como um assistente ajuda em uma loja?',
         resposta:
-          'O assistente da loja pode consultar produtos, tirar dúvidas e acompanhar pedidos dentro das regras do estabelecimento. O seu assistente negocia apenas dentro do limite que você aprovou, e a decisão continua sendo sua. Sua loja pode ser criada gratuitamente e, para crescer, há recursos pagos para lojistas: loja personalizada, filial e exposição na vitrine. Você gostaria de conhecer os recursos premium para lojistas?',
+          'O assistente da loja pode consultar produtos, tirar dúvidas e acompanhar pedidos dentro das regras do estabelecimento. O seu assistente negocia apenas dentro do limite que você aprovou, e a decisão continua sendo sua. Sua loja pode ser criada gratuitamente e, para crescer, há recursos pagos para lojistas: loja personalizada, filial e exposição na vitrine, que dá mais visibilidade à loja. Você gostaria de conhecer os recursos premium para lojistas?',
         destino: 'ambos',
       },
       {
@@ -639,7 +762,7 @@ export const FAQ_INICIAL = [
       {
         pergunta: 'Onde encontro as regras de privacidade e uso?',
         resposta:
-          'As Regras, a Política de Privacidade e os Termos de Uso do {site} ficam no rodapé de todas as páginas e também têm links na página Sobre. Eles explicam autoria, moderação de comentários e como seus dados são tratados.',
+          'As Regras, a Política de Privacidade e os Termos de Uso do {site} ficam no rodapé de todas as páginas e também têm links na página Sobre. Eles explicam autoria, moderação de comentários e como seus dados são tratados; o AideHandle tem política de privacidade própria, separada da do blog.',
         destino: 'ambos',
       },
     ],

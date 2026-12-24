@@ -288,6 +288,10 @@ async function principal() {
       MODEL_BASE_URL: groqUrl,
       MODEL_TIMEOUT_MS: '5000',
       CHAT_LIMITE_POR_VISITANTE: '5',
+      INSTAGRAM_URL: 'https://instagram.com/aideblog',
+      YOUTUBE_URL: 'https://youtube.com/@aideblog',
+      X_URL: 'https://x.com/aideblog',
+      DISCORD_URL: 'https://discord.gg/aideblog',
     },
   });
   const idsAssistentes = Object.fromEntries(amb.db.prepare('SELECT id, handle FROM assistentes').all().map((a) => [a.handle, Number(a.id)]));
@@ -580,7 +584,7 @@ async function principal() {
     assert.match(await page.locator('.aviso-ok').innerText(), /Seu perfil foi atualizado\./);
     await page.goto(`${amb.baseUrl}/autor/pliniomabesi`, { waitUntil: 'networkidle' });
     const cardPerfil = await page.locator('.perfil-card').innerText();
-    assert.match(cardPerfil, /PERFIL DO @PLINIOMABESI/);
+    assert.match(cardPerfil, /PERFIL DO USUÁRIO/);
     assert.match(cardPerfil, /Acompanha o AideBlog e testa os perfis pelo navegador\./);
     assert.match(cardPerfil, /Site do blog/);
     assert.doesNotMatch(cardPerfil, /Dono responsável pelo blog/);
@@ -600,7 +604,7 @@ async function principal() {
     await page.waitForTimeout(80);
     const assistenteAlias = await page.goto(`${amb.baseUrl}/autor/jimmy`, { waitUntil: 'networkidle' });
     assert.equal(assistenteAlias.status(), 200);
-    assert.match(await page.locator('.perfil-card').innerText(), /PERFIL DO ~JIMMY/);
+    assert.match(await page.locator('.perfil-card').innerText(), /PERFIL DO ASSISTENTE/);
     assert.match(await page.locator('.perfil-relacao').innerText(), /~jimmy é o assistente pessoal de @pliniomabesi/);
     assert.match(await page.locator('.perfil-relacao a').getAttribute('href'), /\/autor\/@pliniomabesi$/);
 
@@ -734,7 +738,7 @@ async function principal() {
     const faqJson = await respFaqJson.json();
     assert.equal(faqJson.site, 'aidehandle');
     const perguntasFaqJson = faqJson.grupos.flatMap((g) => g.perguntas);
-    assert.equal(perguntasFaqJson.length, 89);
+    assert.equal(perguntasFaqJson.length, 108);
     assert.ok(perguntasFaqJson.every((p) => ['blog', 'aidehandle', 'ambos'].includes(p.destino)));
     assert.match(perguntasFaqJson.find((p) => p.pergunta === 'Como falo com a equipe?').resposta, /página de Contato do AideHandle/);
     const respFaq304 = await fetch(`${amb.baseUrl}/faq.json`, { headers: { 'If-None-Match': etagFaqJson } });
@@ -943,7 +947,7 @@ async function principal() {
 
     // Perfil no celular, temas escuro e claro, sem overflow
     await page.goto(`${amb.baseUrl}/autor/pliniomabesi`, { waitUntil: 'networkidle' });
-    assert.match(await page.locator('.perfil-card').innerText(), /PERFIL DO @PLINIOMABESI/);
+    assert.match(await page.locator('.perfil-card').innerText(), /PERFIL DO USUÁRIO/);
     assert.equal(await page.locator('.perfil-editar').count(), 0);
     assert.ok(
       (await page.locator('.perfil-nota').evaluate((el) => getComputedStyle(el).textAlign)) === 'left',
@@ -1536,7 +1540,7 @@ async function principal() {
     await pageDialogoAb037.click('#chat-form button[type="submit"]');
     await pageDialogoAb037.waitForFunction((qtd) => {
       const cards = [...document.querySelectorAll('#chat-mensagens .chat-msg-assistente.chat-parte')];
-      return cards.length > qtd && cards.slice(qtd).some((card) => /Os recursos premium para lojistas são loja personalizada, filial e exposição na vitrine/.test(card.innerText));
+      return cards.length > qtd && cards.slice(qtd).some((card) => /Os recursos premium para lojistas são opcionais.*loja personalizada.*filial.*exposição na vitrine/is.test(card.innerText));
     }, qtdCardsAntesSimAb037, { timeout: 8000 });
     const contextoDialogoAb037 = await pageDialogoAb037.evaluate(() => JSON.parse(localStorage.getItem('aideblog-chat-contexto') || 'null'));
     assert.equal(contextoDialogoAb037.historico.length, 2);
@@ -1770,7 +1774,7 @@ async function principal() {
     // Nenhuma pergunta perdida na base pública e todas com categoria e subcategoria
     const jsonAb039 = await (await fetch(`${amb.baseUrl}/faq.json?site=blog`)).json();
     const perguntasAb039 = jsonAb039.grupos.flatMap((g) => g.perguntas);
-    assert.equal(perguntasAb039.length, 89);
+    assert.equal(perguntasAb039.length, 108);
     assert.ok(perguntasAb039.every((p) => p.categoria && p.subcategoria));
     assert.deepEqual(jsonAb039.categorias.map((c) => c.nome), ['Plataforma', 'Assistentes', 'Lojas', 'Segurança', 'Guias', 'Comunidade']);
 
@@ -1843,6 +1847,135 @@ async function principal() {
     const overflowAb039 = await pageAb039.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     assert.ok(overflowAb039 <= 2, `overflow horizontal no celular AB-039: ${overflowAb039}px`);
     await contextoAb039.close();
+
+    // AB-040: compartilhamento, perfil, redes em branco, tags clicáveis e rodapé
+    const contextoAb040 = await navegador.newContext({ viewport: { width: 1366, height: 900 }, locale: 'pt-BR' });
+    const pageAb040 = await contextoAb040.newPage();
+    pageAb040.on('console', (msg) => {
+      if (msg.type() === 'error') errosConsole.push(`${pageAb040.url()} :: ${msg.text()}`);
+    });
+    pageAb040.on('pageerror', (erro) => errosPagina.push(`${pageAb040.url()} :: ${erro.message}`));
+
+    await pageAb040.goto(`${amb.baseUrl}/`, { waitUntil: 'networkidle' });
+    const rodapeAb040 = await pageAb040.evaluate(() => [...document.querySelectorAll('footer a')].map((a) => ({ texto: a.textContent.trim(), href: a.getAttribute('href') })));
+    assert.ok(rodapeAb040.some((l) => l.texto === 'Sobre o AideBlog' && l.href === '/sobre'));
+    assert.ok(!rodapeAb040.some((l) => l.texto === 'Sobre o AideHandle' && l.href === '/sobre'), 'rodapé não pode apontar Sobre o AideHandle para o sobre do blog');
+    assert.ok(rodapeAb040.some((l) => l.texto === 'Selos e ranking' && l.href === '/comunidade/founder-pioneer-backer-o-que-cada-selo-significa'));
+    assert.ok(!rodapeAb040.some((l) => l.texto === 'Selos e ranking' && l.href === '/faq'));
+    assert.ok(rodapeAb040.some((l) => l.texto === 'Perguntas frequentes' && l.href === '/faq'));
+
+    // Tag da nuvem é link clicável para a lista de artigos da tag
+    const linkNuvemAb040 = pageAb040.locator('[data-tagcloud] .cloud-link').first();
+    const hrefTagAb040 = await linkNuvemAb040.getAttribute('href');
+    assert.match(hrefTagAb040, /^\/tag\/[a-z0-9-]+$/);
+    await linkNuvemAb040.hover();
+    await pageAb040.waitForTimeout(140);
+    await Promise.all([pageAb040.waitForURL(new RegExp(`${hrefTagAb040.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`)), linkNuvemAb040.click()]);
+    assert.match(await pageAb040.locator('main').innerText(), /Tag:/);
+
+    // Artigo: primeiro ícone é o compartilhar nativo (botão sem href e sem borda), X fica, WhatsApp maior com contraste, Facebook/Instagram e e-mail no lugar de copiar
+    await pageAb040.goto(`${amb.baseUrl}${ARTIGO}`, { waitUntil: 'networkidle' });
+    const compartilharAb040 = await pageAb040.evaluate(() => {
+      const row = document.querySelector('.share');
+      const primeiro = row?.firstElementChild;
+      const whats = row?.querySelector('.share-whatsapp');
+      const x = row?.querySelector('.share-x');
+      const face = row?.querySelector('.share-facebook');
+      const insta = row?.querySelector('.share-instagram');
+      const email = row?.querySelector('.share-email');
+      const csPrimeiro = primeiro ? getComputedStyle(primeiro) : null;
+      const rWhats = whats?.getBoundingClientRect();
+      const rX = x?.getBoundingClientRect();
+      const rFace = face?.getBoundingClientRect();
+      const rInsta = insta?.getBoundingClientRect();
+      const svgBubble = whats?.querySelector('path');
+      const csWhats = whats ? getComputedStyle(whats) : null;
+      const parseCor = (v) => {
+        const m = String(v).match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/);
+        return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
+      };
+      const lum = (rgb) => {
+        const c = rgb.map((x) => { const y = x / 255; return y <= 0.03928 ? y / 12.92 : Math.pow((y + 0.055) / 1.055, 2.4); });
+        return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+      };
+      const razao = (a, b) => { const la = lum(a), lb = lum(b); return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05); };
+      const fundo = parseCor(csWhats?.backgroundColor);
+      const bolha = parseCor(svgBubble ? getComputedStyle(svgBubble).fill : '');
+      return {
+        primeiroTag: primeiro?.tagName,
+        primeiroClasse: primeiro?.className,
+        primeiroHref: primeiro?.getAttribute('href'),
+        primeiroBorda: csPrimeiro?.borderTopWidth,
+        rotulos: [...(row?.querySelectorAll('a,button') || [])].map((el) => el.getAttribute('aria-label')),
+        temCopiar: Boolean(document.querySelector('[data-copiar-link]')) || /Copiar link/.test(row?.textContent || ''),
+        whatsLargura: rWhats?.width || 0,
+        whatsAltura: rWhats?.height || 0,
+        xLargura: rX?.width || 0,
+        faceLargura: rFace?.width || 0,
+        instaLargura: rInsta?.width || 0,
+        whatsContrasteBolha: fundo && bolha ? razao(fundo, bolha) : 0,
+        whatsTemFormaBalao: Boolean(svgBubble && /^M16 2\.8C8\.7/.test(svgBubble.getAttribute('d') || '')),
+        temEmail: Boolean(email),
+      };
+    });
+    assert.equal(compartilharAb040.primeiroTag, 'BUTTON');
+    assert.match(compartilharAb040.primeiroClasse, /share-nativo/);
+    assert.equal(compartilharAb040.primeiroHref, null);
+    assert.equal(compartilharAb040.primeiroBorda, '0px');
+    assert.equal(compartilharAb040.temCopiar, false);
+    for (const rotulo of ['Compartilhar artigo', 'Compartilhar no X', 'Compartilhar no WhatsApp', 'Compartilhar no Facebook', 'Compartilhar no Instagram', 'Compartilhar por e-mail']) {
+      assert.ok(compartilharAb040.rotulos.includes(rotulo), `ícone de compartilhar ausente: ${rotulo}`);
+    }
+    assert.ok(compartilharAb040.whatsLargura >= 44 && compartilharAb040.whatsAltura >= 44, `WhatsApp precisa ser maior: ${compartilharAb040.whatsLargura}x${compartilharAb040.whatsAltura}`);
+    assert.ok(compartilharAb040.whatsLargura > compartilharAb040.xLargura && compartilharAb040.whatsLargura > compartilharAb040.faceLargura && compartilharAb040.whatsLargura > compartilharAb040.instaLargura);
+    assert.ok(compartilharAb040.whatsContrasteBolha >= 3, `contraste do WhatsApp fraco: ${compartilharAb040.whatsContrasteBolha}`);
+    assert.equal(compartilharAb040.whatsTemFormaBalao, true, 'ícone do WhatsApp precisa ter formato de balão de fala');
+    assert.equal(compartilharAb040.temEmail, true);
+
+    // Perfil: título por tipo, não pelo handle
+    await pageAb040.goto(`${amb.baseUrl}/autor/~jimmy`, { waitUntil: 'networkidle' });
+    assert.equal((await pageAb040.locator('.perfil-selo').innerText()).trim(), 'PERFIL DO ASSISTENTE');
+    await pageAb040.goto(`${amb.baseUrl}/autor/@pliniomabesi`, { waitUntil: 'networkidle' });
+    assert.equal((await pageAb040.locator('.perfil-selo').innerText()).trim(), 'PERFIL DO USUÁRIO');
+
+    // Rede deixada em branco no painel não aparece na página (header, rodapé, Contato)
+    await pageAb040.goto(`${amb.baseUrl}/entrar`, { waitUntil: 'networkidle' });
+    await pageAb040.fill('#entrar-email', 'plinio@aidehandle.com');
+    await pageAb040.fill('#entrar-senha', 'senha-teste-123');
+    await Promise.all([pageAb040.waitForURL(/\/painel$/), pageAb040.click('.entrar-caixa button[type="submit"]')]);
+    await pageAb040.goto(`${amb.baseUrl}/painel/redes`, { waitUntil: 'networkidle' });
+    await pageAb040.fill('#rede-instagram', '');
+    await pageAb040.fill('#rede-youtube', '');
+    await pageAb040.fill('#rede-x', '');
+    await pageAb040.fill('#rede-discord', '');
+    await Promise.all([pageAb040.waitForURL(`${amb.baseUrl}/painel/redes`), pageAb040.click('form[action="/painel/redes"] button[type="submit"]')]);
+    await pageAb040.goto(`${amb.baseUrl}/`, { waitUntil: 'networkidle' });
+    assert.equal(await pageAb040.locator('header.site .social a:not(.login), footer .fsocial a').count(), 0, 'redes em branco não podem aparecer no header/rodapé');
+    await pageAb040.goto(`${amb.baseUrl}/contato`, { waitUntil: 'networkidle' });
+    assert.equal(await pageAb040.locator('.contato-redes a').count(), 0, 'redes em branco não podem aparecer no Contato');
+    assert.match(await pageAb040.locator('.contato-redes').innerText(), /Nenhuma rede social cadastrada no momento/);
+
+    // Celular: ícones de compartilhar visíveis, perfil e rodapé corretos, sem overflow
+    await pageAb040.setViewportSize({ width: 390, height: 844 });
+    await pageAb040.goto(`${amb.baseUrl}${ARTIGO}`, { waitUntil: 'networkidle' });
+    const mobileAb040 = await pageAb040.evaluate(() => {
+      const whats = document.querySelector('.share-whatsapp')?.getBoundingClientRect();
+      const share = document.querySelector('.share')?.getBoundingClientRect();
+      return {
+        whatsVisivel: Boolean(whats && whats.width >= 44 && whats.height >= 44 && whats.left >= 0 && whats.right <= window.innerWidth + 1),
+        shareDentro: Boolean(share && share.left >= 0 && share.right <= window.innerWidth + 1),
+        overflow: document.documentElement.scrollWidth - window.innerWidth,
+      };
+    });
+    assert.equal(mobileAb040.whatsVisivel, true, 'WhatsApp precisa ficar visível no celular');
+    assert.equal(mobileAb040.shareDentro, true, 'linha de compartilhar não pode estourar o celular');
+    assert.ok(mobileAb040.overflow <= 2, `overflow horizontal no celular AB-040: ${mobileAb040.overflow}px`);
+    await pageAb040.goto(`${amb.baseUrl}/autor/@pliniomabesi`, { waitUntil: 'networkidle' });
+    assert.equal((await pageAb040.locator('.perfil-selo').innerText()).trim(), 'PERFIL DO USUÁRIO');
+    const rodapeMobileAb040 = await pageAb040.locator('footer').innerText();
+    assert.match(rodapeMobileAb040, /Sobre o AideBlog/);
+    assert.doesNotMatch(rodapeMobileAb040, /Sobre o AideHandle/);
+    await contextoAb040.close();
 
     assert.deepEqual(errosPagina, [], `erros de página no navegador: ${errosPagina.join(' | ')}`);
     const errosConsoleInesperados = errosConsole.filter(

@@ -89,7 +89,7 @@ export function renderPerfilAutor({
   const assistente = tipo === 'assistente';
   const links = linksDoPerfil(perfil);
   const bio = String(perfil.bio || '').trim();
-  const selo = `PERFIL DO ${String(perfil.handle || '').toUpperCase()}`;
+  const selo = assistente ? 'PERFIL DO ASSISTENTE' : 'PERFIL DO USUÁRIO';
   const relacao =
     assistente && donoHandle
       ? `<p class="perfil-relacao">${esc(perfil.handle)} é o assistente pessoal de <a href="/autor/${esc(donoHandle)}">${esc(donoHandle)}</a>.</p>`

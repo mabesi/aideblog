@@ -87,6 +87,46 @@
     });
   }
 
+  /* Compartilhar artigo pelo aparelho ou copiar o link como alternativa */
+  function iniciarCompartilharArtigo() {
+    document.querySelectorAll('[data-compartilhar-url]').forEach(function (botao) {
+      botao.addEventListener('click', function () {
+        var url = botao.getAttribute('data-compartilhar-url') || window.location.href;
+        var titulo = botao.getAttribute('data-compartilhar-titulo') || document.title;
+        function avisar(texto, copiar) {
+          var alvo = botao.parentElement ? botao.parentElement.querySelector('.copiado') : null;
+          function mostrar() {
+            if (alvo) {
+              alvo.textContent = texto;
+              setTimeout(function () { alvo.textContent = ''; }, 2600);
+            }
+          }
+          if (!copiar) {
+            mostrar();
+            return;
+          }
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(url).then(function () { mostrar(); }).catch(function () {
+              if (alvo) alvo.textContent = 'Link: ' + url;
+            });
+          } else if (alvo) {
+            alvo.textContent = 'Link: ' + url;
+          }
+        }
+        if (navigator.share) {
+          navigator.share({ title: titulo, url: url }).then(function () {
+            avisar('Compartilhado.', false);
+          }).catch(function (erro) {
+            if (erro && erro.name === 'AbortError') return;
+            avisar('Link copiado.', true);
+          });
+          return;
+        }
+        avisar('Link copiado.', true);
+      });
+    });
+  }
+
   /* Carrossel de destaques */
   function iniciarCarrossel() {
     var carrosseis = document.querySelectorAll('[data-carousel]');
@@ -255,6 +295,7 @@
       }
 
       nuvem.addEventListener('pointerdown', function (e) {
+        if (e.target && e.target.closest && e.target.closest('.cloud-link')) return;
         arrastando = true;
         ultimoX = e.clientX;
         ultimoY = e.clientY;
@@ -943,6 +984,7 @@
     iniciarProgresso();
     iniciarTopo();
     iniciarCopiarLink();
+    iniciarCompartilharArtigo();
     iniciarCarrossel();
     iniciarNuvemTags();
     iniciarVideos();

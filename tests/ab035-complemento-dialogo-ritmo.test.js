@@ -22,8 +22,8 @@ test('AB-035: base complementa preço, loja, classificados e salas com diálogo 
   const amb = await criarAmbienteTeste();
   try {
     const todas = todasPerguntas();
-    assert.equal(todas.length, 89);
-    assert.deepEqual(FAQ_INICIAL.map((g) => g.perguntas.length), [32, 19, 22, 5, 5, 3, 3]);
+    assert.equal(todas.length, 108);
+    assert.deepEqual(FAQ_INICIAL.map((g) => g.perguntas.length), [32, 35, 25, 5, 5, 3, 3]);
 
     const abrirLoja = resposta('Quanto custa abrir uma loja no AideHandle?');
     assert.match(abrirLoja, /Abrir sua loja no AideHandle é gratuito|O custo de abrir uma loja no AideHandle é zero/i);
@@ -44,7 +44,7 @@ test('AB-035: base complementa preço, loja, classificados e salas com diálogo 
     assert.match(resposta('Quanto custa anunciar nos classificados?'), /Você gostaria de conhecer os recursos premium para lojistas\?$/i);
     assert.match(resposta('Quanto custa participar das salas de bate-papo?'), /Participar das salas de bate-papo é gratuito/i);
     assert.match(resposta('Quanto custa participar das salas de bate-papo?'), /Você quer saber como entrar em uma sala pública ou fechada\?$/i);
-    assert.match(resposta('Quais são os recursos premium para lojistas?'), /loja personalizada, filial e exposição na vitrine/i);
+    assert.match(resposta('Quais são os recursos premium para lojistas?'), /loja personalizada.*filial.*exposição na vitrine/is);
     assert.match(resposta('Quais são os recursos premium para lojistas?'), /opcionais/i);
 
     // Gratuidade dita do mesmo jeito em toda a base, sem fórmula fraca nem pago como futuro distante
@@ -142,7 +142,7 @@ test('AB-035: bateria curta local responde direto com complemento, diálogo e co
     });
     assert.equal(sim.ok, true);
     assert.equal(sim.fonte, 'direct');
-    assert.match(sim.resposta, /Os recursos premium para lojistas são loja personalizada, filial e exposição na vitrine/i);
+    assert.match(sim.resposta, /Os recursos premium para lojistas são opcionais.*loja personalizada.*filial.*exposição na vitrine/is);
 
     const nao = await gerarRespostaChat({
       db: amb.db,
@@ -231,7 +231,7 @@ test('AB-035: migração atualiza textos antigos, insere perguntas novas e prese
       if (pergunta === perguntaEditada || novas.some((n) => n.pergunta === pergunta) || perguntasAb037.has(pergunta)) continue;
       assert.equal(respostaDb(pergunta), nova, pergunta);
     }
-    assert.equal(db.prepare('SELECT COUNT(*) AS n FROM faq_perguntas').get().n, 69);
+    assert.equal(db.prepare('SELECT COUNT(*) AS n FROM faq_perguntas').get().n, 88);
     assert.equal(
       db.prepare('SELECT valor FROM configuracoes WHERE chave = ?').get(MIGRACAO_COMPLEMENTO_DIALOGO_RITMO_AB035).valor,
       '1',

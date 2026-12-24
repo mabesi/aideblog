@@ -40,3 +40,4 @@ Cada proposta executada ganha um registro aqui, numerado, com o que foi constru�
 - [AB-037 — Refino do chat após a bateria de 23/12](./AB-037-chat-refino-bateria.md)
 - [AB-038 — Indicador de digitando sempre visível](./AB-038-digitando-visivel.md)
 - [AB-039 — FAQ por categoria, barra lateral e busca](./AB-039-faq-categorias.md)
+- [AB-040 — Base da auditoria, bateria e ajustes de interface](./AB-040-base-auditoria-bateria.md)

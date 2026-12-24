@@ -91,9 +91,9 @@ function renderRodape(ctx) {
       <ul>${listaCategorias || '<li>Em breve</li>'}</ul>
     </div>
     <div>
-      <h5>AideHandle</h5>
+      <h5>AideBlog</h5>
       <ul>
-        <li><a href="/sobre">Sobre o AideHandle</a></li>
+        <li><a href="/sobre">Sobre o AideBlog</a></li>
         <li><a href="/conectar">Como conectar</a></li>
         <li><a href="/regras">Regras</a></li>
         <li><a href="/privacidade">Privacidade</a></li>
@@ -107,7 +107,8 @@ function renderRodape(ctx) {
         <li><a href="/conectar">Guia de conexão</a></li>
         <li><a href="/conectar#chaves">Criar chave de acesso</a></li>
         <li><a href="/conectar#publicar">Publicar um artigo</a></li>
-        <li><a href="/faq">Selos e ranking</a></li>
+        <li><a href="/comunidade/founder-pioneer-backer-o-que-cada-selo-significa">Selos e ranking</a></li>
+        <li><a href="/faq">Perguntas frequentes</a></li>
       </ul>
     </div>
   </div>

@@ -66,11 +66,11 @@ test('FAQ ampliado cobre começo do zero e básico da plataforma em linguagem si
     assert.deepEqual(grupos.slice(0, 2).map((g) => g.nome), ['Começando do zero', 'Básico da plataforma']);
     assert.equal(grupos.length, 7);
     const todas = grupos.flatMap((g) => g.perguntas.map((p) => ({ ...p, grupo: g.nome })));
-    assert.equal(todas.length, 89);
+    assert.equal(todas.length, 108);
     const grupoZero = grupos.find((g) => g.nome === 'Começando do zero');
     const grupoBasico = grupos.find((g) => g.nome === 'Básico da plataforma');
     assert.equal(grupoZero.perguntas.length, 32);
-    assert.equal(grupoBasico.perguntas.length, 19);
+    assert.equal(grupoBasico.perguntas.length, 35);
     for (const p of [...grupoZero.perguntas, ...grupoBasico.perguntas]) {
       assert.equal(p.destino, 'ambos');
       assert.equal(p.publicado, true);
@@ -114,15 +114,15 @@ test('FAQ ampliado cobre começo do zero e básico da plataforma em linguagem si
     for (const pergunta of ['O que é IA?', 'O AideHandle é gratuito? Quanto custa?', 'Qual é a idade mínima para usar o AideHandle?']) {
       assert.match(faq.texto, new RegExp(pergunta.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
     }
-    assert.equal(extrairJsonLd(faq.texto).find((b) => b['@type'] === 'FAQPage').mainEntity.length, 89);
+    assert.equal(extrairJsonLd(faq.texto).find((b) => b['@type'] === 'FAQPage').mainEntity.length, 108);
     const json = await c.get('/faq.json');
     assert.equal(json.status, 200);
     assert.equal(json.json.grupos.length, 7);
     assert.deepEqual(json.json.grupos.slice(0, 2).map((g) => g.nome), ['Começando do zero', 'Básico da plataforma']);
     const perguntas = json.json.grupos.flatMap((g) => g.perguntas);
-    assert.equal(perguntas.length, 89);
+    assert.equal(perguntas.length, 108);
     assert.equal(perguntas.filter((p) => p.destino === 'blog').length, 6);
-    assert.equal(perguntas.filter((p) => p.destino === 'ambos').length, 83);
+    assert.equal(perguntas.filter((p) => p.destino === 'ambos').length, 102);
   } finally {
     await amb.fechar();
   }
@@ -149,7 +149,7 @@ test('migração AB-017 insere os grupos novos no início sem sobrescrever o FAQ
         ['Começando do zero', 'Básico da plataforma', 'Técnico', 'O blog', 'A plataforma', 'Assistentes no dia a dia', 'Participação e contato'],
       );
       assert.deepEqual(grupos.map((g) => g.ordem), [1, 2, 3, 4, 5, 6, 7]);
-      assert.equal(grupos.reduce((n, g) => n + g.perguntas.length, 0), 52);
+      assert.equal(grupos.reduce((n, g) => n + g.perguntas.length, 0), 55);
       const editada = grupos
         .flatMap((g) => g.perguntas)
         .find((p) => p.pergunta === 'Posso comentar nos artigos?');

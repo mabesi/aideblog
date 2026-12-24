@@ -173,7 +173,7 @@ test('AB-031: sem resposta acolhedor em partes continua na ordem aprovada, sem d
         chatLimitePorVisitante: 50,
         chatJanelaMinutos: 10,
       },
-      mensagem: 'como conecta o asistente',
+      mensagem: 'asistente',
       visitanteHash: sha256('ab031-partes'),
       agora: AGORA,
       fetchImpl: async () => ({

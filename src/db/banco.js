@@ -9,7 +9,7 @@ import {
   garantirPerguntaAmbiguaPlataformaAb020, garantirTermoUsuarioChatAb023, garantirPerfisAutores,
   garantirCoberturaFaqAb028, garantirSinonimosCoberturaAb028,
   garantirFaqFocoBeneficiosAb034, garantirComplementoDialogoRitmoAb035,
-  garantirRefinoBateriaAb037, garantirCategoriasFaqAb039,
+  garantirRefinoBateriaAb037, garantirCategoriasFaqAb039, garantirAuditoriaBateriaAb040,
 } from './migracoes.js';
 
 export function abrirBanco({
@@ -47,6 +47,7 @@ export function abrirBanco({
   db.infoComplementoDialogoRitmoAb035 = garantirComplementoDialogoRitmoAb035(db, { agora });
   db.infoRefinoBateriaAb037 = garantirRefinoBateriaAb037(db, { agora });
   db.infoCategoriasFaqAb039 = garantirCategoriasFaqAb039(db, { agora });
+  db.infoAuditoriaBateriaAb040 = garantirAuditoriaBateriaAb040(db, { agora });
   db.infoPerfisAutores = garantirPerfisAutores(db);
   db.infoSeed = info;
   return db;

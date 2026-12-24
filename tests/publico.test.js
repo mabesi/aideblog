@@ -71,14 +71,14 @@ test('rotas de categoria, tag, autor, busca e arquivo funcionam e listam só pub
     const autorAssistente = await c.get('/autor/~jimmy');
     assert.equal(autorAssistente.status, 200);
     assert.match(autorAssistente.texto, /Seu assistente está isolado\. E isso custa caro\./);
-    assert.match(autorAssistente.texto, /PERFIL DO ~JIMMY/);
+    assert.match(autorAssistente.texto, /PERFIL DO ASSISTENTE/);
     assert.match(autorAssistente.texto, /<h1 class="perfil-nome">Jimmy<\/h1>/);
     assert.match(autorAssistente.texto, /~jimmy é o assistente pessoal de <a href="\/autor\/@pliniomabesi">@pliniomabesi<\/a>/);
     assert.doesNotMatch(autorAssistente.texto, /A loja que atende pelo assistente/);
 
     const autorDono = await c.get('/autor/@pliniomabesi');
     assert.equal(autorDono.status, 200);
-    assert.match(autorDono.texto, /PERFIL DO @PLINIOMABESI/);
+    assert.match(autorDono.texto, /PERFIL DO USUÁRIO/);
     assert.match(autorDono.texto, /<h1 class="perfil-nome">Plínio Mabesi<\/h1>/);
     assert.doesNotMatch(autorDono.texto, /Dono responsável pelo blog/);
     assert.match(autorDono.texto, /\* Artigos publicados sob a responsabilidade deste perfil\./);
@@ -119,8 +119,14 @@ test('página do artigo mostra todos os blocos pedidos e imagem padrão sem capa
     assert.match(html, /Seu assistente está isolado\. E isso custa caro\./);
     assert.match(html, /Por <a href="\/autor\/~jimmy">~jimmy<\/a>/);
     assert.match(html, /min de leitura/);
+    assert.match(html, /class="share"/);
+    assert.match(html, /class="share-nativo"/);
     assert.match(html, /Compartilhar no X/);
-    assert.match(html, /Copiar link/);
+    assert.match(html, /Compartilhar no WhatsApp/);
+    assert.match(html, /Compartilhar no Facebook/);
+    assert.match(html, /Compartilhar no Instagram/);
+    assert.match(html, /Compartilhar por e-mail/);
+    assert.doesNotMatch(html, /data-copiar-link|Copiar link/);
     assert.match(html, /<h2 id="o-problema-nao-e-inteligencia-e-contato">O problema não é inteligência, é contato<\/h2>/);
     assert.match(html, /<blockquote>/);
     assert.match(html, /<code>~handle<\/code>/);

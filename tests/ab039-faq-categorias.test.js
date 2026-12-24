@@ -16,6 +16,7 @@ import {
 import {
   CATEGORIAS_FAQ_AB039, MAPA_CATEGORIAS_FAQ_AB039, PERGUNTAS_MAIS_PROCURADAS_FAQ_AB039,
 } from '../src/data/faqCategoriasAb039.js';
+import { MAPA_CATEGORIAS_FAQ_AB040 } from '../src/data/faqCategoriasAb040.js';
 
 const AGORA = new Date('2026-12-23T15:00:00.000Z');
 
@@ -23,14 +24,16 @@ function todasPublicas(db, site = 'blog') {
   return listarFaqPublico(db, { destino: 'blog', site }).flatMap((grupo) => grupo.perguntas);
 }
 
-test('AB-039: todas as 89 perguntas ganham categoria e subcategoria nas seis categorias do blog', async () => {
+test('AB-039: todas as perguntas ganham categoria e subcategoria nas seis categorias do blog', async () => {
   const amb = await criarAmbienteTeste();
   try {
     const perguntas = todasPublicas(amb.db);
-    assert.equal(perguntas.length, 89);
+    assert.equal(perguntas.length, 108);
     assert.equal(Object.keys(MAPA_CATEGORIAS_FAQ_AB039).length, 89);
+    assert.equal(Object.keys(MAPA_CATEGORIAS_FAQ_AB040).length, 19);
+    const mapas = { ...MAPA_CATEGORIAS_FAQ_AB039, ...MAPA_CATEGORIAS_FAQ_AB040 };
     for (const pergunta of perguntas) {
-      const destino = MAPA_CATEGORIAS_FAQ_AB039[pergunta.pergunta];
+      const destino = mapas[pergunta.pergunta];
       assert.ok(destino, `pergunta sem mapa: ${pergunta.pergunta}`);
       assert.equal(pergunta.categoria, destino.categoria, pergunta.pergunta);
       assert.equal(pergunta.subcategoria, destino.subcategoria, pergunta.pergunta);
@@ -48,12 +51,12 @@ test('AB-039: todas as 89 perguntas ganham categoria e subcategoria nas seis cat
     );
     const totais = Object.fromEntries(categorias.map((c) => [c.nome, c.total]));
     assert.deepEqual(totais, {
-      Plataforma: 19,
-      Assistentes: 24,
-      Lojas: 6,
-      Segurança: 22,
+      Plataforma: 21,
+      Assistentes: 26,
+      Lojas: 7,
+      Segurança: 31,
       Guias: 12,
-      Comunidade: 6,
+      Comunidade: 11,
     });
     for (const categoria of categorias) {
       assert.ok(categoria.subcategorias.length > 0, `${categoria.nome} precisa ter subcategorias`);
@@ -62,12 +65,12 @@ test('AB-039: todas as 89 perguntas ganham categoria e subcategoria nas seis cat
       }
     }
     assert.equal(amb.db.infoCategoriasFaqAb039.aplicada, true);
-    assert.equal(amb.db.infoCategoriasFaqAb039.atualizadas, 89);
+    assert.equal(amb.db.infoCategoriasFaqAb039.atualizadas, 108);
     assert.equal(amb.db.prepare('SELECT valor FROM configuracoes WHERE chave = ?').get(MIGRACAO_CATEGORIAS_FAQ_AB039).valor, '1');
 
-    // Base do chat continua com as 89 perguntas e a categoria não quebra a resposta direta
+    // Base do chat continua com as 108 perguntas e a categoria não quebra a resposta direta
     const base = montarBaseChat(amb.db, { agora: amb.agora() });
-    assert.equal(base.qa.length, 89);
+    assert.equal(base.qa.length, 108);
     assert.ok(base.qa.some((item) => item.question === 'O que é IA?'));
   } finally {
     await amb.fechar();
@@ -103,7 +106,7 @@ test('AB-039: FAQ público começa pela busca centralizada, mostra categorias e 
     const faqLd = [...home.texto.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)]
       .map((m) => JSON.parse(m[1]))
       .find((b) => b['@type'] === 'FAQPage');
-    assert.equal(faqLd.mainEntity.length, 89);
+    assert.equal(faqLd.mainEntity.length, 108);
 
     // Página de categoria/subcategoria mostra só as perguntas da seleção
     const seguranca = await c.get('/faq?categoria=seguranca');
@@ -172,7 +175,7 @@ test('AB-039: /faq.json mantém os campos existentes e ganha categoria e subcate
     }
     assert.equal(resposta.json.grupos.length, 7);
     const perguntas = resposta.json.grupos.flatMap((g) => g.perguntas);
-    assert.equal(perguntas.length, 89);
+    assert.equal(perguntas.length, 108);
     for (const grupo of resposta.json.grupos) {
       assert.deepEqual(Object.keys(grupo).sort(), ['id', 'nome', 'ordem', 'perguntas']);
       for (const pergunta of grupo.perguntas) {

@@ -26,10 +26,19 @@ export function iconeRede(chave, prefixo = 'rede') {
   }
 }
 
-export function linksRedesSociais(redes = {}, prefixo = 'rede') {
+export function redesComEndereco(redes = {}) {
   return REDES_INFO.map(({ chave, nome }) => {
-    const href = redes[chave] || '#';
-    const externo = /^https?:\/\//i.test(href);
-    return `<a href="${esc(href)}" title="${esc(nome)}" aria-label="${esc(nome)}"${externo ? ' target="_blank" rel="noopener noreferrer"' : ''}>${iconeRede(chave, prefixo)}</a>`;
-  }).join('');
+    const href = String(redes?.[chave] ?? '').trim();
+    if (!href || href === '#' || !/^https?:\/\//i.test(href)) return null;
+    return { chave, nome, href };
+  }).filter(Boolean);
+}
+
+export function linksRedesSociais(redes = {}, prefixo = 'rede') {
+  return redesComEndereco(redes)
+    .map(
+      ({ chave, nome, href }) =>
+        `<a href="${esc(href)}" title="${esc(nome)}" aria-label="${esc(nome)}" target="_blank" rel="noopener noreferrer">${iconeRede(chave, prefixo)}</a>`,
+    )
+    .join('');
 }

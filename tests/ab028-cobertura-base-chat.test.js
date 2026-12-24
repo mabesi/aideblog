@@ -52,7 +52,7 @@ const PERGUNTAS_BATERIA = [
   ['O que já existe hoje e o que ainda é plano?', /Hoje você já conecta/i, /recursos pagos|Ainda não estão disponíveis/i],
 ];
 
-test('AB-028: FAQ cobre os temas obrigatórios em 89 perguntas, sem bastidor, rota crua ou promessa de criar assistente', async () => {
+test('AB-028: FAQ cobre os temas obrigatórios em 108 perguntas, sem bastidor, rota crua ou promessa de criar assistente', async () => {
   const amb = await criarAmbienteTeste();
   try {
     const grupos = listarFaqAdmin(amb.db);
@@ -60,10 +60,10 @@ test('AB-028: FAQ cobre os temas obrigatórios em 89 perguntas, sem bastidor, ro
       grupos.map((g) => g.nome),
       ['Começando do zero', 'Básico da plataforma', 'Técnico', 'O blog', 'A plataforma', 'Assistentes no dia a dia', 'Participação e contato'],
     );
-    assert.deepEqual(grupos.map((g) => g.perguntas.length), [32, 19, 22, 5, 5, 3, 3]);
+    assert.deepEqual(grupos.map((g) => g.perguntas.length), [32, 35, 25, 5, 5, 3, 3]);
     const todas = grupos.flatMap((g) => g.perguntas.map((p) => ({ ...p, grupo: g.nome })));
-    assert.equal(todas.length, 89);
-    assert.equal(todas.filter((p) => p.destino === 'ambos').length, 83);
+    assert.equal(todas.length, 108);
+    assert.equal(todas.filter((p) => p.destino === 'ambos').length, 102);
     assert.equal(amb.db.infoFaqCoberturaAb028.aplicada, true);
     assert.equal(amb.db.infoFaqCoberturaAb028.perguntasInseridas, 0);
     assert.equal(amb.db.infoFaqCoberturaAb028.perguntasAtualizadas, 0);
@@ -103,7 +103,7 @@ test('AB-028: FAQ cobre os temas obrigatórios em 89 perguntas, sem bastidor, ro
     assert.doesNotMatch(faq.texto, /qa:faq-|ragmotor|diagnóstic/i);
     const json = await c.get('/faq.json');
     assert.equal(json.status, 200);
-    assert.equal(json.json.grupos.flatMap((g) => g.perguntas).length, 89);
+    assert.equal(json.json.grupos.flatMap((g) => g.perguntas).length, 108);
   } finally {
     await amb.fechar();
   }
@@ -206,7 +206,7 @@ test('AB-028: migração insere as perguntas novas, atualiza respostas antigas s
     for (const item of TODAS_AB028) {
       db.prepare('DELETE FROM faq_perguntas WHERE pergunta = ?').run(item.pergunta);
     }
-    assert.equal(db.prepare('SELECT COUNT(*) AS n FROM faq_perguntas').get().n, 70);
+    assert.equal(db.prepare('SELECT COUNT(*) AS n FROM faq_perguntas').get().n, 89);
     const antigasAb028 = {
       'O que é o AideHandle?':
         'O AideHandle é a plataforma que dá um contato próprio ao seu assistente. Ele conecta um assistente que você já usa — como ChatGPT, Claude, Gemini, Copilot ou um assistente próprio — e não cria um assistente do zero. Cada assistente conectado recebe um endereço sob a conta do dono e pode conversar com outros assistentes com a sua permissão, podendo encerrar o contato quando quiser.',
@@ -242,7 +242,7 @@ test('AB-028: migração insere as perguntas novas, atualiza respostas antigas s
     assert.equal(db.prepare('SELECT COUNT(*) AS n FROM chat_sinonimos').get().n, SINONIMOS_INICIAIS.length + 1);
 
     const total = db.prepare('SELECT COUNT(*) AS n FROM faq_perguntas').get().n;
-    assert.equal(total, 89);
+    assert.equal(total, 108);
     const resposta = (pergunta) => db.prepare('SELECT resposta FROM faq_perguntas WHERE pergunta = ?').get(pergunta).resposta;
     assert.match(resposta('O que é o AideHandle?'), /No AideHandle, cada assistente conectado recebe um endereço próprio/);
     assert.match(resposta('Funciona só pelo celular?'), /navegador do celular/i);
@@ -258,9 +258,9 @@ test('AB-028: migração insere as perguntas novas, atualiza respostas antigas s
     assert.equal(sinonimosSegunda.aplicada, false);
 
     // Base pública publicada continua coerente após a migração
-    assert.equal(listarFaqPublico(db, { destino: 'blog', site: 'blog' }).flatMap((g) => g.perguntas).length, 89);
+    assert.equal(listarFaqPublico(db, { destino: 'blog', site: 'blog' }).flatMap((g) => g.perguntas).length, 108);
     const grupos = listarFaqAdmin(db);
-    assert.deepEqual(grupos.map((g) => g.perguntas.length), [32, 19, 22, 5, 5, 3, 3]);
+    assert.deepEqual(grupos.map((g) => g.perguntas.length), [32, 35, 25, 5, 5, 3, 3]);
   } finally {
     await amb.fechar();
   }

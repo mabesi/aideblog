@@ -3,13 +3,30 @@ import { dataCurta, dataLonga, formatarNumero } from '../lib/datas.js';
 import { avatarHtml, renderTagPills, erroDoCampo } from './comuns.js';
 import { renderizarMarkdown } from '../lib/markdown.js';
 
+const SVG_COMPARTILHAR =
+  '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><circle cx="18" cy="5" r="3" fill="currentColor"/><circle cx="6" cy="12" r="3" fill="currentColor"/><circle cx="18" cy="19" r="3" fill="currentColor"/><path d="M8.6 10.7l6.8-4.1M8.6 13.3l6.8 4.1" stroke="currentColor" stroke-width="2" fill="none"/></svg>';
+const SVG_X =
+  '<svg class="share-svg share-x-svg" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><path d="M4 4h4.4l4.2 5.6L17.8 4H20l-6 7.2L20.6 20H16l-4.5-6L6 20H3.8l6.4-7.5L4 4Z" fill="currentColor"/></svg>';
+const SVG_WHATSAPP =
+  '<svg class="share-svg share-whatsapp-svg" viewBox="0 0 32 32" width="32" height="32" aria-hidden="true" focusable="false"><path d="M16 2.8C8.7 2.8 2.9 8.6 2.9 15.8c0 2.7.8 5.2 2.3 7.3L3.1 29.5l6.7-2.1c2 .9 4.2 1.4 6.2 1.4 7.3 0 13.1-5.8 13.1-13S23.3 2.8 16 2.8Z" fill="#25d366" stroke="#053b28" stroke-width="1.8"/><path d="M12.3 10.3c.3-.6.6-.6 1-.6h.7c.2 0 .5 0 .7.5l1 2.3c.1.3 0 .6-.2.8l-.6.7c-.2.2-.2.4-.1.7.8 1.4 2 2.6 3.4 3.4.3.1.5.1.7-.1l.8-.9c.2-.2.5-.3.8-.2l2.5 1.1c.4.2.5.4.5.7 0 .8-.5 2.1-1.2 2.6-.7.6-1.8.8-3 .6-1.7-.3-3.7-1.2-5.5-3-1.8-1.8-2.8-3.8-3.2-5.5-.2-1.2 0-2.3.6-3Z" fill="#053b28"/></svg>';
+const SVG_FACEBOOK =
+  '<svg class="share-svg share-facebook-svg" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><rect x="2" y="2" width="20" height="20" rx="5" fill="#1877f2"/><path d="M13.6 20v-6.2h2.1l.3-2.4h-2.4V9.8c0-.7.2-1.2 1.2-1.2h1.3V6.4c-.2 0-1-.1-1.9-.1-1.9 0-3.2 1.2-3.2 3.3v1.8H8.8v2.4H11V20h2.6Z" fill="#ffffff"/></svg>';
+const SVG_INSTAGRAM =
+  '<svg class="share-svg share-instagram-svg" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><defs><linearGradient id="share-ig-grad" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#feda75"/><stop offset="0.3" stop-color="#fa7e1e"/><stop offset="0.6" stop-color="#d62976"/><stop offset="0.85" stop-color="#962fbf"/><stop offset="1" stop-color="#4f5bd5"/></linearGradient></defs><rect x="2" y="2" width="20" height="20" rx="5.5" fill="url(#share-ig-grad)"/><circle cx="12" cy="12" r="4.2" fill="none" stroke="#ffffff" stroke-width="1.8"/><circle cx="17.2" cy="6.8" r="1.2" fill="#ffffff"/></svg>';
+const SVG_EMAIL =
+  '<svg class="share-svg share-email-svg" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><rect x="2.5" y="4.5" width="19" height="15" rx="3" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M4 7l8 6 8-6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+
 function linkCompartilhar(artigo, urlAbsoluta) {
   const texto = encodeURIComponent(artigo.titulo);
   const url = encodeURIComponent(urlAbsoluta);
-  return `<div class="share">
-    <a href="https://twitter.com/intent/tweet?text=${texto}&amp;url=${url}" target="_blank" rel="noopener noreferrer" title="Compartilhar no X" aria-label="Compartilhar no X">𝕏</a>
-    <a href="https://wa.me/?text=${encodeURIComponent(`${artigo.titulo} ${urlAbsoluta}`)}" target="_blank" rel="noopener noreferrer" title="Compartilhar no WhatsApp" aria-label="Compartilhar no WhatsApp">✆</a>
-    <button type="button" data-copiar-link="${esc(urlAbsoluta)}" title="Copiar link" aria-label="Copiar link do artigo">⛓</button>
+  const textoComUrl = encodeURIComponent(`${artigo.titulo} ${urlAbsoluta}`);
+  return `<div class="share" aria-label="Compartilhar artigo">
+    <button type="button" class="share-nativo" data-compartilhar-url="${esc(urlAbsoluta)}" data-compartilhar-titulo="${esc(artigo.titulo)}" title="Compartilhar artigo" aria-label="Compartilhar artigo">${SVG_COMPARTILHAR}</button>
+    <a class="share-rede share-x" href="https://twitter.com/intent/tweet?text=${texto}&amp;url=${url}" target="_blank" rel="noopener noreferrer" title="Compartilhar no X" aria-label="Compartilhar no X">${SVG_X}</a>
+    <a class="share-rede share-whatsapp" href="https://wa.me/?text=${textoComUrl}" target="_blank" rel="noopener noreferrer" title="Compartilhar no WhatsApp" aria-label="Compartilhar no WhatsApp">${SVG_WHATSAPP}</a>
+    <a class="share-rede share-facebook" href="https://www.facebook.com/sharer/sharer.php?u=${url}" target="_blank" rel="noopener noreferrer" title="Compartilhar no Facebook" aria-label="Compartilhar no Facebook">${SVG_FACEBOOK}</a>
+    <a class="share-rede share-instagram" href="https://www.instagram.com/" target="_blank" rel="noopener noreferrer" title="Compartilhar no Instagram" aria-label="Compartilhar no Instagram">${SVG_INSTAGRAM}</a>
+    <a class="share-rede share-email" href="mailto:?subject=${texto}&amp;body=${textoComUrl}" title="Compartilhar por e-mail" aria-label="Compartilhar por e-mail">${SVG_EMAIL}</a>
     <span class="copiado" role="status" aria-live="polite"></span>
   </div>`;
 }

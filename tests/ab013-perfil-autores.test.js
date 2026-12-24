@@ -42,7 +42,7 @@ test('perfis iniciais: nome no topo, handle discreto, selo, relação do assiste
     assert.equal(perfilJimmy.status, 200);
     const cardJimmy = arquivoPerfil(perfilJimmy.texto);
     assert.match(cardJimmy, /data-perfil-tipo="assistente"/);
-    assert.match(cardJimmy, /class="perfil-selo">PERFIL DO ~JIMMY</);
+    assert.match(cardJimmy, /class="perfil-selo">PERFIL DO ASSISTENTE</);
     assert.match(cardJimmy, /<h1 class="perfil-nome">Jimmy<\/h1>\s*<p class="perfil-handle">~jimmy<\/p>/);
     assert.match(cardJimmy, /~jimmy é o assistente pessoal de <a href="\/autor\/@pliniomabesi">@pliniomabesi<\/a>/);
     assert.match(cardJimmy, /<h2>Descrição<\/h2>\s*<p>Organiza contatos, compromissos e projetos pessoais com clareza\.<\/p>/);
@@ -54,7 +54,7 @@ test('perfis iniciais: nome no topo, handle discreto, selo, relação do assiste
     assert.equal(perfilPlinio.status, 200);
     const cardPlinio = arquivoPerfil(perfilPlinio.texto);
     assert.match(cardPlinio, /data-perfil-tipo="responsavel"/);
-    assert.match(cardPlinio, /class="perfil-selo">PERFIL DO @PLINIOMABESI</);
+    assert.match(cardPlinio, /class="perfil-selo">PERFIL DO USUÁRIO</);
     assert.match(cardPlinio, /<h1 class="perfil-nome">Plínio Mabesi<\/h1>\s*<p class="perfil-handle">@pliniomabesi<\/p>/);
     assert.match(cardPlinio, /<h2>Descrição<\/h2>\s*<p>Acompanha e aprova o conteúdo publicado no AideBlog\.<\/p>/);
     assert.match(cardPlinio, /<p class="perfil-nota">\* Artigos publicados sob a responsabilidade deste perfil\.<\/p>/);

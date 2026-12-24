@@ -4,8 +4,10 @@ import {
 import {
   FAQ_BASICO_AB028, FAQ_COMECANDO_AB028, FAQ_EXTRAS_COMECANDO_AB019,
   FAQ_GRUPO_TECNICO_AB019, FAQ_GRUPOS_AB017, FAQ_INICIAL, FAQ_TECNICO_AB028,
-  FAQ_COMPLEMENTO_AB035, FAQ_REFINO_AB037,
+  FAQ_COMPLEMENTO_AB035, FAQ_REFINO_AB037, FAQ_AUDITORIA_AB040,
 } from '../data/faqInicial.js';
+import { MAPA_CATEGORIAS_FAQ_AB040 } from '../data/faqCategoriasAb040.js';
+import { RESPOSTAS_ANTIGAS_AB040 } from '../data/faqAntigasAb040.js';
 import { SINONIMOS_INICIAIS } from '../data/sinonimosIniciais.js';
 import {
   CATEGORIAS_FAQ_AB039, MAPA_CATEGORIAS_FAQ_AB039,
@@ -33,6 +35,7 @@ export const MIGRACAO_FAQ_FOCO_BENEFICIOS_AB034 = 'migracao_ab034_faq_foco_benef
 export const MIGRACAO_COMPLEMENTO_DIALOGO_RITMO_AB035 = 'migracao_ab035_complemento_dialogo_ritmo';
 export const MIGRACAO_REFINO_BATERIA_AB037 = 'migracao_ab037_refino_bateria';
 export const MIGRACAO_CATEGORIAS_FAQ_AB039 = 'migracao_ab039_faq_categorias';
+export const MIGRACAO_AUDITORIA_BATERIA_AB040 = 'migracao_ab040_auditoria_bateria';
 
 const BIOS_ANTIGAS_ASSISTENTES = {
   '~jimmy': 'Jimmy é o assistente pessoal de Plínio Mabesi e arquiteto de novos projetos da equipe.',
@@ -1278,6 +1281,140 @@ export function garantirCategoriasFaqAb039(db, { agora = new Date() } = {}) {
       `INSERT INTO configuracoes (chave, valor) VALUES (?, '1')
        ON CONFLICT(chave) DO UPDATE SET valor = excluded.valor`,
     ).run(MIGRACAO_CATEGORIAS_FAQ_AB039);
+    db.exec('COMMIT');
+  } catch (erro) {
+    db.exec('ROLLBACK');
+    throw erro;
+  }
+  return resultado;
+}
+
+
+const GRUPOS_AUDITORIA_AB040 = [
+  { nome: 'Básico da plataforma', perguntas: FAQ_AUDITORIA_AB040.basico },
+  { nome: 'Técnico', perguntas: FAQ_AUDITORIA_AB040.tecnico },
+];
+
+/**
+ * AB-040: cobre as lacunas confirmadas das baterias e da auditoria, refina
+ * respostas superficiais (exemplos, vitrine, conta, celular, MCP) e organiza
+ * as perguntas novas nas categorias do FAQ. Só troca resposta ainda no texto
+ * anterior exato e preserva edições feitas pelo dono.
+ */
+export function garantirAuditoriaBateriaAb040(db, { agora = new Date() } = {}) {
+  const marcador = db
+    .prepare('SELECT valor FROM configuracoes WHERE chave = ?')
+    .get(MIGRACAO_AUDITORIA_BATERIA_AB040);
+  if (marcador?.valor === '1') {
+    return { aplicada: false, perguntasAtualizadas: 0, perguntasInseridas: 0, perguntasPreservadas: 0, gruposInseridos: 0 };
+  }
+
+  const agoraIso = (agora instanceof Date ? agora : new Date(agora)).toISOString();
+  const resultado = {
+    aplicada: true,
+    perguntasAtualizadas: 0,
+    perguntasInseridas: 0,
+    perguntasPreservadas: 0,
+    gruposInseridos: 0,
+  };
+  const temCategorias = Boolean(
+    db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'categorias'").get(),
+  );
+  const acharCategoriaId = (nome) => {
+    if (!temCategorias || !nome) return null;
+    const linha = db.prepare('SELECT id FROM categorias WHERE nome = ? COLLATE NOCASE').get(nome);
+    return linha ? Number(linha.id) : null;
+  };
+  const categoriaPadraoId = acharCategoriaId('Plataforma');
+
+  db.exec('BEGIN');
+  try {
+    const atualizarResposta = db.prepare(
+      'UPDATE faq_perguntas SET resposta = ?, atualizado_em = ? WHERE id = ?',
+    );
+    for (const [pergunta, respostaAntiga] of Object.entries(RESPOSTAS_ANTIGAS_AB040)) {
+      const nova = acharPerguntaInicial(pergunta);
+      if (!nova) continue;
+      const linhas = db
+        .prepare('SELECT id, resposta FROM faq_perguntas WHERE pergunta = ?')
+        .all(pergunta);
+      for (const linha of linhas) {
+        if (linha.resposta === respostaAntiga && linha.resposta !== nova.resposta) {
+          atualizarResposta.run(nova.resposta, agoraIso, linha.id);
+          resultado.perguntasAtualizadas += 1;
+        } else if (linha.resposta !== nova.resposta) {
+          resultado.perguntasPreservadas += 1;
+        }
+      }
+    }
+
+    const buscarGrupo = db.prepare('SELECT id FROM faq_grupos WHERE nome = ? COLLATE NOCASE');
+    const buscarPergunta = db.prepare('SELECT id, categoria_id, subcategoria FROM faq_perguntas WHERE pergunta = ?');
+    const inserirGrupo = db.prepare(
+      `INSERT INTO faq_grupos (nome, ordem, publicado, criado_em, atualizado_em)
+       VALUES (?, ?, 1, ?, ?)`,
+    );
+    const inserirPergunta = db.prepare(
+      `INSERT INTO faq_perguntas
+        (grupo_id, pergunta, resposta, ordem, destino, categoria_id, subcategoria, publicado, criado_em, atualizado_em)
+       VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?, ?)`,
+    );
+    const atualizarCategoria = db.prepare(
+      'UPDATE faq_perguntas SET categoria_id = ?, subcategoria = ? WHERE id = ?',
+    );
+
+    for (const grupoDef of GRUPOS_AUDITORIA_AB040) {
+      let grupo = buscarGrupo.get(grupoDef.nome);
+      if (!grupo) {
+        const maxOrdem = Number(
+          db.prepare('SELECT COALESCE(MAX(ordem), 0) AS max FROM faq_grupos').get().max,
+        );
+        const r = inserirGrupo.run(grupoDef.nome, maxOrdem + 1, agoraIso, agoraIso);
+        grupo = { id: Number(r.lastInsertRowid) };
+        resultado.gruposInseridos += 1;
+      }
+      for (const item of grupoDef.perguntas) {
+        const categoriaNome = MAPA_CATEGORIAS_FAQ_AB040[item.pergunta]?.categoria || 'Plataforma';
+        const subcategoria = MAPA_CATEGORIAS_FAQ_AB040[item.pergunta]?.subcategoria || 'Outras dúvidas';
+        const categoriaId = acharCategoriaId(categoriaNome) ?? categoriaPadraoId;
+        const existente = buscarPergunta.get(item.pergunta);
+        if (existente) {
+          const categoriaVazia = !existente.categoria_id || Number(existente.categoria_id) <= 0;
+          const subVazia = !String(existente.subcategoria || '').trim();
+          const fallbackAb039 = String(existente.subcategoria || '').trim() === 'Outras dúvidas'
+            && MAPA_CATEGORIAS_FAQ_AB040[item.pergunta];
+          if ((categoriaVazia || fallbackAb039) && categoriaId) {
+            atualizarCategoria.run(categoriaId, subcategoria, existente.id);
+          } else if (subVazia) {
+            atualizarCategoria.run(existente.categoria_id || categoriaId, subcategoria, existente.id);
+          }
+          resultado.perguntasPreservadas += 1;
+          continue;
+        }
+        const maxPergunta = Number(
+          db
+            .prepare('SELECT COALESCE(MAX(ordem), 0) AS max FROM faq_perguntas WHERE grupo_id = ?')
+            .get(grupo.id).max,
+        );
+        inserirPergunta.run(
+          grupo.id,
+          item.pergunta,
+          item.resposta,
+          maxPergunta + 1,
+          item.destino || 'ambos',
+          categoriaId,
+          subcategoria,
+          agoraIso,
+          agoraIso,
+        );
+        resultado.perguntasInseridas += 1;
+      }
+    }
+
+    db.prepare(
+      `INSERT INTO configuracoes (chave, valor) VALUES (?, '1')
+       ON CONFLICT(chave) DO UPDATE SET valor = excluded.valor`,
+    ).run(MIGRACAO_AUDITORIA_BATERIA_AB040);
     db.exec('COMMIT');
   } catch (erro) {
     db.exec('ROLLBACK');

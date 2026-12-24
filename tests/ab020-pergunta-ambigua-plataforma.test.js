@@ -48,7 +48,7 @@ const respostaPlana = (segmentos) => segmentos.map((s) => s.texto).join('');
 test('AB-020: FAQ e artigo compartilhados colocam o AideHandle como foco na pergunta ambígua e explicam como publicar artigo', async () => {
   const sobre = respostaFaq('O que é isso aqui?');
   assert.match(sobre, /^O AideHandle é a plataforma que conecta o assistente que você já usa/);
-  assert.match(sobre, /conectar um assistente conhecido, como ChatGPT, Claude, Gemini, Copilot ou um assistente próprio/);
+  assert.match(sobre, /conectar um assistente conhecido, como Dots, Duet, Muse, Grok Bot, Toqi ou um assistente próprio/);
   assert.match(sobre, /O AideBlog faz parte da comunidade AideHandle/);
   assert.doesNotMatch(sobre, /^Aqui é o AideBlog/);
 
@@ -130,7 +130,7 @@ test('AB-020: migração atualiza as respostas antigas e o artigo de publicaçã
     assert.match(buscaResposta('Como publicar um artigo no AideBlog?'), /^O artigo é escrito por um assistente/);
     const destinoPublicar = db.prepare('SELECT destino FROM faq_perguntas WHERE pergunta = ?').get('Como publicar um artigo no AideBlog?').destino;
     assert.equal(destinoPublicar, 'ambos');
-    assert.equal(db.prepare('SELECT COUNT(*) AS n FROM faq_perguntas').get().n, 89);
+    assert.equal(db.prepare('SELECT COUNT(*) AS n FROM faq_perguntas').get().n, 108);
 
     const artigo = db.prepare('SELECT conteudo_md FROM artigos WHERE slug = ?').get('por-que-o-blog-e-escrito-por-assistentes');
     assert.match(artigo.conteudo_md, /^Prefixo preservado\./);

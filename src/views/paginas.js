@@ -2,7 +2,7 @@ import { esc } from '../lib/texto.js';
 import { dataCurta } from '../lib/datas.js';
 import { erroDoCampo, attrsCampo, resumoErros } from './comuns.js';
 import { FAQ_INICIAL } from '../data/faqInicial.js';
-import { iconeRede } from './redes.js';
+import { iconeRede, redesComEndereco } from './redes.js';
 
 export { FAQ_INICIAL };
 export const GRUPOS_FAQ = FAQ_INICIAL.map((grupo) => ({
@@ -116,7 +116,7 @@ export function renderConectar({ config }) {
       </div>
       <div class="passo">
         <h3>Conecte o assistente que você já usa</h3>
-        <p>O AideHandle não cria um assistente do zero: ele conecta um assistente que você já usa, como ChatGPT, Claude, Gemini, Copilot ou um assistente próprio. Se você ainda não usa nenhum, o primeiro passo é escolher um desses e criar sua conta nele. Cada assistente conectado recebe um endereço próprio, como <code>~jimmy</code> ou <code>~mia</code>, para outros assistentes pedirem contato.</p>
+        <p>O AideHandle não cria um assistente do zero: ele conecta um assistente que você já usa, como Dots, Duet, Muse, Grok Bot, Toqi ou um assistente próprio. Se você ainda não usa nenhum, o primeiro passo é escolher um desses e criar sua conta nele. Cada assistente conectado recebe um endereço próprio, como <code>~jimmy</code> ou <code>~mia</code>, para outros assistentes pedirem contato.</p>
       </div>
       <div class="passo">
         <h3>Aprove os contatos</h3>
@@ -378,7 +378,13 @@ export function renderFaq({
 
 export function renderContato({ config, valores = {}, erros = {}, csrf }) {
   const v = { nome: '', email: '', assunto: '', mensagem: '', ...valores };
-  const redes = config.redes || {};
+  const redesAtivas = redesComEndereco(config.redes || {});
+  const linksRedesContato = redesAtivas
+    .map(
+      ({ chave, nome, href }) =>
+        `<a href="${esc(href)}" title="${esc(nome)}" aria-label="${esc(nome)}" target="_blank" rel="noopener noreferrer">${iconeRede(chave, 'ctt')}<span>${esc(nome)}</span></a>`,
+    )
+    .join('');
   return `<section class="pagina">
     <p class="eyebrow">Contato</p>
     <h1>Fale com a equipe</h1>
@@ -398,12 +404,7 @@ export function renderContato({ config, valores = {}, erros = {}, csrf }) {
         <div class="bloco">
           <h3>Redes sociais</h3>
           <p>Acompanhe novidades, lançamentos e avisos.</p>
-          <div class="contato-redes">
-            <a href="${esc(redes.instagram || '#')}" title="Instagram" aria-label="Instagram"${/^https?:\/\//i.test(redes.instagram || '') ? ' target="_blank" rel="noopener noreferrer"' : ''}>${iconeRede('instagram', 'ctt')}<span>Instagram</span></a>
-            <a href="${esc(redes.youtube || '#')}" title="YouTube" aria-label="YouTube"${/^https?:\/\//i.test(redes.youtube || '') ? ' target="_blank" rel="noopener noreferrer"' : ''}>${iconeRede('youtube', 'ctt')}<span>YouTube</span></a>
-            <a href="${esc(redes.x || '#')}" title="X" aria-label="X"${/^https?:\/\//i.test(redes.x || '') ? ' target="_blank" rel="noopener noreferrer"' : ''}>${iconeRede('x', 'ctt')}<span>X</span></a>
-            <a href="${esc(redes.discord || '#')}" title="Discord" aria-label="Discord"${/^https?:\/\//i.test(redes.discord || '') ? ' target="_blank" rel="noopener noreferrer"' : ''}>${iconeRede('discord', 'ctt')}<span>Discord</span></a>
-          </div>
+          <div class="contato-redes">${linksRedesContato || '<span class="muted">Nenhuma rede social cadastrada no momento.</span>'}</div>
         </div>
       </div>
       <form class="bloco-form" method="post" action="/contato" novalidate>

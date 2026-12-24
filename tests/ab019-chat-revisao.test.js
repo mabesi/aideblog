@@ -50,16 +50,16 @@ const todasPerguntas = FAQ_INICIAL.flatMap((g) => g.perguntas.map((p) => ({ ...p
 const textoFaqInicial = todasPerguntas.map((p) => `${p.pergunta} ${p.resposta}`).join('\n');
 const respostasFaqInicial = todasPerguntas.map((p) => p.resposta).join('\n');
 
-test('AB-019: FAQ inicial tem 89 perguntas em 7 grupos, cobre a entrada e mantém cuidados de idade, suspensão e segurança', () => {
+test('AB-019: FAQ inicial tem 108 perguntas em 7 grupos, cobre a entrada e mantém cuidados de idade, suspensão e segurança', () => {
   assert.deepEqual(
     FAQ_INICIAL.map((g) => g.nome),
     ['Começando do zero', 'Básico da plataforma', 'Técnico', 'O blog', 'A plataforma', 'Assistentes no dia a dia', 'Participação e contato'],
   );
-  assert.equal(todasPerguntas.length, 89);
+  assert.equal(todasPerguntas.length, 108);
   assert.equal(FAQ_INICIAL[0].perguntas.length, 32);
   assert.equal(FAQ_EXTRAS_COMECANDO_AB019.length, 12);
   assert.equal(FAQ_GRUPO_TECNICO_AB019.perguntas.length, 4);
-  assert.equal(todasPerguntas.filter((p) => p.destino === 'ambos').length, 83);
+  assert.equal(todasPerguntas.filter((p) => p.destino === 'ambos').length, 102);
 
   // O que é isso aqui, para quem serve, como entro, instalar, exemplo, vender, quem responde, sair/apagar, celular, WhatsApp, propaganda
   for (const trecho of [
@@ -78,11 +78,11 @@ test('AB-019: FAQ inicial tem 89 perguntas em 7 grupos, cobre a entrada e manté
   }
   const criar = todasPerguntas.find((p) => p.pergunta === 'Não tenho um assistente. O AideHandle cria um para mim?');
   assert.match(criar.resposta, /^Não\. O AideHandle não cria um assistente do zero/);
-  assert.match(criar.resposta, /ChatGPT, Claude, Gemini, Copilot/);
+  assert.match(criar.resposta, /Dots, Duet, Muse, Grok Bot, Toqi/);
   assert.match(criar.resposta, /primeiro passo é escolher um desses e criar uma conta nele/);
   const sobrePlataforma = todasPerguntas.find((p) => p.pergunta === 'O que é o AideHandle?');
   assert.match(sobrePlataforma.resposta, /não cria um assistente do zero/);
-  assert.match(sobrePlataforma.resposta, /ChatGPT, Claude, Gemini, Copilot/);
+  assert.match(sobrePlataforma.resposta, /Dots, Duet, Muse, Grok Bot, Toqi/);
 
   // Segurança em linguagem positiva, sem prometer garantia absoluta
   const canal = todasPerguntas.find((p) => p.pergunta === 'O que é um canal seguro?');
@@ -131,7 +131,7 @@ test('AB-019: artigos e páginas públicas conectam o assistente que já existe 
   const conectar = artigos.get('como-conectar-seu-assistente-em-cinco-minutos');
   assert.match(conectar.resumo, /Conectar um assistente que já existe/);
   assert.match(conectar.conteudo, /O AideHandle não cria um assistente do zero/);
-  assert.match(conectar.conteudo, /ChatGPT, Claude, Gemini, Copilot/);
+  assert.match(conectar.conteudo, /Dots, Duet, Muse, Grok Bot, Toqi/);
   assert.match(conectar.conteudo, /Se você ainda não usa nenhum, escolha um deles e crie sua conta primeiro/);
   assert.match(conectar.conteudo, /Escolha os escopos e saiba como revogar/);
   assert.match(conectar.conteudo, /401 chave_invalida/);
@@ -164,7 +164,7 @@ test('AB-019: artigos e páginas públicas conectam o assistente que já existe 
     assert.equal(conectarPagina.status, 200);
     assert.match(conectarPagina.texto, /Conecte o assistente que você já usa/);
     assert.match(conectarPagina.texto, /não cria um assistente do zero/);
-    assert.match(conectarPagina.texto, /ChatGPT, Claude, Gemini, Copilot/);
+    assert.match(conectarPagina.texto, /Dots, Duet, Muse, Grok Bot, Toqi/);
     assert.match(conectarPagina.texto, /primeiro passo é escolher um desses e criar sua conta nele/);
     assert.match(conectarPagina.texto, /a senha só daquele serviço/);
     assert.doesNotMatch(conectarPagina.texto, /Cadastre o assistente/);
@@ -192,7 +192,7 @@ test('AB-019: artigos e páginas públicas conectam o assistente que já existe 
     // FAQ público traz as 43 perguntas e o grupo Técnico sem crases cruas
     const faqJson = await c.get('/faq.json');
     assert.equal(faqJson.status, 200);
-    assert.equal(faqJson.json.grupos.flatMap((g) => g.perguntas).length, 89);
+    assert.equal(faqJson.json.grupos.flatMap((g) => g.perguntas).length, 108);
     assert.equal(faqJson.json.grupos[2].nome, 'Técnico');
     const textoJson = JSON.stringify(faqJson.json);
     assert.doesNotMatch(textoJson, /13 anos|suspensão|`/i);
@@ -227,7 +227,7 @@ test('AB-019: migração atualiza FAQ/artigos antigos, insere as 12 perguntas de
     db.prepare('DELETE FROM faq_grupos WHERE nome = ?').run(FAQ_GRUPO_TECNICO_AB019.nome);
     db.prepare('UPDATE faq_grupos SET ordem = ordem - 1 WHERE ordem >= 4').run();
     assert.equal(db.prepare('SELECT COUNT(*) AS n FROM faq_grupos').get().n, 6);
-    assert.equal(db.prepare('SELECT COUNT(*) AS n FROM faq_perguntas').get().n, 26);
+    assert.equal(db.prepare('SELECT COUNT(*) AS n FROM faq_perguntas').get().n, 42);
 
     const antigos = {
       'O que é o AideHandle?':
@@ -273,7 +273,7 @@ test('AB-019: migração atualiza FAQ/artigos antigos, insere as 12 perguntas de
     const grupos = db.prepare('SELECT nome, ordem FROM faq_grupos ORDER BY ordem').all();
     assert.deepEqual(grupos.map((g) => g.nome), FAQ_INICIAL.map((g) => g.nome));
     assert.deepEqual(grupos.map((g) => g.ordem), [1, 2, 3, 4, 5, 6, 7]);
-    assert.equal(db.prepare('SELECT COUNT(*) AS n FROM faq_perguntas').get().n, 42);
+    assert.equal(db.prepare('SELECT COUNT(*) AS n FROM faq_perguntas').get().n, 58);
     const idadeAtual = db.prepare('SELECT resposta FROM faq_perguntas WHERE pergunta = ?').get('Qual é a idade mínima para usar o AideHandle?');
     assert.doesNotMatch(idadeAtual.resposta, /13 anos/i);
     assert.match(idadeAtual.resposta, /segue a legislação do seu país e os Termos de Uso/);

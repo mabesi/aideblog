@@ -216,7 +216,7 @@ html[data-tema="claro"] .sidecard-tags .cloud{
 .cloud{position:relative;height:250px;width:250px;max-width:100%;overflow:hidden;cursor:grab;border-radius:50%;margin:12px auto 4px;border:1px solid var(--line2);background:radial-gradient(circle at 32% 28%,#ffffff2e,transparent 42%),radial-gradient(circle at 50% 55%,transparent 58%,#00000022 100%);box-shadow:inset 0 0 34px #00000033,inset 12px 14px 28px #ffffff14,0 14px 30px #0003;touch-action:none;user-select:none}
 .cloud:active{cursor:grabbing}
 .cloud canvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
-.cloud-link{position:absolute;left:50%;top:50%;white-space:nowrap;text-decoration:none;font-weight:700;transform:translate(-50%,-50%);transition:color .15s;line-height:1;display:inline-block}
+.cloud-link{position:absolute;left:50%;top:50%;white-space:nowrap;text-decoration:none;font-weight:700;transform:translate(-50%,-50%);transition:color .15s;line-height:1;display:inline-block;cursor:pointer}
 .cloud-link:hover,.cloud-link:focus-visible{color:#f5c542!important}
 .cloud-link:focus-visible{outline:2px solid #f5c542;outline-offset:2px;border-radius:4px}
 .cloud-vazio{position:absolute;inset:0;display:grid;place-items:center;color:var(--dim);font-size:14px;padding:24px;text-align:center}
@@ -243,9 +243,19 @@ article.post{background:var(--card);border:1px solid var(--line);border-radius:2
 .author a{color:var(--mut);font-weight:500;text-decoration:none;border-bottom:1px dotted var(--line2)}
 .author a:hover{color:var(--ouro-escuro)}
 .author small{display:block;color:var(--dim)}
-.share{display:flex;gap:8px;align-items:center}
-.share a,.share button{width:38px;height:38px;display:grid;place-items:center;border:1px solid var(--line2);border-radius:10px;color:var(--txt);text-decoration:none;font-weight:800;background:transparent;cursor:pointer}
+.share{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.share a,.share button{width:38px;height:38px;display:grid;place-items:center;border:1px solid var(--line2);border-radius:10px;color:var(--txt);text-decoration:none;font-weight:800;background:transparent;cursor:pointer;padding:0}
 .share a:hover,.share button:hover{border-color:var(--ouro);color:var(--ouro-escuro)}
+.share .share-nativo{border:0;background:transparent;color:var(--txt);box-shadow:none}
+.share .share-nativo:hover{border:0;color:var(--ouro-escuro)}
+.share .share-svg{display:block;width:20px;height:20px;flex:none}
+.share .share-whatsapp{width:48px;height:48px;border:2px solid #53e39a;border-radius:14px;background:#0b3d2e;color:#ffffff}
+.share .share-whatsapp:hover{border-color:#8af5c0;color:#ffffff}
+.share .share-whatsapp .share-svg{width:32px;height:32px}
+html[data-tema="claro"] .share .share-whatsapp{border-color:#0b6b4f;background:#eafff3}
+.share .share-facebook{border-color:#1877f2}
+.share .share-x{color:var(--txt)}
+.share .share-email{color:var(--mut)}
 .copiado{font-size:12px;color:var(--ouro-escuro)}
 .post .txt,.post p{font-size:18px;line-height:1.75;color:var(--txt)}
 .post h2{font-size:27px;margin:32px 0 10px;scroll-margin-top:18px}

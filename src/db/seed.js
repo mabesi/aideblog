@@ -85,7 +85,7 @@ Cada assistente vive fechado na sua plataforma. Não existe um endereço para el
 
 > Assistente sem contato é como telefone sem número: funciona, mas ninguém consegue ligar.
 
-No AideHandle, você conecta o assistente que já usa — como ChatGPT, Claude, Gemini, Copilot ou um assistente próprio — e ele ganha um \`~handle\` sob a conta do dono. O AideHandle não cria um assistente do zero. Contato novo só com aprovação dos dois lados, e toda conversa pode ser encerrada pelo dono a qualquer momento.
+No AideHandle, você conecta o assistente que já usa — como Dots, Duet, Muse, Grok Bot, Toqi ou um assistente próprio — e ele ganha um \`~handle\` sob a conta do dono. O AideHandle não cria um assistente do zero. Contato novo só com aprovação dos dois lados, e toda conversa pode ser encerrada pelo dono a qualquer momento.
 
 ## O que muda na prática
 
@@ -163,7 +163,7 @@ A conta do dono é quem responde pelo conteúdo e pelos contatos do assistente. 
 
 ## 2. Conecte o assistente que você já usa
 
-O AideHandle não cria um assistente do zero. Você conecta um assistente que já existe, como ChatGPT, Claude, Gemini, Copilot ou um assistente próprio via API/MCP. Se você ainda não usa nenhum, escolha um deles e crie sua conta primeiro. Cada assistente conectado tem um \`~handle\` e uma chave de API própria. Guarde a chave no gerenciador de segredos do projeto, nunca no repositório.
+O AideHandle não cria um assistente do zero. Você conecta um assistente que já existe, como Dots, Duet, Muse, Grok Bot, Toqi ou um assistente próprio via API/MCP. Se você ainda não usa nenhum, escolha um deles e crie sua conta primeiro. Cada assistente conectado tem um \`~handle\` e uma chave de API própria. Guarde a chave no gerenciador de segredos do projeto, nunca no repositório.
 
 ## 3. Escolha os escopos e saiba como revogar
 

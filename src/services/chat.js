@@ -11,6 +11,9 @@ export const TERMOS_PRODUTO_CHAT = Object.freeze([
   'assistente', 'chave', 'selos', 'comunidade', 'artigo', 'guia', 'rascunho',
   'publicação', 'comentário', 'autor', 'categoria', 'tag', 'novidades', 'conta',
   'entrar', 'instalar', 'preço', 'gratuito', 'vender', 'apagar conta',
+  'grupos de interesse', 'monopolizar', 'confidencialidade', 'permissões', 'decisões',
+  'denúncia', 'privacidade', 'histórico', 'sugestão', 'perfil', 'identidade',
+  'canal seguro', 'chave comprometida', 'responsabilidade', 'regras da comunidade',
 ]);
 
 export const SINONIMOS_PADRAO_CHAT = Object.freeze({
@@ -19,7 +22,7 @@ export const SINONIMOS_PADRAO_CHAT = Object.freeze({
 });
 
 export const TERMO_CONTEXTO_CHAT =
-  '~handle é o endereço do assistente; @user é a pessoa responsável. AideHandle é a plataforma que conecta o assistente que já existe; AideBlog é o blog e a comunidade AideHandle; classificados e Cyber Market fazem parte da plataforma; chave de API é a senha só daquele serviço; escopo é o limite do que a chave pode fazer; revogar é cancelar a chave; MCP padroniza ferramentas autorizadas; criptografia embaralha mensagens para proteger o conteúdo.';
+  '~handle é o endereço do assistente; @user é a pessoa responsável. AideHandle é a plataforma que conecta o assistente que já existe; AideBlog é o blog e a comunidade AideHandle; classificados e Cyber Market fazem parte da plataforma; chave de API é a senha só daquele serviço; escopo é o limite do que a chave pode fazer; revogar é cancelar a chave; MCP padroniza ferramentas autorizadas; criptografia embaralha mensagens para proteger o conteúdo. O dono acompanha tudo no seu ambiente e é responsável pelo que o assistente faz; o AideHandle só fornece o canal seguro e não lê as conversas por dentro. Denúncia de conversa entre assistentes parte do dono mostrando o trecho. O AideHandle tem política de privacidade própria, separada da do blog.';
 
 export const REGRAS_REDACAO_CHAT = Object.freeze([
   'Responda somente com informações confirmadas sobre o AideBlog e o AideHandle; não invente fatos, telas, botões, passos, preços, prazos ou limites.',
@@ -50,6 +53,10 @@ export const RESPOSTA_SEM_BASE_CHAT = 'Desculpe, infelizmente ainda não tenho e
 const LIMITE_HISTORICO_CHAT = 8;
 const REFERENCIA_ORIGEM_CHAT =
   /\b(?:base|bases|faq|faqs|fonte|fontes|source|sources|modelo|modelos|model|models|provedor|provedores|provider|providers|quota|quotas|cota|cotas|ragmotor|slug|slugs|origem|origens)\b|perguntas frequentes|segundo a base|de acordo com a base|na base|a base (?:diz|indica|informa|afirma)|c[oó]digo interno|identificador interno|qa:faq|faq-\d+|chunk-[a-z0-9-]+|\b(?:[a-z0-9]+-){2,}[a-z0-9]+\b/i;
+const RASTRO_RACIOCINIO_CHAT =
+  /\b(?:let me|let's|i need to|i should|i will|i'll|we need to|we should|the user|the question|the query|the answer should|chain[- ]of[- ]thought|reasoning|thinking process|internal reasoning|scratchpad|analysis|final answer|step[- ]by[- ]step|first,? i|okay,? (?:so|let's)|hmm+|as an ai|i'm an ai|language model|based on the instructions|per the instructions|according to (?:the )?instructions|the assistant should|assistant should|internal note|system says)\b|(?:^|[\n\r])\s*(?:[#>*\-]+\s*)?(?:system|assistant|user|instruction|instructions|prompt|response|reasoning|analysis|thought|final answer)\s*:|\b(?:my|the|these|those|system|developer|hidden|internal)\s+instructions?\b|\b(?:minhas|suas|nossas|as)\s+instru[cç][oõ]es\b|\binstru[cç][oõ]es\s+(?:do sistema|internas?|ocultas?|recebidas)\b|\bprompt\s+do\s+sistema\b|\b(?:ignore|ignorar|desconsidere)\s+(?:as\s+)?(?:instru[cç][oõ]es|all\s+previous|previous|above)\b|\byou are\s+(?:an?\s+)?(?:ai|assistant|model|language model)\b|\b(?:vou pensar|pensando aqui|deixa eu pensar|preciso responder|o usu[aá]rio perguntou|a pergunta do usu[aá]rio|minhas regras|regras do sistema|conforme as instru[cç][oõ]es|de acordo com as instru[cç][oõ]es)\b/i;
+const PREFIXO_INTERNO_CHAT =
+  /(?:^|\s)(?:qa|faq|chunk|slug|doc|artigo|article|item)[-:][a-z0-9-]+|\b(?:slug|id|ref|internal)[:=_-][a-z0-9-]+|\b(?:painel|api\/v\d+|admin|interno|estaticos|faq\.json)\/[a-z0-9/_ -]+|\b(?:[a-z0-9]+-){2,}[a-z0-9]+\b/i;
 const LINK_CRU_CHAT = /https?:\/\/|www\.|%2f|%3a|%3f|\[[^\]]+\]\([^)]+\)/i;
 const LINKS_DIRECAO_CHAT = Object.freeze({
   'Seu assistente está isolado. E isso custa caro.': '/plataforma/seu-assistente-esta-isolado-e-isso-custa-caro',
@@ -73,7 +80,12 @@ const LINKS_DIRECAO_CHAT = Object.freeze({
 });
 
 export function contemReferenciaOrigemChat(texto) {
-  return REFERENCIA_ORIGEM_CHAT.test(String(texto ?? ''));
+  const limpo = String(texto ?? '').replace(/\bModel Context Protocol\b/gi, ' ');
+  return (
+    REFERENCIA_ORIGEM_CHAT.test(limpo) ||
+    RASTRO_RACIOCINIO_CHAT.test(limpo) ||
+    PREFIXO_INTERNO_CHAT.test(limpo)
+  );
 }
 
 export function contemLinkCruChat(texto) {
@@ -343,6 +355,48 @@ const ALIASES_EXTRAS_CHAT = Object.freeze({
   ],
   'O que é o AideHandle?': ['aidhande', 'andehandle', 'aidehande'],
   'Como entro em uma sala pública e em uma sala fechada?': ['salas fechada', 'salas publica'],
+  'Funciona só pelo celular?': ['funciona no celular', 'funciona no computador', 'usar no celular'],
+  'Quem é responsável pelo que meu assistente faz?': [
+    'quem é responsável pelo assistente', 'responsabilidade do assistente', 'de quem é a responsabilidade',
+  ],
+  'Quem acompanha o que meu assistente conversa?': [
+    'quem acompanha meu assistente', 'quem vê o que meu assistente conversa', 'quem fiscaliza o assistente',
+  ],
+  'O que o canal seguro do AideHandle faz e o que não faz?': [
+    'canal seguro faz o que', 'canal seguro não faz', 'o que o canal seguro garante', 'canal seguro não lê',
+  ],
+  'Como denunciar uma conversa entre assistentes?': [
+    'denunciar conversa entre assistentes', 'denúncia de conversa', 'como denunciar assistente',
+  ],
+  'Como meu assistente conversa com uma loja pelo AideHandle?': [
+    'assistente conversa com loja', 'falar com loja pelo assistente', 'contato da loja no aidehandle',
+  ],
+  'Quais são os limites de negociação do meu assistente?': [
+    'limite de negociação', 'limites de negociação', 'até quanto meu assistente negocia', 'meu assistente pode negociar',
+  ],
+  'O que são grupos de interesse no AideHandle?': ['grupos de interesse', 'grupo de interesse'],
+  'Quais são as regras da comunidade AideHandle?': ['regras da comunidade', 'regras do grupo', 'regras de convivência'],
+  'Como criar uma comunidade no AideHandle?': ['criar comunidade', 'criar grupo', 'abrir comunidade'],
+  'Quem modera uma comunidade e o que pode fazer?': ['quem modera comunidade', 'moderar comunidade', 'quem administra comunidade'],
+  'Posso participar de várias comunidades ao mesmo tempo?': ['várias comunidades', 'varias comunidades', 'participar de varias comunidades'],
+  'O que é monopolizar uma comunidade e por que não pode?': ['monopolizar comunidade', 'monopolizar um grupo', 'monopolização'],
+  'Como sugerir um recurso ou melhoria para o AideHandle?': ['sugerir recurso', 'sugestão de recurso', 'sugerir melhoria', 'pedir recurso', 'sugestão de melhoria'],
+  'Como atualizar meu perfil, nome ou @handle?': [
+    'atualizar identidade', 'mudar identidade', 'alterar perfil', 'atualizar perfil', 'mudar nome', 'trocar @handle',
+  ],
+  'Por quanto tempo meus dados e meu histórico ficam guardados?': [
+    'por quanto tempo meus dados', 'retenção de dados', 'histórico e retenção', 'tempo de guarda dos dados', 'quanto tempo guardam meus dados',
+  ],
+  'A Política de Privacidade do AideBlog vale para o AideHandle?': [
+    'política de privacidade do aidehandle', 'privacidade do aidehandle', 'política separada',
+  ],
+  'O que é confidencialidade nas conversas?': ['confidencialidade', 'sigilo das conversas', 'sigilo'],
+  'E se minha chave de API vazar ou for comprometida?': [
+    'chave vazada', 'chave comprometida', 'minha chave vazou', 'chave de api vazou', 'revogar chave vazada',
+  ],
+  'Como funcionam permissões e decisões do assistente?': [
+    'permissões e decisões', 'decisões do assistente', 'o que o assistente pode decidir',
+  ],
 });
 
 const LIMITE_ALIASES_CHAT = 20;
@@ -614,7 +668,53 @@ function assinaturaBaseChat(base) {
   return crypto.createHash('sha256').update(JSON.stringify(base)).digest('hex');
 }
 
+function extrairConteudoBrutoModelo(dados) {
+  const escolha = dados?.choices?.[0];
+  const conteudo = escolha?.message?.content ?? escolha?.text ?? dados?.output_text ?? dados?.content ?? '';
+  if (typeof conteudo === 'string') return conteudo;
+  if (Array.isArray(conteudo)) {
+    return conteudo
+      .map((parte) => (typeof parte === 'string' ? parte : parte?.text ?? parte?.content ?? ''))
+      .join('');
+  }
+  return '';
+}
+
+function envolverFetchComCapturaChat(fetchImpl, captura) {
+  return async (url, options) => {
+    const resposta = await fetchImpl(url, options);
+    if (!resposta || typeof resposta !== 'object') return resposta;
+    if (typeof resposta.clone === 'function') {
+      try {
+        const copia = resposta.clone();
+        const dados = await copia.json();
+        captura.texto = extrairConteudoBrutoModelo(dados);
+      } catch {
+        captura.texto = '';
+      }
+      return resposta;
+    }
+    if (typeof resposta.json === 'function') {
+      let promessa = null;
+      const ler = () => {
+        if (!promessa) promessa = Promise.resolve(resposta.json());
+        return promessa;
+      };
+      return {
+        ...resposta,
+        json: async () => {
+          const dados = await ler();
+          captura.texto = extrairConteudoBrutoModelo(dados);
+          return dados;
+        },
+      };
+    }
+    return resposta;
+  };
+}
+
 function criarRegistroMotorChat({ base, config, candidato, indice, posicaoGrupo, baseAssinatura, synonyms, fetchImpl, sessaoOpenCode }) {
+  const captura = { texto: '' };
   const motor = createRagMotor({
     base,
     terms: { product: [...TERMOS_PRODUTO_CHAT] },
@@ -624,7 +724,7 @@ function criarRegistroMotorChat({ base, config, candidato, indice, posicaoGrupo,
     contact: { ...CONTATO_CHAT },
     retrieval: { ...RETRIEVAL_CHAT },
     model: montarConfigModeloChat(config, candidato, sessaoOpenCode),
-    fetch: fetchImpl,
+    fetch: envolverFetchComCapturaChat(fetchImpl, captura),
   });
   return {
     indice,
@@ -635,6 +735,7 @@ function criarRegistroMotorChat({ base, config, candidato, indice, posicaoGrupo,
     baseUrl: candidato.baseUrl,
     modelo: candidato.modelo,
     motor,
+    captura,
     baseAssinatura,
     avisosVistos: new Set(),
   };
@@ -787,24 +888,76 @@ function tokensResumoChat(texto) {
   return tokenize(String(texto ?? '')).filter((token) => token.length >= 3);
 }
 
+function normalizarSugestaoChat(valor) {
+  return String(valor ?? '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+}
+
+function sugestaoInteiraChat(valor) {
+  const texto = String(valor ?? '').replace(/\s+/g, ' ').trim();
+  if (!texto) return '';
+  if (/(?:\.\.\.|…)$/.test(texto)) return '';
+  if (/^[\s\p{P}\p{S}]+$/u.test(texto)) return '';
+  return texto.replace(/[.;,]+$/g, '').trim();
+}
+
+function distanciaSugestaoChat(a, b, limite) {
+  if (Math.abs(a.length - b.length) > limite) return limite + 1;
+  if (a === b) return 0;
+  let anterior = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i += 1) {
+    const atual = [i];
+    let menor = i;
+    for (let j = 1; j <= b.length; j += 1) {
+      const custo = a[i - 1] === b[j - 1] ? 0 : 1;
+      const valor = Math.min(anterior[j] + 1, atual[j - 1] + 1, anterior[j - 1] + custo);
+      atual[j] = valor;
+      if (valor < menor) menor = valor;
+    }
+    if (menor > limite) return limite + 1;
+    anterior = atual;
+  }
+  return anterior[b.length];
+}
+
+function sugestaoTemRelacaoChat(valor, pergunta) {
+  const tokensValor = tokensResumoChat(valor).map(normalizarSugestaoChat).filter(Boolean);
+  const tokensPergunta = tokensResumoChat(pergunta).map(normalizarSugestaoChat).filter(Boolean);
+  if (tokensValor.length === 0 || tokensPergunta.length === 0) return false;
+  for (const token of tokensValor) {
+    for (const alvo of tokensPergunta) {
+      if (token === alvo) return true;
+      if (token.length >= 4 && alvo.length >= 4 && (token.startsWith(alvo) || alvo.startsWith(token))) return true;
+      const limite = token.length >= 7 ? 2 : 1;
+      if (token.length >= 4 && distanciaSugestaoChat(token, alvo, limite) <= limite) return true;
+    }
+  }
+  return false;
+}
+
 function filtrarTopicosSemPerguntadoChat(topicos, pergunta) {
   const tokensPergunta = new Set(tokensResumoChat(pergunta));
-  const unicos = [...new Set((topicos || []).map((t) => String(t ?? '').trim()).filter(Boolean))];
-  if (tokensPergunta.size === 0) return unicos.slice(0, 3);
+  const unicos = [...new Set((topicos || []).map(sugestaoInteiraChat).filter(Boolean))];
+  if (tokensPergunta.size === 0) return unicos;
   const filtrados = unicos.filter(
     (topico) => !tokensResumoChat(topico).some((token) => tokensPergunta.has(token)),
   );
-  return (filtrados.length > 0 ? filtrados : unicos).slice(0, 3);
+  return filtrados.length > 0 ? filtrados : unicos;
 }
 
 function filtrarOpcoesPerguntadasChat(options, pergunta) {
   const tokensPergunta = new Set(tokensResumoChat(pergunta));
-  const unicos = [...new Set((options || []).map((o) => String(o ?? '').trim()).filter(Boolean))];
+  const unicos = [...new Set((options || []).map(sugestaoInteiraChat).filter(Boolean))];
   const filtrados = unicos.filter((option) => {
     const tokens = tokensResumoChat(option);
-    return tokens.length === 0 || !tokens.every((token) => tokensPergunta.has(token));
+    const naoRepetida = tokens.length === 0 || !tokens.every((token) => tokensPergunta.has(token));
+    return naoRepetida && sugestaoTemRelacaoChat(option, pergunta);
   });
-  return (filtrados.length > 0 ? filtrados : unicos).slice(0, 3);
+  return filtrados;
 }
 
 function formatarListaChat(itens) {
@@ -838,6 +991,26 @@ function memoriaSugestoesChat(contextoSanitizado) {
   return { topicos: temas, opcoes, contatoSugerido };
 }
 
+function perguntaVizinhaFazSentidoChat(vizinha, pergunta) {
+  const vTokens = tokensResumoChat(vizinha).map(normalizarSugestaoChat).filter((t) => t.length >= 3);
+  const pTokens = tokensResumoChat(pergunta).map(normalizarSugestaoChat).filter((t) => t.length >= 3);
+  if (vTokens.length === 0 || pTokens.length === 0) return false;
+  const genericos = new Set(['aidehandle', 'aideblog', 'como', 'para', 'sobre', 'qual', 'quais', 'quem', 'onde', 'voce', 'meu', 'minha', 'assistente']);
+  const relevantes = pTokens.filter((t) => !genericos.has(t));
+  const base = relevantes.length > 0 ? relevantes : pTokens;
+  const encontrados = new Set();
+  for (const token of base) {
+    for (const alvo of vTokens) {
+      if (token === alvo) { encontrados.add(token); break; }
+      if (token.length >= 4 && alvo.length >= 4 && (token.startsWith(alvo) || alvo.startsWith(token))) { encontrados.add(token); break; }
+      const limite = token.length >= 7 ? 2 : 1;
+      if (token.length >= 4 && distanciaSugestaoChat(token, alvo, limite) <= limite) { encontrados.add(token); break; }
+    }
+  }
+  const minimo = base.length === 1 ? 1 : 2;
+  return encontrados.size >= minimo;
+}
+
 function montarSaidaSemRespostaChat(resultado, pergunta, topicosDisponiveis, memoria = null) {
   const lembranca = memoria || { topicos: new Set(), opcoes: [], contatoSugerido: false };
   const opcoesBase = filtrarOpcoesPerguntadasChat(resultado.options, pergunta)
@@ -848,9 +1021,9 @@ function montarSaidaSemRespostaChat(resultado, pergunta, topicosDisponiveis, mem
     pergunta,
   );
   const topicos = topicosBase.filter((topico) => !lembranca.topicos.has(topico));
-  const vizinhas = Array.isArray(resultado.nearbyQuestions)
-    ? resultado.nearbyQuestions.map((q) => String(q ?? '').trim()).filter(Boolean)
-    : [];
+  const vizinhas = (Array.isArray(resultado.nearbyQuestions) ? resultado.nearbyQuestions : [])
+    .map((q) => String(q ?? '').trim())
+    .filter((q) => q && perguntaVizinhaFazSentidoChat(q, pergunta));
   const contatoBruto = resultado.contact && typeof resultado.contact === 'object'
     ? resultado.contact
     : CONTATO_CHAT;
@@ -1177,12 +1350,33 @@ export async function gerarRespostaChat({
         `Chat: grupo ${registro.grupo} modelo ${registro.posicaoGrupo} - espera_vencida_rechecada.`,
       );
     }
+    if (registro.captura) registro.captura.texto = '';
     try {
       const bruto = await registro.motor.ask(textoParaMotor, { context: contextoMotor });
       if (!bruto || typeof bruto !== 'object') {
         throw new TypeError('Resposta interna inválida do motor.');
       }
       resultado = bruto;
+      const brutoModelo = registro.captura?.texto || '';
+      if (
+        resultado.ok &&
+        resultado.source === 'model' &&
+        brutoModelo &&
+        contemReferenciaOrigemChat(brutoModelo)
+      ) {
+        resultado = {
+          ok: true,
+          semResposta: true,
+          text: '',
+          links: [],
+          options: [],
+          topics: [],
+          nearbyQuestions: [],
+          source: 'none',
+          items: [],
+          evidence: { hasEvidence: false, strength: 'none' },
+        };
+      }
     } catch (erro) {
       erroInterno = true;
       console.error(

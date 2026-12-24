@@ -87,9 +87,11 @@ test('AB-036: portão de saída limpa do 0.4.0 segura identificador, slug, base,
       modelo.estado.resposta = bruto;
       const r = await c.postJson('/chat', { _csrf: token, mensagem: 'Quero um resumo criativo sobre robótica espacial' });
       assert.equal(r.status, 200, bruto);
-      assert.equal(r.json.sem_base, false, bruto);
-      assert.equal(r.json.fonte, 'model', bruto);
-      assert.ok(r.json.resposta.length > 0, bruto);
+      // AB-040: o portão duro do blog bloqueia raciocínio, instrução e prefixo de slug antes mesmo da limpeza do motor.
+      assert.equal(r.json.sem_base, true, bruto);
+      assert.equal(r.json.sem_resposta, true, bruto);
+      assert.equal(r.json.fonte, 'none', bruto);
+      assert.match(r.json.resposta, /^Desculpe, infelizmente ainda não tenho essa informação\./, bruto);
       assert.doesNotMatch(r.json.resposta, VAZAMENTO, bruto);
       assert.doesNotMatch(r.json.resposta, /qa:faq-19|faq-12|chunk-abc|meu-artigo-secreto|alguma-rota-interna|painel\/faq/i, bruto);
       assert.doesNotMatch(r.json.resposta, /\(\s*\)/, bruto);
@@ -191,7 +193,7 @@ test('AB-036: bateria local cobre preço, loja com complemento e diálogo, token
     });
     assert.equal(sim.ok, true);
     assert.equal(sim.fonte, 'direct');
-    assert.match(sim.resposta, /Os recursos premium para lojistas são loja personalizada, filial e exposição na vitrine/i);
+    assert.match(sim.resposta, /Os recursos premium para lojistas são opcionais.*loja personalizada.*filial.*exposição na vitrine/is);
     assert.doesNotMatch(sim.resposta, VAZAMENTO);
   } finally {
     await amb.fechar();

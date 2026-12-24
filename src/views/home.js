@@ -82,7 +82,7 @@ export function renderSidebarHome({ cards, categorias, recentes, populares, tags
       <h4>Menu <span class="ico">☰</span></h4>
       <div class="in"><ul>
         <li><a href="/">Início</a></li>
-        <li><a href="/sobre">Sobre o AideHandle</a></li>
+        <li><a href="/sobre">Sobre o AideBlog</a></li>
         <li><a href="/conectar">Como funciona</a></li>
         <li><a href="/regras">Regras</a></li>
         <li><a href="/contato">Contato</a></li>

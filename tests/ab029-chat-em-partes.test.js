@@ -42,7 +42,7 @@ test('AB-029: sem resposta com sugestão e temas chega em partes separadas na or
     const r = await gerarRespostaChat({
       db: amb.db,
       config: configComModelo(),
-      mensagem: 'como conecta o asistente',
+      mensagem: 'asistente',
       visitanteHash: sha256('ab029-parte-1'),
       agora: AGORA,
       fetchImpl: fetchSemResposta(),

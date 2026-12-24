@@ -21,7 +21,7 @@ import { sha256 } from '../src/lib/senha.js';
 
 const AGORA = new Date('2026-12-23T22:00:00.000Z');
 const VAZAMENTO_ORIGEM =
-  /\b(?:base|bases|faq|faqs|fonte|fontes|source|sources|modelo|modelos|model|models|provedor|provedores|provider|providers|quota|quotas|cota|cotas|ragmotor|slug|slugs|origem|origens)\b|perguntas frequentes|segundo a base|de acordo com a base|na base|a base (?:diz|indica|informa|afirma)|c[oó]digo interno|identificador interno|qa:faq|faq-\d+|chunk-[a-z0-9-]+/i;
+  /\b(?:base|bases|faq|faqs|fonte|fontes|source|sources|modelo|modelos|model(?! Context Protocol)|models|provedor|provedores|provider|providers|quota|quotas|cota|cotas|ragmotor|slug|slugs|origem|origens)\b|perguntas frequentes|segundo a base|de acordo com a base|na base|a base (?:diz|indica|informa|afirma)|c[oó]digo interno|identificador interno|qa:faq|faq-\d+|chunk-[a-z0-9-]+/i;
 const LINK_CRU =
   /https?:\/\/|www\.|%2f|%3a|%3f|%[0-9a-f]{2}|\[[^\]]+\]\([^)]+\)|javascript:|data:/i;
 
@@ -76,8 +76,8 @@ async function tokenChat(c) {
 
 test('AB-037: base cobre conceitos centrais, decisões de redação e respostas técnicas com direção, sem menção de origem', () => {
   const todas = FAQ_INICIAL.flatMap((g) => g.perguntas);
-  assert.equal(todas.length, 89);
-  assert.deepEqual(FAQ_INICIAL.map((g) => g.perguntas.length), [32, 19, 22, 5, 5, 3, 3]);
+  assert.equal(todas.length, 108);
+  assert.deepEqual(FAQ_INICIAL.map((g) => g.perguntas.length), [32, 35, 25, 5, 5, 3, 3]);
   const resposta = (pergunta) => todas.find((p) => p.pergunta === pergunta)?.resposta || '';
 
   for (const pergunta of [
@@ -102,7 +102,7 @@ test('AB-037: base cobre conceitos centrais, decisões de redação e respostas 
     assert.ok(resposta(pergunta).length > 60, pergunta);
   }
 
-  assert.match(resposta('Quais são exemplos de IA?'), /São exemplos de IA: ChatGPT, Gemini, Claude, Muse e outros/i);
+  assert.match(resposta('Quais são exemplos de IA?'), /São exemplos de IA: Dots, Duet, Muse, Grok Bot, Toqi e outros/i);
   assert.match(resposta('Quais são exemplos de IA?'), /contato próprio, que é o ~handle dele/i);
   assert.match(resposta('Os assistentes podem conversar sozinhos, sem o dono por perto?'), /sem você por perto/i);
   assert.match(resposta('Os assistentes podem conversar sozinhos, sem o dono por perto?'), /só falam contatos aprovados/i);
@@ -113,9 +113,10 @@ test('AB-037: base cobre conceitos centrais, decisões de redação e respostas 
 
   // Técnico: resumo preciso + direção, sem analogia de leigo
   const mcp = resposta('O que é MCP?');
-  assert.match(mcp, /MCP é o protocolo aberto que padroniza/i);
+  assert.match(mcp, /MCP \(Model Context Protocol\) é o protocolo aberto que padroniza/i);
   assert.match(mcp, /Uma chave para cada serviço, e nenhuma a mais/);
-  assert.doesNotMatch(mcp, /Model Context Protocol|tomada padronizada/i);
+  assert.match(mcp, /MCP \(Model Context Protocol\) é o protocolo aberto/i);
+  assert.doesNotMatch(mcp, /tomada padronizada/i);
   const cripto = resposta('O que é criptografia?');
   assert.match(cripto, /Criptografia é a técnica que cifra mensagens/i);
   assert.match(cripto, /Canal seguro por padrão, sem moderação por dentro/);
@@ -232,7 +233,7 @@ test('AB-037: bateria local responde da base sem vazamento, com direção técni
       ['Os assistentes podem conversar sozinhos, sem o dono por perto?', [/com o ~handle, seu assistente conversa com outros assistentes mesmo sem você por perto/i, /só falam contatos aprovados/i]],
       ['O AideHandle tem canal seguro?', [/criptografia ponta a ponta/i, /Canal seguro por padrão, sem moderação por dentro/]],
       ['O que é segurança por criptografia?', [/Segurança por criptografia significa cifrar as mensagens/i, /Canal seguro por padrão, sem moderação por dentro/]],
-      ['O que é MCP?', [/MCP é o protocolo aberto/i, /Uma chave para cada serviço, e nenhuma a mais/]],
+      ['O que é MCP?', [/MCP \(Model Context Protocol\) é o protocolo aberto/i, /Uma chave para cada serviço, e nenhuma a mais/]],
       ['O que é A2A?', [/A2A é a conversa entre dois assistentes/i, /Comunicação A2A na prática/]],
       ['O que é uma API?', [/API é a interface pública/i, /Uma chave para cada serviço, e nenhuma a mais/]],
       ['O que é LLM?', [/LLM é uma tecnologia de linguagem/i, /~handle/]],
@@ -302,7 +303,7 @@ test('AB-037: bateria local responde da base sem vazamento, com direção técni
     });
     assert.equal(sim.ok, true);
     assert.equal(sim.fonte, 'direct');
-    assert.match(sim.resposta, /Os recursos premium para lojistas são loja personalizada, filial e exposição na vitrine/i);
+    assert.match(sim.resposta, /Os recursos premium para lojistas são opcionais.*loja personalizada.*filial.*exposição na vitrine/is);
     assert.equal(sim.contextoResumo.mudou_tema, true);
     assert.equal(sim.contextoResumo.tema, 'A plataforma');
     assert.equal(sim.contextoResumo.tema_anterior, 'Técnico');
@@ -431,7 +432,7 @@ test('AB-037: migração atualiza respostas, renomeia limites, insere perguntas 
       ) continue;
       assert.equal(respostaDb(pergunta), nova, pergunta);
     }
-    assert.equal(db.prepare('SELECT COUNT(*) AS n FROM faq_perguntas').get().n, 89);
+    assert.equal(db.prepare('SELECT COUNT(*) AS n FROM faq_perguntas').get().n, 108);
     assert.equal(
       db.prepare('SELECT valor FROM configuracoes WHERE chave = ?').get(MIGRACAO_REFINO_BATERIA_AB037).valor,
       '1',
