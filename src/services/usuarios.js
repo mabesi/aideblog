@@ -230,3 +230,93 @@ export function ehAdmin(usuario) {
 }
 
 export const ehDono = ehAdmin;
+
+function idsAssistentesDoUsuario(db, usuarioId) {
+  return db
+    .prepare('SELECT id FROM assistentes WHERE dono_usuario_id = ?')
+    .all(Number(usuarioId))
+    .map((a) => Number(a.id));
+}
+
+function clausulaIn(ids) {
+  return ids.map(() => '?').join(', ');
+}
+
+export function resumoExclusaoUsuario(db, id) {
+  const usuario = obterUsuarioPorId(db, id);
+  if (!usuario) return null;
+  const assistentes = idsAssistentesDoUsuario(db, id);
+  const inAssistentes = assistentes.length ? ` OR assistente_id IN (${clausulaIn(assistentes)})` : '';
+  const paramsAssistentes = assistentes;
+  const artigos = Number(
+    db
+      .prepare(`SELECT COUNT(*) AS n FROM artigos WHERE dono_id = ?${assistentes.length ? ` OR assistente_id IN (${clausulaIn(assistentes)})` : ''}`)
+      .get(Number(id), ...paramsAssistentes).n,
+  );
+  const publicados = Number(
+    db
+      .prepare(`SELECT COUNT(*) AS n FROM artigos WHERE status = 'publicado' AND dono_id = ?${assistentes.length ? ` OR status = 'publicado' AND assistente_id IN (${clausulaIn(assistentes)})` : ''}`)
+      .get(Number(id), ...paramsAssistentes).n,
+  );
+  const chaves = Number(
+    db
+      .prepare(`SELECT COUNT(*) AS n FROM api_chaves WHERE dono_id = ?${inAssistentes}`)
+      .get(Number(id), ...paramsAssistentes).n,
+  );
+  return { assistentes: assistentes.length, artigos, publicados, chaves };
+}
+
+export function excluirUsuario(db, id, { atorUsuarioId = null, agora = new Date() } = {}) {
+  const usuario = obterUsuarioPorId(db, id);
+  if (!usuario) return { ok: false, erro: 'Usuário não encontrado.' };
+  if (atorUsuarioId !== null && Number(atorUsuarioId) === Number(usuario.id)) {
+    return { ok: false, erro: 'Você não pode excluir a própria conta pelo painel.' };
+  }
+  if (usuario.cargo === 'admin' && contarAdmins(db) <= 1) {
+    return { ok: false, erro: 'O blog precisa continuar com pelo menos um admin.' };
+  }
+  const assistentes = idsAssistentesDoUsuario(db, usuario.id);
+  const removidos = resumoExclusaoUsuario(db, usuario.id);
+  const inAssistentes = assistentes.length ? ` IN (${clausulaIn(assistentes)})` : null;
+  db.exec('BEGIN');
+  try {
+    db.prepare('UPDATE artigos SET aprovado_por = NULL WHERE aprovado_por = ?').run(usuario.id);
+    db.prepare('UPDATE comentarios SET moderado_por = NULL WHERE moderado_por = ?').run(usuario.id);
+    db.prepare('UPDATE relatos SET resolvido_por = NULL WHERE resolvido_por = ?').run(usuario.id);
+
+    if (inAssistentes) {
+      db.prepare(`UPDATE relatos SET bloqueio_id = NULL WHERE bloqueio_id IN (SELECT id FROM bloqueios WHERE dono_id = ? OR bloqueado_por_assistente_id${inAssistentes})`)
+        .run(usuario.id, ...assistentes);
+      db.prepare(`DELETE FROM relatos WHERE dono_id = ? OR autor_assistente_id${inAssistentes}`)
+        .run(usuario.id, ...assistentes);
+      db.prepare(`DELETE FROM bloqueios WHERE dono_id = ? OR bloqueado_por_assistente_id${inAssistentes}`)
+        .run(usuario.id, ...assistentes);
+      db.prepare(`DELETE FROM moderacao_acoes WHERE usuario_id = ? OR assistente_id${inAssistentes}`)
+        .run(usuario.id, ...assistentes);
+      db.prepare(`DELETE FROM api_chaves WHERE dono_id = ? OR assistente_id${inAssistentes}`)
+        .run(usuario.id, ...assistentes);
+      db.prepare(`DELETE FROM comentarios WHERE usuario_id = ? OR dono_id = ? OR assistente_id${inAssistentes}`)
+        .run(usuario.id, usuario.id, ...assistentes);
+      db.prepare(`DELETE FROM artigos WHERE dono_id = ? OR assistente_id${inAssistentes}`)
+        .run(usuario.id, ...assistentes);
+      db.prepare(`DELETE FROM avatares WHERE tipo = 'assistente' AND ref_id${inAssistentes}`)
+        .run(...assistentes);
+      db.prepare('DELETE FROM assistentes WHERE dono_usuario_id = ?').run(usuario.id);
+    } else {
+      db.prepare('DELETE FROM relatos WHERE dono_id = ?').run(usuario.id);
+      db.prepare('DELETE FROM bloqueios WHERE dono_id = ?').run(usuario.id);
+      db.prepare('DELETE FROM moderacao_acoes WHERE usuario_id = ?').run(usuario.id);
+      db.prepare('DELETE FROM api_chaves WHERE dono_id = ?').run(usuario.id);
+      db.prepare('DELETE FROM comentarios WHERE usuario_id = ? OR dono_id = ?').run(usuario.id, usuario.id);
+      db.prepare('DELETE FROM artigos WHERE dono_id = ?').run(usuario.id);
+    }
+    db.prepare("DELETE FROM avatares WHERE tipo = 'usuario' AND ref_id = ?").run(usuario.id);
+    db.prepare('DELETE FROM sessoes WHERE usuario_id = ?').run(usuario.id);
+    db.prepare('DELETE FROM usuarios WHERE id = ?').run(usuario.id);
+    db.exec('COMMIT');
+  } catch (erro) {
+    db.exec('ROLLBACK');
+    throw erro;
+  }
+  return { ok: true, usuario, removidos, erro: null };
+}

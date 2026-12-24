@@ -127,7 +127,7 @@ test('AB-046: avatar é enviado pelo perfil, validado, servido e exibido no perf
       avatar: { nome: 'texto.txt', tipo: 'text/plain', dados: Buffer.from('não é imagem') },
     });
     assert.equal(invalido.status, 422);
-    assert.match(invalido.texto, /Envie uma imagem PNG, JPEG ou WebP/);
+    assert.match(invalido.texto, /Envie uma imagem PNG/);
 
     const enviado = await postMultipart(membro, '/painel/perfil/avatar', { _csrf: token }, {
       avatar: { nome: 'avatar.png', tipo: 'image/png', dados: PNG_1X1 },
@@ -142,9 +142,9 @@ test('AB-046: avatar é enviado pelo perfil, validado, servido e exibido no perf
 
     const bin = await fetch(`${amb.baseUrl}/avatar/%40junho`);
     assert.equal(bin.status, 200);
-    assert.match(bin.headers.get('content-type'), /image\/png/);
+    assert.match(bin.headers.get('content-type'), /image\/(jpeg|png)/);
     const bytes = Buffer.from(await bin.arrayBuffer());
-    assert.deepEqual(bytes, PNG_1X1);
+    assert.ok(bytes.length > 20 && bytes.length < 3000, 'avatar armazenado precisa ficar pequeno');
 
     // Avatar de assistente pelo perfil do responsável e pelo detalhe do usuário.
     const dono = new Cliente(amb.baseUrl);

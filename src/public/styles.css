@@ -728,3 +728,22 @@ html[data-tema="claro"] .chat-digitando{border-color:#ffd43b;background:#1c1405;
 .lista-busca input,.lista-busca select{min-width:0;max-width:100%}
 .lista-busca select{border-radius:999px;border:1px solid var(--line2);background:var(--input);color:var(--txt);padding:11px 14px;font-size:15px}
 .paginacao,.paginacao-links{max-width:100%;min-width:0}
+.perfil-card .perfil-bio h2 + p + h2{margin-top:22px}
+.perfil-card .perfil-bio + .perfil-bio{margin-top:18px}
+.perfil-assistentes{align-items:flex-start}
+.perfil-assistentes li{align-items:flex-start;gap:10px}
+.perfil-assistente-texto{display:flex;flex-direction:column;gap:2px;min-width:0}
+.perfil-assistente-nome{color:var(--txt);font-size:16px;font-weight:800;line-height:1.25}
+.perfil-assistente-handle{color:var(--ouro-escuro);font-size:13px;font-weight:600;text-decoration:none}
+.perfil-assistente-bio{color:var(--dim);font-size:12.5px;line-height:1.45;margin:2px 0 0;max-width:70ch}
+.filtros-artigos{display:flex;flex-wrap:nowrap;align-items:flex-end;gap:8px;overflow-x:auto;max-width:100%;padding:2px 2px 8px;margin:0 0 14px}
+.filtros-artigos .filtro-campo{margin:0;flex:0 0 auto;min-width:112px}
+.filtros-artigos .filtro-campo label{font-size:12px;color:var(--dim);font-weight:700;margin:0}
+.filtros-artigos .filtro-campo select,.filtros-artigos .filtro-campo input[type="search"]{width:auto;min-width:112px;padding:8px 10px;border-radius:10px;border:1px solid var(--line2);background:var(--input);color:var(--txt);font-size:13px}
+.filtros-artigos .filtro-busca input[type="search"]{width:150px}
+.filtros-artigos .filtro-acoes{display:flex;gap:6px;flex:0 0 auto}
+.filtros-faq{max-width:100%;align-items:center}
+.filtros-faq select{flex:0 0 auto;max-width:190px}
+.filtros-faq input[type="search"]{flex:1 1 170px;min-width:140px}
+.faq-lista-acoes{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.faq-lista-acoes form{display:inline}

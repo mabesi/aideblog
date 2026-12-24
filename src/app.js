@@ -6,11 +6,11 @@ import {
   enviarArquivo, cabecalhosSeguranca,
   redirecionar, urlAbsoluta, caminhoSeguroLocal, ipDoCliente, COOKIE_CSRF, COOKIE_FLASH,
 } from './lib/http.js';
-import { esc } from './lib/texto.js';
+import { esc, normalizarTexto } from './lib/texto.js';
 import { parseDataEntrada, mesAnoRotulo, agoraIso } from './lib/datas.js';
 import { paginar, POR_PAGINA_CMS } from './lib/paginacao.js';
 import { criarSessao, obterSessao, destruirSessao, COOKIE_SESSAO, DURACAO_SESSAO_MS } from './services/sessoes.js';
-import { autenticarUsuarioAsync, obterUsuarioPorId, ehDono, podeModerar, listarUsuarios, criarUsuario, alterarCargoUsuario, atualizarUsuario, alterarSenhaUsuario } from './services/usuarios.js';
+import { autenticarUsuarioAsync, obterUsuarioPorId, ehDono, podeModerar, listarUsuarios, criarUsuario, alterarCargoUsuario, atualizarUsuario, alterarSenhaUsuario, resumoExclusaoUsuario, excluirUsuario } from './services/usuarios.js';
 import {
   listarCategorias, listarCategoriasPorPopularidade, obterCategoriaPorSlug, obterCategoriaPorId,
   criarCategoria, atualizarCategoria, excluirCategoria,
@@ -20,7 +20,7 @@ import {
   obterRedesSociais, validarRedesSociais, salvarRedesSociais, REDES_CHAVES,
 } from './services/configuracoes.js';
 import { listarAssistentes, obterAssistentePorHandle, obterAssistentePorId, criarAssistente, atualizarAssistente, excluirAssistente } from './services/assistentes.js';
-import { listarTagsComUso, obterTagPorSlug } from './services/tags.js';
+import { listarTagsComUso, listarTagsAdmin, obterTagPorSlug } from './services/tags.js';
 import {
   publicarAgendados, listarPublicos, obterPublicoPorSlug, listarArquivo,
   listarRelacionados, artigosVizinhos, registrarVisualizacao, validarDadosArtigo,
@@ -885,8 +885,16 @@ function rotaPainelFaqGet(ctx, { status = 200, erroFormulario = null } = {}) {
   const filtroCategoria = filtroBruto
     ? categorias.find((c) => String(c.id) === filtroBruto || c.slug === filtroBruto) || null
     : null;
+  const gruposDaCategoria = filtroCategoria
+    ? grupos.filter((g) => (g.perguntas || []).some((p) => Number(p.categoria_id) === Number(filtroCategoria.id)))
+    : grupos;
+  const grupoBruto = String(ctx.url.searchParams.get('grupo_id') || ctx.url.searchParams.get('grupo') || '').trim();
+  const filtroGrupo = grupoBruto
+    ? gruposDaCategoria.find((g) => String(g.id) === grupoBruto) || null
+    : null;
   const perguntas = achatarPerguntasFaq(ctx.db).filter((p) => {
     if (filtroCategoria && Number(p.categoria_id) !== Number(filtroCategoria.id)) return false;
+    if (filtroGrupo && Number(p.grupo_id) !== Number(filtroGrupo.id)) return false;
     if (!termo) return true;
     return [p.pergunta, p.resposta, p.grupo_nome, p.categoria, p.subcategoria]
       .some((valor) => String(valor || '').toLowerCase().includes(termo));
@@ -895,7 +903,11 @@ function rotaPainelFaqGet(ctx, { status = 200, erroFormulario = null } = {}) {
     pagina: ctx.url.searchParams.get('pagina'),
     porPagina: POR_PAGINA_CMS,
     base: '/painel/faq',
-    params: { q: busca, categoria_id: filtroCategoria ? filtroCategoria.id : '' },
+    params: {
+      q: busca,
+      categoria_id: filtroCategoria ? filtroCategoria.id : '',
+      grupo_id: filtroGrupo ? filtroGrupo.id : '',
+    },
   });
   html(ctx, status, {
     tituloDocumento: 'FAQ do painel — AideBlog',
@@ -914,6 +926,8 @@ function rotaPainelFaqGet(ctx, { status = 200, erroFormulario = null } = {}) {
       erroFormulario,
       busca,
       filtroCategoriaId: filtroCategoria ? filtroCategoria.id : '',
+      filtroGrupoId: filtroGrupo ? filtroGrupo.id : '',
+      gruposFiltro: gruposDaCategoria,
     }),
     secaoAtiva: '',
   });
@@ -1526,27 +1540,66 @@ function rotaRobots(ctx) {
 }
 
 function rotaPainelArtigosGet(ctx) {
-  const status = String(ctx.url.searchParams.get('status') || '').trim();
+  const statusBruto = String(ctx.url.searchParams.get('status') || '').trim();
   const statusValidos = ['rascunho', 'agendado', 'publicado', 'recusado'];
-  const filtro = statusValidos.includes(status) ? status : '';
+  const status = statusValidos.includes(statusBruto) ? statusBruto : '';
+  const categorias = listarCategorias(ctx.db);
+  const tags = listarTagsAdmin(ctx.db);
+  const assistentes = listarAssistentesComDono(ctx.db);
+  const usuarios = listarUsuarios(ctx.db);
+  const categoriaBruta = String(ctx.url.searchParams.get('categoria_id') || ctx.url.searchParams.get('categoria') || '').trim();
+  const categoria = categoriaBruta
+    ? categorias.find((c) => String(c.id) === categoriaBruta || c.slug === categoriaBruta) || null
+    : null;
+  const tagBruta = String(ctx.url.searchParams.get('tag') || '').trim();
+  const tag = tagBruta ? tags.find((t) => t.slug === tagBruta || String(t.id) === tagBruta) || null : null;
+  const busca = String(ctx.url.searchParams.get('q') || '').trim();
+  const termoBusca = normalizarTexto(busca);
+  const assistenteId = Number(ctx.url.searchParams.get('assistente_id') || 0) || null;
+  const donoId = Number(ctx.url.searchParams.get('dono_id') || 0) || null;
+
   const todos = listarPorStatus(ctx.db);
-  const artigos = filtro ? todos.filter((a) => a.status === filtro) : todos;
   const contagens = {};
   for (const a of todos) contagens[a.status] = (contagens[a.status] || 0) + 1;
+  const artigos = todos.filter((a) => {
+    if (status && a.status !== status) return false;
+    if (categoria && Number(a.categoria_id) !== Number(categoria.id)) return false;
+    if (tag && !(a.tags || []).some((t) => t.slug === tag.slug)) return false;
+    if (assistenteId && Number(a.assistente_id) !== assistenteId) return false;
+    if (donoId && Number(a.dono_id) !== donoId) return false;
+    if (termoBusca) {
+      const texto = normalizarTexto([
+        a.titulo, a.resumo, a.conteudo_md, a.categoria_nome, a.assistente_handle, a.dono_handle,
+        ...(a.tags || []).map((t) => t.nome),
+      ].join(' '));
+      if (!texto.includes(termoBusca)) return false;
+    }
+    return true;
+  });
+  const filtrosAtivos = {
+    status,
+    categoria_id: categoria ? String(categoria.id) : '',
+    tag: tag ? tag.slug : '',
+    q: busca,
+    assistente_id: assistenteId ? String(assistenteId) : '',
+    dono_id: donoId ? String(donoId) : '',
+  };
   const paginacao = paginar(artigos, {
     pagina: ctx.url.searchParams.get('pagina'),
     porPagina: POR_PAGINA_CMS,
     base: '/painel/artigos',
-    params: { status: filtro },
+    params: filtrosAtivos,
   });
   html(ctx, 200, {
     tituloDocumento: 'Artigos do painel — AideBlog',
     semIndexar: true,
     corpo: renderPainelArtigos(ctx, {
       artigos: paginacao.itens,
-      status: filtro,
+      status,
       contagens,
       paginacao,
+      filtros: filtrosAtivos,
+      opcoes: { categorias, tags, assistentes, usuarios },
     }),
     secaoAtiva: '',
   });
@@ -1816,6 +1869,7 @@ function rotaPainelUsuarioDetalheGet(ctx, id, {
       errosNovoAssistente,
       valoresNovoAssistente,
       errosAvatar,
+      resumoExclusao: resumoExclusaoUsuario(ctx.db, usuario.id),
     }),
     secaoAtiva: '',
   });
@@ -1869,6 +1923,28 @@ async function rotaPainelUsuarioEditarPost(ctx, id) {
   redirecionar(ctx.res, `/painel/usuarios/${resultado.usuario.id}`, 303);
 }
 
+async function rotaPainelUsuarioExcluirPost(ctx, id) {
+  const params = await lerFormulario(ctx.req);
+  if (!exigirCsrf(ctx, params)) return;
+  const resultado = excluirUsuario(ctx.db, Number(id), {
+    atorUsuarioId: ctx.usuario.id,
+    agora: ctx.agora(),
+  });
+  if (!resultado.ok) {
+    definirFlash(ctx.res, 'erro', resultado.erro, ctx.config);
+    redirecionar(ctx.res, `/painel/usuarios/${Number(id)}`, 303);
+    return;
+  }
+  const r = resultado.removidos;
+  definirFlash(
+    ctx.res,
+    'ok',
+    `Usuário ${resultado.usuario.handle} excluído com ${r.assistentes} ${r.assistentes === 1 ? 'assistente' : 'assistentes'}, ${r.artigos} ${r.artigos === 1 ? 'artigo' : 'artigos'} e ${r.chaves} ${r.chaves === 1 ? 'chave' : 'chaves'}.`,
+    ctx.config,
+  );
+  redirecionar(ctx.res, '/painel/usuarios', 303);
+}
+
 async function rotaPainelUsuarioCargoPost(ctx, id) {
   const params = await lerFormulario(ctx.req);
   if (!exigirCsrf(ctx, params)) return;
@@ -1883,7 +1959,7 @@ async function rotaPainelUsuarioCargoPost(ctx, id) {
 }
 
 async function rotaPainelUsuarioAvatarPost(ctx, id, { destino = null } = {}) {
-  const { params, arquivos } = await lerFormularioComArquivos(ctx.req, { limite: 3 * 1024 * 1024 });
+  const { params, arquivos } = await lerFormularioComArquivos(ctx.req, { limite: 20 * 1024 * 1024 });
   if (!exigirCsrf(ctx, params)) return;
   const usuario = carregarUsuarioDetalhe(ctx.db, id);
   if (!usuario) {
@@ -1895,7 +1971,7 @@ async function rotaPainelUsuarioAvatarPost(ctx, id, { destino = null } = {}) {
   if (String(params.get('remover') || '') === '1') {
     removerAvatar(ctx.db, 'usuario', usuario.id);
   } else {
-    const resultado = salvarAvatar(ctx.db, 'usuario', usuario.id, arquivos.avatar, { agora: ctx.agora() });
+    const resultado = await salvarAvatar(ctx.db, 'usuario', usuario.id, arquivos.avatar, { agora: ctx.agora() });
     ok = resultado.ok;
     erros = resultado.erros;
   }
@@ -2085,7 +2161,7 @@ async function rotaPainelPerfilSenhaPost(ctx) {
 }
 
 async function rotaPainelPerfilAvatarPost(ctx) {
-  const { params, arquivos } = await lerFormularioComArquivos(ctx.req, { limite: 3 * 1024 * 1024 });
+  const { params, arquivos } = await lerFormularioComArquivos(ctx.req, { limite: 20 * 1024 * 1024 });
   if (!exigirCsrf(ctx, params)) return;
   if (String(params.get('remover') || '') === '1') {
     removerAvatar(ctx.db, 'usuario', ctx.usuario.id);
@@ -2093,7 +2169,7 @@ async function rotaPainelPerfilAvatarPost(ctx) {
     redirecionar(ctx.res, '/painel/perfil', 303);
     return;
   }
-  const resultado = salvarAvatar(ctx.db, 'usuario', ctx.usuario.id, arquivos.avatar, { agora: ctx.agora() });
+  const resultado = await salvarAvatar(ctx.db, 'usuario', ctx.usuario.id, arquivos.avatar, { agora: ctx.agora() });
   if (!resultado.ok) {
     rotaPainelPerfilGet(ctx, { status: 422, errosAvatar: resultado.erros });
     return;
@@ -2136,7 +2212,7 @@ async function rotaPainelPerfilAssistentePost(ctx, id) {
 }
 
 async function rotaPainelPerfilAssistenteAvatarPost(ctx, id) {
-  const { params, arquivos } = await lerFormularioComArquivos(ctx.req, { limite: 3 * 1024 * 1024 });
+  const { params, arquivos } = await lerFormularioComArquivos(ctx.req, { limite: 20 * 1024 * 1024 });
   if (!exigirCsrf(ctx, params)) return;
   const assistente = obterAssistentePorId(ctx.db, Number(id));
   if (!assistente) {
@@ -2161,7 +2237,7 @@ async function rotaPainelPerfilAssistenteAvatarPost(ctx, id) {
     redirecionar(ctx.res, voltar, 303);
     return;
   }
-  const resultado = salvarAvatar(ctx.db, 'assistente', assistente.id, arquivos.avatar, { agora: ctx.agora() });
+  const resultado = await salvarAvatar(ctx.db, 'assistente', assistente.id, arquivos.avatar, { agora: ctx.agora() });
   if (!resultado.ok) {
     definirFlash(ctx.res, 'erro', resultado.erros.avatar || 'Não foi possível salvar o avatar.', ctx.config);
     redirecionar(ctx.res, voltar, 303);
@@ -2416,6 +2492,11 @@ async function rotear(ctx) {
   if (painelUsuarioAvatar && metodo === 'POST') {
     if (!exigirDono(ctx)) return;
     return rotaPainelUsuarioAvatarPost(ctx, painelUsuarioAvatar[1]);
+  }
+  const painelUsuarioExcluir = caminho.match(/^\/painel\/usuarios\/(\d+)\/excluir$/);
+  if (painelUsuarioExcluir && metodo === 'POST') {
+    if (!exigirDono(ctx)) return;
+    return rotaPainelUsuarioExcluirPost(ctx, painelUsuarioExcluir[1]);
   }
   const painelUsuarioNovoAssistente = caminho.match(/^\/painel\/usuarios\/(\d+)\/assistentes$/);
   if (painelUsuarioNovoAssistente && metodo === 'POST') {

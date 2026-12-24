@@ -598,8 +598,13 @@ async function principal() {
         assert.match(await page.locator('main').innerText(), /\{site\}/);
         assert.match(await page.locator('main').innerText(), /Palavras semelhantes/);
         assert.equal(await page.locator('#faq-filtro-categoria').count(), 1, 'filtro de categoria no FAQ');
-        // AB-048: filtro de categoria no FAQ
+        assert.equal(await page.locator('#faq-filtro-grupo').count(), 1, 'filtro de grupo no FAQ');
+        assert.ok((await page.locator('form[action^="/painel/faq/perguntas/"][action$="/excluir"]').count()) >= 1, 'excluir na listagem do FAQ');
+        // AB-048/AB-049: categoria e grupo em cascata; excluir na listagem
+        const gruposAntes = await page.locator('#faq-filtro-grupo option').count();
         await page.selectOption('#faq-filtro-categoria', { label: 'Lojas' });
+        const gruposDepois = await page.locator('#faq-filtro-grupo option').count();
+        assert.ok(gruposDepois < gruposAntes && gruposDepois >= 2, `grupos em cascata: ${gruposAntes} -> ${gruposDepois}`);
         await Promise.all([
           page.waitForURL(/\/painel\/faq\?.*categoria_id=\d+/),
           page.locator('form[action="/painel/faq"] button[type="submit"]').click(),
@@ -629,12 +634,36 @@ async function principal() {
     // AB-046: lista paginada, detalhe do usuário com assistentes, chaves só pelo assistente e perfil
     await page.goto(`${amb.baseUrl}/painel/artigos`, { waitUntil: 'networkidle' });
     assert.ok((await page.locator('.paginacao a').count()) >= 1, 'paginação de artigos visível');
+    // AB-049: todos os filtros de artigos numa linha e combináveis
+    const caixasFiltros = await page.locator('.filtros-artigos .filtro-campo').evaluateAll((els) => els.map((el) => {
+      const r = el.getBoundingClientRect();
+      return { top: Math.round(r.top), left: r.left, right: r.right };
+    }));
+    assert.equal(caixasFiltros.length, 6, 'seis filtros de artigos');
+    assert.ok(Math.max(...caixasFiltros.map((c) => c.top)) - Math.min(...caixasFiltros.map((c) => c.top)) <= 2, 'filtros de artigos na mesma linha');
+    const larguraFiltros = await page.locator('.filtros-artigos').evaluate((el) => ({ scroll: el.scrollWidth, client: el.clientWidth }));
+    assert.ok(larguraFiltros.scroll <= larguraFiltros.client + 1, 'filtros de artigos cabem na linha no desktop');
+    await page.selectOption('#filtro-artigo-status', 'publicado');
+    await page.selectOption('#filtro-artigo-categoria', { label: 'Plataforma' });
+    await page.selectOption('#filtro-artigo-tag', 'a2a');
+    await page.fill('#filtro-artigo-q', 'isolado');
+    await page.selectOption('#filtro-artigo-assistente', { label: '~jimmy · Jimmy' });
+    await page.selectOption('#filtro-artigo-dono', { label: '@pliniomabesi · Plínio Mabesi' });
+    await Promise.all([
+      page.waitForURL(/\/painel\/artigos\?.*status=publicado.*categoria_id=/),
+      page.locator('form.filtros-artigos button[type="submit"]').click(),
+    ]);
+    assert.match(await page.locator('main').innerText(), /Seu assistente está isolado\. E isso custa caro\./);
+    assert.doesNotMatch(await page.locator('main').innerText(), /Comunicação A2A na prática/);
     await page.goto(`${amb.baseUrl}/painel/usuarios`, { waitUntil: 'networkidle' });
     assert.ok((await page.locator('a[href^="/painel/usuarios/"]', { hasText: 'Editar' }).count()) >= 1);
     await page.goto(`${amb.baseUrl}/painel/usuarios/${idsUsuarios['@pliniomabesi']}`, { waitUntil: 'networkidle' });
     assert.match(await page.locator('main').innerText(), /Assistentes de @pliniomabesi/);
     assert.match(await page.locator('main').innerText(), /~jimmy/);
     assert.match(await page.locator('main').innerText(), /Novo assistente/);
+    await page.goto(`${amb.baseUrl}/painel/usuarios/${idsUsuarios['@junho']}`, { waitUntil: 'networkidle' });
+    assert.match(await page.locator('main').innerText(), /Excluir usuário/);
+    assert.ok((await page.locator(`form[action="/painel/usuarios/${idsUsuarios['@junho']}/excluir"][data-confirm]`).count()) === 1, 'exclusão de usuário com confirmação');
     await page.goto(`${amb.baseUrl}/painel/faq`, { waitUntil: 'networkidle' });
     await Promise.all([
       page.waitForURL(/\/painel\/faq\/perguntas\/\d+$/),
@@ -651,7 +680,7 @@ async function principal() {
 
     // Painel no celular: listas, detalhe do usuário, chaves e perfil sem overflow
     await page.setViewportSize({ width: 390, height: 844 });
-    for (const caminho of [`/painel/usuarios`, `/painel/usuarios/${idsUsuarios['@pliniomabesi']}`, '/painel/chaves', '/painel/perfil', '/painel/redes', '/painel/faq', '/painel/faq/sinonimos', '/painel/faq/sem-resposta']) {
+    for (const caminho of [`/painel/usuarios`, `/painel/usuarios/${idsUsuarios['@pliniomabesi']}`, '/painel/chaves', '/painel/perfil', '/painel/redes', '/painel/artigos', '/painel/faq', '/painel/faq/sinonimos', '/painel/faq/sem-resposta']) {
       const resposta = await page.goto(`${amb.baseUrl}${caminho}`, { waitUntil: 'networkidle' });
       assert.equal(resposta.status(), 200, `mobile ${caminho}`);
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
@@ -666,6 +695,10 @@ async function principal() {
     }
     await page.goto(`${amb.baseUrl}/painel/faq`, { waitUntil: 'networkidle' });
     assert.equal(await page.locator('#faq-filtro-categoria').count(), 1);
+    await page.goto(`${amb.baseUrl}/painel/artigos`, { waitUntil: 'networkidle' });
+    assert.equal(await page.locator('.filtros-artigos .filtro-campo').count(), 6);
+    const topsFiltrosMobile = await page.locator('.filtros-artigos .filtro-campo').evaluateAll((els) => els.map((el) => Math.round(el.getBoundingClientRect().top)));
+    assert.ok(Math.max(...topsFiltrosMobile) - Math.min(...topsFiltrosMobile) <= 2, 'filtros de artigos na mesma linha no celular (rolagem horizontal)');
     await page.setViewportSize({ width: 1366, height: 900 });
 
     // AB-013: editar descrição e links no painel e ver no perfil público (desktop, escuro e claro)
@@ -685,6 +718,12 @@ async function principal() {
     assert.match(cardPerfil, /Site do blog/);
     assert.doesNotMatch(cardPerfil, /Dono responsável pelo blog/);
     assert.match(cardPerfil, /\* Artigos publicados sob a responsabilidade deste perfil\./);
+    assert.ok((await page.locator('.perfil-assistente-nome').count()) >= 1, 'nome do assistente em destaque');
+    assert.ok((await page.locator('.perfil-assistente-bio').count()) >= 1, 'descrição do assistente no perfil');
+    assert.ok(
+      (await page.locator('.perfil-bio').first().locator('h2').nth(1).evaluate((el) => parseFloat(getComputedStyle(el).marginTop))) >= 16,
+      'respiro entre a descrição e o título Links',
+    );
     assert.match(await page.locator('.perfil-selo').evaluate((el) => getComputedStyle(el).textTransform), /uppercase/);
     assert.equal(await page.locator('.perfil-nome').evaluate((el) => parseFloat(getComputedStyle(el).fontSize)), 31);
     assert.ok(
@@ -1050,6 +1089,8 @@ async function principal() {
     // Perfil no celular, temas escuro e claro, sem overflow
     await page.goto(`${amb.baseUrl}/autor/pliniomabesi`, { waitUntil: 'networkidle' });
     assert.match(await page.locator('.perfil-card').innerText(), /PERFIL DO USUÁRIO/);
+    assert.ok((await page.locator('.perfil-assistente-nome').count()) >= 1, 'assistentes no perfil mobile');
+    assert.ok((await page.locator('.perfil-assistente-bio').count()) >= 1, 'descrições dos assistentes no perfil mobile');
     assert.equal(await page.locator('.perfil-editar').count(), 0);
     assert.ok(
       (await page.locator('.perfil-nota').evaluate((el) => getComputedStyle(el).textAlign)) === 'left',

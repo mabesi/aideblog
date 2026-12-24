@@ -970,6 +970,42 @@
     });
   }
 
+
+  /* FAQ do painel: grupos em cascata conforme a categoria escolhida */
+  function iniciarFiltroFaq() {
+    var form = document.querySelector('form[data-grupos-faq]');
+    if (!form) return;
+    var categoria = form.querySelector('select[name="categoria_id"]');
+    var grupo = form.querySelector('select[name="grupo_id"]');
+    if (!categoria || !grupo) return;
+    var todos = [];
+    try { todos = JSON.parse(form.getAttribute('data-grupos-faq') || '[]'); } catch (e) { todos = []; }
+    function atualizar() {
+      var escolha = String(categoria.value || '');
+      var atual = String(grupo.value || '');
+      var disponiveis = todos.filter(function (item) {
+        if (!escolha) return true;
+        return Array.isArray(item.categorias) && item.categorias.map(String).indexOf(escolha) !== -1;
+      });
+      grupo.innerHTML = '';
+      var opcaoInicial = document.createElement('option');
+      opcaoInicial.value = '';
+      opcaoInicial.textContent = 'Todos os grupos';
+      grupo.appendChild(opcaoInicial);
+      disponiveis.forEach(function (item) {
+        var opcao = document.createElement('option');
+        opcao.value = String(item.id);
+        opcao.textContent = item.nome;
+        if (String(item.id) === atual) opcao.selected = true;
+        grupo.appendChild(opcao);
+      });
+      if (atual && !disponiveis.some(function (item) { return String(item.id) === atual; })) {
+        grupo.value = '';
+      }
+    }
+    categoria.addEventListener('change', atualizar);
+  }
+
   /* Confirmação em ações destrutivas */
   function iniciarConfirmacao() {
     document.querySelectorAll('form[data-confirm]').forEach(function (form) {
@@ -990,6 +1026,7 @@
     iniciarVideos();
     iniciarFaqLateral();
     iniciarChat();
+    iniciarFiltroFaq();
     iniciarConfirmacao();
   }
 

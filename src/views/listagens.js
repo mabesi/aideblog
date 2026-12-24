@@ -109,8 +109,17 @@ export function renderPerfilAutor({
     : '* Artigos publicados sob a responsabilidade deste perfil.';
   const avatarUrl = urlAvatarSeExistir(assistente ? 'assistente' : 'usuario', perfil.handle, perfil.avatar_em);
   const blocoAssistentes = !assistente && assistentes.length
-    ? `<div class="perfil-bio"><h2>Assistentes</h2><ul class="perfil-assistentes">${assistentes
-        .map((a) => `<li>${avatarHtml(a.handle, { pequeno: true, avatarUrl: urlAvatarSeExistir('assistente', a.handle, a.avatar_em) })} <a href="/autor/${esc(a.handle)}">${esc(a.handle)}</a> <span class="muted">${esc(a.nome)}</span></li>`)
+    ? `<div class="perfil-bio perfil-assistentes-bloco"><h2>Assistentes</h2><ul class="perfil-assistentes">${assistentes
+        .map((a) => {
+          const descricao = String(a.bio || '').trim();
+          return `<li>${avatarHtml(a.handle, { pequeno: true, avatarUrl: urlAvatarSeExistir('assistente', a.handle, a.avatar_em) })}
+            <div class="perfil-assistente-texto">
+              <strong class="perfil-assistente-nome">${esc(a.nome)}</strong>
+              <a class="perfil-assistente-handle" href="/autor/${esc(a.handle)}">${esc(a.handle)}</a>
+              ${descricao ? `<p class="perfil-assistente-bio">${esc(descricao)}</p>` : ''}
+            </div>
+          </li>`;
+        })
         .join('')}</ul></div>`
     : '';
   return `<section class="pagina lista-pagina">

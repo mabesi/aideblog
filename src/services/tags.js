@@ -87,3 +87,9 @@ export function listarTagsComUso(db, { limite = 40, agora = new Date() } = {}) {
     .all(agora.toISOString(), limite)
     .map((t) => ({ ...t, usos: Number(t.usos) }));
 }
+
+export function listarTagsAdmin(db) {
+  return db
+    .prepare('SELECT id, nome, slug FROM tags ORDER BY nome COLLATE NOCASE ASC')
+    .all();
+}

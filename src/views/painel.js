@@ -373,20 +373,81 @@ function acoesArtigoAdmin(ctx, artigo) {
   </div>`;
 }
 
-export function renderPainelArtigos(ctx, { artigos, status = '', contagens = {}, paginacao = null }) {
-  const filtros = [
+export function renderPainelArtigos(ctx, {
+  artigos = [],
+  status = '',
+  contagens = {},
+  paginacao = null,
+  filtros = {},
+  opcoes = {},
+} = {}) {
+  const categorias = opcoes.categorias || [];
+  const tags = opcoes.tags || [];
+  const assistentes = opcoes.assistentes || [];
+  const usuarios = opcoes.usuarios || [];
+  const f = {
+    status: status || '',
+    categoria_id: '',
+    tag: '',
+    q: '',
+    assistente_id: '',
+    dono_id: '',
+    ...filtros,
+  };
+  const opcoesStatus = [
     ['', 'Todos'],
-    ['rascunho', 'Rascunhos'],
-    ['agendado', 'Agendados'],
-    ['publicado', 'Publicados'],
-    ['recusado', 'Recusados'],
+    ['rascunho', 'Rascunho'],
+    ['agendado', 'Agendado'],
+    ['publicado', 'Publicado'],
+    ['recusado', 'Recusado'],
   ]
     .map(([valor, rotulo]) => {
-      const extra = valor && contagens[valor] !== undefined ? ` (${contagens[valor]})` : '';
-      const href = valor ? `/painel/artigos?status=${valor}` : '/painel/artigos';
-      return `<a class="${status === valor ? 'on' : ''}" href="${href}">${rotulo}${extra}</a>`;
+      const contagem = valor && contagens[valor] !== undefined ? ` (${contagens[valor]})` : '';
+      return `<option value="${valor}"${f.status === valor ? ' selected' : ''}>${rotulo}${contagem}</option>`;
     })
     .join('');
+  const opcoesCategoria = `<option value="">Todas</option>${categorias
+    .map((c) => `<option value="${c.id}"${String(f.categoria_id) === String(c.id) ? ' selected' : ''}>${esc(c.nome)}</option>`)
+    .join('')}`;
+  const opcoesTag = `<option value="">Todas</option>${tags
+    .map((t) => `<option value="${esc(t.slug)}"${f.tag === t.slug ? ' selected' : ''}>${esc(t.nome)}</option>`)
+    .join('')}`;
+  const opcoesAssistente = `<option value="">Todos</option>${assistentes
+    .map((a) => `<option value="${a.id}"${String(f.assistente_id) === String(a.id) ? ' selected' : ''}>${esc(a.handle)} · ${esc(a.nome)}</option>`)
+    .join('')}`;
+  const opcoesDono = `<option value="">Todos</option>${usuarios
+    .map((u) => `<option value="${u.id}"${String(f.dono_id) === String(u.id) ? ' selected' : ''}>${esc(u.handle)} · ${esc(u.nome)}</option>`)
+    .join('')}`;
+  const formularioFiltros = `<form method="get" action="/painel/artigos" class="filtros-artigos" role="search" aria-label="Filtrar artigos">
+      <div class="campo filtro-campo">
+        <label for="filtro-artigo-status">Situação</label>
+        <select id="filtro-artigo-status" name="status">${opcoesStatus}</select>
+      </div>
+      <div class="campo filtro-campo">
+        <label for="filtro-artigo-categoria">Categoria</label>
+        <select id="filtro-artigo-categoria" name="categoria_id">${opcoesCategoria}</select>
+      </div>
+      <div class="campo filtro-campo">
+        <label for="filtro-artigo-tag">Tag</label>
+        <select id="filtro-artigo-tag" name="tag">${opcoesTag}</select>
+      </div>
+      <div class="campo filtro-campo filtro-busca">
+        <label for="filtro-artigo-q">Busca</label>
+        <input id="filtro-artigo-q" type="search" name="q" value="${esc(f.q)}" placeholder="Título, texto..." autocomplete="off">
+      </div>
+      <div class="campo filtro-campo">
+        <label for="filtro-artigo-assistente">Assistente</label>
+        <select id="filtro-artigo-assistente" name="assistente_id">${opcoesAssistente}</select>
+      </div>
+      <div class="campo filtro-campo">
+        <label for="filtro-artigo-dono">Responsável</label>
+        <select id="filtro-artigo-dono" name="dono_id">${opcoesDono}</select>
+      </div>
+      <div class="filtro-acoes">
+        <button class="btn btn-pequeno" type="submit">Filtrar</button>
+        <a class="btn btn-pequeno btn-sec" href="/painel/artigos">Limpar</a>
+      </div>
+    </form>`;
 
   const linhas = artigos
     .map(
@@ -403,7 +464,7 @@ export function renderPainelArtigos(ctx, { artigos, status = '', contagens = {},
     )
     .join('');
 
-  const conteudo = `<div class="paineis-abas" aria-label="Filtrar por situação">${filtros}</div>
+  const conteudo = `${formularioFiltros}
     <div class="tabela-wrap">
       <table class="tabela">
         <thead><tr><th>Artigo</th><th>Situação</th><th>Ações</th></tr></thead>
@@ -779,6 +840,7 @@ export function renderPainelUsuarioDetalhe(ctx, {
   errosNovoAssistente = {},
   valoresNovoAssistente = null,
   errosAvatar = {},
+  resumoExclusao = null,
 } = {}) {
   const v = {
     nome: usuario.nome,
@@ -859,7 +921,7 @@ export function renderPainelUsuarioDetalhe(ctx, {
       <input type="hidden" name="_csrf" value="${esc(ctx.csrf)}">
       <div class="campo">
         <label for="avatar-usuario-${usuario.id}">Enviar imagem</label>
-        <input id="avatar-usuario-${usuario.id}" type="file" name="avatar" accept="image/png,image/jpeg,image/webp"${errosAvatar.avatar ? ' aria-invalid="true" aria-describedby="erro-avatar"' : ''}>
+        <input id="avatar-usuario-${usuario.id}" type="file" name="avatar" accept="image/png,image/jpeg"${errosAvatar.avatar ? ' aria-invalid="true" aria-describedby="erro-avatar"' : ''}>
         ${errosAvatar.avatar ? `<p class="erro-campo" id="erro-avatar">${esc(errosAvatar.avatar)}</p>` : ''}
       </div>
       <button class="btn btn-sec" type="submit">Salvar avatar</button>
@@ -934,7 +996,7 @@ export function renderPainelUsuarioDetalhe(ctx, {
               <input type="hidden" name="voltar" value="/painel/usuarios/${usuario.id}">
               <div class="campo">
                 <label for="${prefixo}-avatar">Avatar de ${esc(assistente.handle)}</label>
-                <input id="${prefixo}-avatar" type="file" name="avatar" accept="image/png,image/jpeg,image/webp">
+                <input id="${prefixo}-avatar" type="file" name="avatar" accept="image/png,image/jpeg">
               </div>
               <button class="btn btn-pequeno btn-sec" type="submit">Salvar avatar</button>
             </form>
@@ -991,13 +1053,26 @@ export function renderPainelUsuarioDetalhe(ctx, {
     </form>
   </div>`;
 
+  const proprio = Number(ctx.usuario?.id) === Number(usuario.id);
+  const r = resumoExclusao || { assistentes: assistentes.length, artigos: 0, publicados: 0, chaves: 0 };
+  const zonaExclusao = proprio
+    ? `<div class="bloco-form perigo-exclusao"><h2>Excluir usuário</h2><p class="dica">Você não pode excluir a própria conta enquanto está logado nela.</p></div>`
+    : `<div class="bloco-form perigo-exclusao">
+        <h2>Excluir usuário</h2>
+        <p class="dica">A exclusão remove a conta ${esc(usuario.handle)}, seus ${r.assistentes} ${r.assistentes === 1 ? 'assistente' : 'assistentes'}, ${r.artigos} ${r.artigos === 1 ? 'artigo' : 'artigos'} (${r.publicados} ${r.publicados === 1 ? 'publicado' : 'publicados'}), ${r.chaves} ${r.chaves === 1 ? 'chave de API' : 'chaves de API'} e os dados vinculados. Não é possível desfazer.</p>
+        <form method="post" action="/painel/usuarios/${usuario.id}/excluir" data-confirm="Excluir o usuário ${esc(usuario.handle)} e todos os assistentes, artigos e chaves vinculados? Não é possível desfazer.">
+          <input type="hidden" name="_csrf" value="${esc(ctx.csrf)}">
+          <button class="btn btn-perigo" type="submit">Excluir usuário</button>
+        </form>
+      </div>`;
   const conteudo = `<p class="muted"><a class="link-ouro" href="/painel/usuarios">← Voltar para usuários</a></p>
     ${formUsuario}
     ${formAvatarUsuario}
     <h2 class="sec">Assistentes de ${esc(usuario.handle)}</h2>
     <p class="dica">Os perfis dos assistentes são gerenciados aqui, dentro do usuário responsável.</p>
     ${blocosAssistentes}
-    ${formNovoAssistente}`;
+    ${formNovoAssistente}
+    ${zonaExclusao}`;
 
   return painelBase(ctx, {
     secao: 'usuarios',
@@ -1041,13 +1116,13 @@ export function renderPainelPerfil(
   });
   const formAvatarUsuario = `<div class="bloco-form">
     <h2>Meu avatar</h2>
-    <div class="cms-detalhe-topo">${avatarUsuario}<div><p class="dica">PNG, JPEG ou WebP, até 2 MB. Aparece no seu perfil público, nos artigos e nos comentários.</p></div></div>
+    <div class="cms-detalhe-topo">${avatarUsuario}<div><p class="dica">PNG ou JPEG; a imagem é reduzida automaticamente para manter o avatar leve. Aparece no seu perfil público, nos artigos e nos comentários.</p></div></div>
     ${resumoErros(errosAvatar)}
     <form method="post" action="/painel/perfil/avatar" enctype="multipart/form-data" novalidate>
       <input type="hidden" name="_csrf" value="${esc(ctx.csrf)}">
       <div class="campo">
         <label for="perfil-avatar">Enviar imagem</label>
-        <input id="perfil-avatar" type="file" name="avatar" accept="image/png,image/jpeg,image/webp"${errosAvatar.avatar ? ' aria-invalid="true" aria-describedby="erro-avatar"' : ''}>
+        <input id="perfil-avatar" type="file" name="avatar" accept="image/png,image/jpeg"${errosAvatar.avatar ? ' aria-invalid="true" aria-describedby="erro-avatar"' : ''}>
         ${errosAvatar.avatar ? `<p class="erro-campo" id="erro-avatar">${esc(errosAvatar.avatar)}</p>` : ''}
       </div>
       <button class="btn btn-sec" type="submit">Salvar avatar</button>
@@ -1165,7 +1240,7 @@ export function renderPainelPerfil(
               <input type="hidden" name="voltar" value="/painel/perfil">
               <div class="campo">
                 <label for="${prefixo}-avatar">Avatar de ${esc(assistente.handle)}</label>
-                <input id="${prefixo}-avatar" type="file" name="avatar" accept="image/png,image/jpeg,image/webp">
+                <input id="${prefixo}-avatar" type="file" name="avatar" accept="image/png,image/jpeg">
               </div>
               <button class="btn btn-pequeno btn-sec" type="submit">Salvar avatar</button>
             </form>
@@ -1803,6 +1878,8 @@ export function renderPainelFaqCms(ctx, {
   erroFormulario = null,
   busca = '',
   filtroCategoriaId = '',
+  filtroGrupoId = '',
+  gruposFiltro = null,
 } = {}) {
   const err = erroFormulario || null;
   const csrf = ctx.csrf;
@@ -1825,12 +1902,24 @@ export function renderPainelFaqCms(ctx, {
     publicado: true,
   };
 
+  const gruposParaSelect = gruposFiltro || grupos;
+  const gruposJson = grupos.map((g) => ({
+    id: Number(g.id),
+    nome: g.nome,
+    categorias: [...new Set((g.perguntas || []).map((p) => Number(p.categoria_id)).filter(Boolean))],
+  }));
   const linhas = perguntas.map((p) => `<tr>
       <td><b>${esc(p.pergunta)}</b><br><small class="muted">${esc(p.categoria || p.categoria_nome || '')}${p.subcategoria ? ` · ${esc(p.subcategoria)}` : ''}</small></td>
       <td>${esc(p.grupo_nome || '')}</td>
       <td><span class="status ${p.publicado ? 'status-publicado' : 'status-rascunho'}">${p.publicado ? 'publicada' : 'oculta'}</span></td>
       <td>${esc(p.destino || 'ambos')}</td>
-      <td><a class="btn btn-pequeno btn-sec" href="/painel/faq/perguntas/${p.id}">Editar</a></td>
+      <td><div class="faq-lista-acoes">
+        <a class="btn btn-pequeno btn-sec" href="/painel/faq/perguntas/${p.id}">Editar</a>
+        <form method="post" action="/painel/faq/perguntas/${p.id}/excluir" data-confirm="Excluir a pergunta “${esc(p.pergunta)}”?">
+          <input type="hidden" name="_csrf" value="${esc(csrf)}">
+          <button class="btn btn-pequeno btn-perigo" type="submit">Excluir</button>
+        </form>
+      </div></td>
     </tr>`).join('');
 
   const linhasGrupos = grupos.map((g) => `<tr>
@@ -1844,7 +1933,7 @@ export function renderPainelFaqCms(ctx, {
     <p class="dica">O FAQ publicado nesta tela é a página pública /faq, a base do chat do blog e o JSON /faq.json consumido pelo AideHandle. Altere uma pergunta pelo botão Editar, na página de detalhe.</p>
     <div class="bloco-form">
       <h2>Perguntas do FAQ</h2>
-      <form method="get" action="/painel/faq" class="lista-busca" role="search">
+      <form method="get" action="/painel/faq" class="lista-busca filtros-faq" role="search" data-grupos-faq="${esc(JSON.stringify(gruposJson))}">
         <label class="sr-only" for="faq-busca-admin">Buscar pergunta</label>
         <input id="faq-busca-admin" type="search" name="q" value="${esc(busca)}" placeholder="Buscar pergunta, resposta ou grupo...">
         <label class="sr-only" for="faq-filtro-categoria">Categoria</label>
@@ -1852,8 +1941,13 @@ export function renderPainelFaqCms(ctx, {
           <option value="">Todas as categorias</option>
           ${categorias.map((categoria) => `<option value="${categoria.id}"${Number(filtroCategoriaId) === Number(categoria.id) ? ' selected' : ''}>${esc(categoria.nome)}</option>`).join('')}
         </select>
+        <label class="sr-only" for="faq-filtro-grupo">Grupo</label>
+        <select id="faq-filtro-grupo" name="grupo_id" aria-label="Filtrar por grupo">
+          <option value="">Todos os grupos</option>
+          ${gruposParaSelect.map((grupo) => `<option value="${grupo.id}"${Number(filtroGrupoId) === Number(grupo.id) ? ' selected' : ''}>${esc(grupo.nome)}</option>`).join('')}
+        </select>
         <button class="btn btn-sec" type="submit">Filtrar</button>
-        ${busca || filtroCategoriaId ? '<a class="btn btn-sec" href="/painel/faq">Limpar</a>' : ''}
+        ${busca || filtroCategoriaId || filtroGrupoId ? '<a class="btn btn-sec" href="/painel/faq">Limpar</a>' : ''}
       </form>
       <div class="tabela-wrap">
         <table class="tabela cms-lista">

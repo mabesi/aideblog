@@ -63,7 +63,7 @@ function analisarCabecalhoDisposicao(linha) {
   return atributos;
 }
 
-async function lerMultipart(req, { limite = 3 * 1024 * 1024 } = {}) {
+async function lerMultipart(req, { limite = 20 * 1024 * 1024 } = {}) {
   const tipoConteudo = String(req.headers['content-type'] || '');
   const match = tipoConteudo.match(/boundary=(?:"([^"]+)"|([^;]+))/i);
   if (!match) throw new ErroHttp(400, 'multipart_invalido', 'O envio da imagem precisa usar multipart/form-data.');
