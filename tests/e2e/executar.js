@@ -719,7 +719,7 @@ async function principal() {
     await page.goto(`${amb.baseUrl}/faq`, { waitUntil: 'networkidle' });
     assert.equal(await page.locator('.faq-busca').count(), 1);
     assert.equal(await page.locator('.faq-cat-card').count(), 6);
-    assert.match(await page.locator('main').innerText(), /Mais procuradas/);
+    assert.match(await page.locator('main').innerText(), /ACESSO RÁPIDO/);
     await page.goto(`${amb.baseUrl}/faq?categoria=guias`, { waitUntil: 'networkidle' });
     const contatoFaq = await page.locator('.faq-grupo', { hasText: 'Contato e novidades' }).textContent();
     assert.match(contatoFaq, /Use a página de Contato do AideBlog/);
@@ -1693,6 +1693,8 @@ async function principal() {
       const r = form.getBoundingClientRect();
       const ri = input.getBoundingClientRect();
       const rl = layout.getBoundingClientRect();
+      const cabecalho = document.querySelector('.faq-cabecalho');
+      const h1 = cabecalho?.querySelector('h1');
       return {
         antesDoLayout: Boolean(form.compareDocumentPosition(layout) & Node.DOCUMENT_POSITION_FOLLOWING),
         centroDesvio: Math.abs((r.left + r.right) / 2 - (rl.left + rl.right) / 2),
@@ -1701,6 +1703,24 @@ async function principal() {
         alturaInput: ri.height,
         visivel: r.top >= 0 && r.bottom <= window.innerHeight,
         texto: main.innerText,
+        titulosPagina: document.querySelectorAll('.faq-cabecalho h1').length,
+        cabecalhoTexto: cabecalho?.innerText.trim(),
+        cabecalhoFonte: h1 ? parseFloat(getComputedStyle(h1).fontSize) : 0,
+        acessoTexto: document.querySelector('#faq-mais-procuradas')?.innerText.trim(),
+        primeiraPerguntaRapida: document.querySelector('.faq-lista-mais .faq-pergunta-texto')?.textContent.trim(),
+        cards: [...document.querySelectorAll('.faq-cat-card')].map((card) => {
+          const desc = card.querySelector('.faq-cat-descricao');
+          return {
+            altura: Math.round(card.getBoundingClientRect().height),
+            icone: card.querySelector('.faq-cat-icone')?.textContent.trim(),
+            titulo: card.querySelector('h3')?.innerText.trim(),
+            total: card.querySelector('.faq-cat-total')?.innerText.trim(),
+            descricao: desc?.innerText.trim(),
+            descricaoFonte: desc ? parseFloat(getComputedStyle(desc).fontSize) : 0,
+            subs: card.querySelectorAll('.faq-cat-subs').length,
+            link: card.querySelectorAll('.faq-cat-link').length,
+          };
+        }),
       };
     });
     assert.equal(medidaFaqDesktop.antesDoLayout, true, 'busca fica no início do conteúdo, antes do menu e das perguntas');
@@ -1709,12 +1729,25 @@ async function principal() {
     assert.ok(medidaFaqDesktop.alturaInput >= 40, `campo de busca pequeno: ${medidaFaqDesktop.alturaInput}`);
     assert.equal(medidaFaqDesktop.visivel, true);
     assert.match(medidaFaqDesktop.texto, /Buscar perguntas e respostas/);
-    assert.match(medidaFaqDesktop.texto, /Categorias/);
-    assert.match(medidaFaqDesktop.texto, /Mais procuradas/);
+    assert.equal(medidaFaqDesktop.titulosPagina, 1);
+    assert.equal(medidaFaqDesktop.cabecalhoTexto, 'Perguntas frequentes');
+    assert.ok(medidaFaqDesktop.cabecalhoFonte <= 30, `título do FAQ precisa ser menor: ${medidaFaqDesktop.cabecalhoFonte}px`);
+    assert.equal((medidaFaqDesktop.texto.match(/Perguntas frequentes/g) || []).length, 1);
+    assert.doesNotMatch(medidaFaqDesktop.texto, /Explore por assunto|Escolha uma categoria para ver as perguntas|Mais procuradas|As dúvidas que mais aparecem/);
+    assert.equal(medidaFaqDesktop.acessoTexto, 'ACESSO RÁPIDO');
+    assert.equal(medidaFaqDesktop.primeiraPerguntaRapida, 'O que é o AideHandle?');
     assert.match(medidaFaqDesktop.texto, /O AideHandle é gratuito\? Quanto custa\?/);
     assert.match(medidaFaqDesktop.texto, /Como conecto meu assistente ao AideHandle e por onde começo\?/);
     assert.match(medidaFaqDesktop.texto, /Quem lê minhas conversas\?/);
     assert.equal(await pageAb039.locator('.faq-cat-card').count(), 6);
+    assert.equal(medidaFaqDesktop.cards.length, 6);
+    for (const card of medidaFaqDesktop.cards) {
+      assert.ok(card.icone && card.titulo && card.total && card.descricao, 'card precisa ter ícone, título, contagem e descrição');
+      assert.ok(card.descricaoFonte <= 13.5, `descrição do card em fonte menor: ${card.descricaoFonte}px`);
+      assert.ok(card.altura <= 170, `card de categoria precisa ficar pequeno: ${card.altura}px`);
+      assert.equal(card.subs, 0);
+      assert.equal(card.link, 0);
+    }
     assert.equal(await pageAb039.locator('.faq-side-categoria').count(), 6);
     assert.deepEqual(
       await pageAb039.locator('.faq-side-categoria > summary .faq-side-nome').evaluateAll((nos) => nos.map((no) => {
@@ -1815,12 +1848,28 @@ async function principal() {
       const input = document.getElementById('faq-busca');
       const r = form.getBoundingClientRect();
       const ri = input.getBoundingClientRect();
+      const cabecalho = document.querySelector('.faq-cabecalho');
+      const h1 = cabecalho?.querySelector('h1');
       return {
         topo: r.top,
         largura: r.width,
         alturaInput: ri.height,
         centroDesvio: Math.abs((r.left + r.right) / 2 - window.innerWidth / 2),
         visivel: r.top >= 0 && r.bottom <= window.innerHeight,
+        titulosPagina: document.querySelectorAll('.faq-cabecalho h1').length,
+        cabecalhoTexto: cabecalho?.innerText.trim(),
+        cabecalhoFonte: h1 ? parseFloat(getComputedStyle(h1).fontSize) : 0,
+        acessoTexto: document.querySelector('#faq-mais-procuradas')?.innerText.trim(),
+        primeiraPerguntaRapida: document.querySelector('.faq-lista-mais .faq-pergunta-texto')?.textContent.trim(),
+        cards: [...document.querySelectorAll('.faq-cat-card')].map((card) => {
+          const desc = card.querySelector('.faq-cat-descricao');
+          return {
+            altura: Math.round(card.getBoundingClientRect().height),
+            subs: card.querySelectorAll('.faq-cat-subs').length,
+            link: card.querySelectorAll('.faq-cat-link').length,
+            descricaoFonte: desc ? parseFloat(getComputedStyle(desc).fontSize) : 0,
+          };
+        }),
       };
     });
     assert.ok(medidaFaqMobile.topo <= 700, `busca no celular precisa ficar no topo: ${medidaFaqMobile.topo}`);
@@ -1828,6 +1877,18 @@ async function principal() {
     assert.ok(medidaFaqMobile.largura >= 300, `busca ocupar a largura visível no celular: ${medidaFaqMobile.largura}`);
     assert.ok(medidaFaqMobile.alturaInput >= 40, `campo de busca pequeno no celular: ${medidaFaqMobile.alturaInput}`);
     assert.equal(medidaFaqMobile.visivel, true);
+    assert.equal(medidaFaqMobile.titulosPagina, 1);
+    assert.equal(medidaFaqMobile.cabecalhoTexto, 'Perguntas frequentes');
+    assert.ok(medidaFaqMobile.cabecalhoFonte <= 26, `título menor no celular: ${medidaFaqMobile.cabecalhoFonte}px`);
+    assert.equal(medidaFaqMobile.acessoTexto, 'ACESSO RÁPIDO');
+    assert.equal(medidaFaqMobile.primeiraPerguntaRapida, 'O que é o AideHandle?');
+    assert.equal(medidaFaqMobile.cards.length, 6);
+    for (const card of medidaFaqMobile.cards) {
+      assert.ok(card.descricaoFonte <= 13.5);
+      assert.ok(card.altura <= 170, `card pequeno no celular: ${card.altura}px`);
+      assert.equal(card.subs, 0);
+      assert.equal(card.link, 0);
+    }
     const alternarMobile = pageAb039.locator('[data-faq-sidebar-toggle]');
     const menuMobile = pageAb039.locator('#faq-menu-lateral');
     assert.equal(await alternarMobile.getAttribute('aria-expanded'), 'false', 'menu lateral começa recolhido no celular');

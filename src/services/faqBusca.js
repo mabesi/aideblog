@@ -4,6 +4,8 @@ import {
   ORDEM_CATEGORIAS_FAQ_AB039, SUBCATEGORIAS_FAQ_AB039,
 } from '../data/faqCategoriasAb039.js';
 
+export const PERGUNTA_FIXADA_FAQ = 'O que é o AideHandle?';
+
 const PALAVRAS_VAZIAS_BUSCA = new Set([
   'a', 'o', 'as', 'os', 'um', 'uma', 'uns', 'umas', 'de', 'da', 'do', 'das', 'dos',
   'em', 'no', 'na', 'nos', 'nas', 'ao', 'aos', 'a', 'e', 'ou', 'mas', 'que', 'qual',
@@ -100,6 +102,8 @@ export function filtrarPerguntasFaq(perguntas = [], { categoriaSlug = '', subcat
 export function selecionarMaisProcuradasFaq(perguntas = [], titulos = []) {
   const porTitulo = new Map(perguntas.map((p) => [p.pergunta, p]));
   const escolhidas = [];
+  const fixada = porTitulo.get(PERGUNTA_FIXADA_FAQ);
+  if (fixada) escolhidas.push(fixada);
   for (const titulo of titulos) {
     const encontrada = porTitulo.get(titulo);
     if (encontrada && !escolhidas.some((p) => p.id === encontrada.id)) escolhidas.push(encontrada);

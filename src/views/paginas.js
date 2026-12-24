@@ -3,6 +3,7 @@ import { dataCurta } from '../lib/datas.js';
 import { erroDoCampo, attrsCampo, resumoErros } from './comuns.js';
 import { FAQ_INICIAL } from '../data/faqInicial.js';
 import { iconeRede, redesComEndereco } from './redes.js';
+import { PERGUNTA_FIXADA_FAQ } from '../services/faqBusca.js';
 
 export { FAQ_INICIAL };
 export const GRUPOS_FAQ = FAQ_INICIAL.map((grupo) => ({
@@ -230,12 +231,6 @@ function renderCardsCategoriasFaq(categorias) {
     ${categorias
       .map((cat) => {
         const href = `/faq?categoria=${encodeURIComponent(cat.slug)}`;
-        const subs = (cat.subcategorias || [])
-          .map((sub) => {
-            const subHref = `${href}&subcategoria=${encodeURIComponent(sub.nome)}`;
-            return `<li><a href="${esc(subHref)}">${esc(sub.nome)}</a> <span>${Number(sub.total) || 0}</span></li>`;
-          })
-          .join('');
         const total = Number(cat.total) || 0;
         const estilo = `--faq-cat-inicio:${esc(cat.cor_inicio || '#2e3a4d')};--faq-cat-fim:${esc(cat.cor_fim || '#141a24')}`;
         return `<article class="faq-cat-card" data-faq-cat-card="${esc(cat.slug)}" style="${estilo}">
@@ -247,8 +242,6 @@ function renderCardsCategoriasFaq(categorias) {
             </div>
           </div>
           <p class="faq-cat-descricao">${esc(cat.descricao || 'Perguntas desta categoria.')}</p>
-          <ul class="faq-cat-subs">${subs || '<li><span class="muted">Sem perguntas nesta categoria.</span></li>'}</ul>
-          <a class="faq-cat-link" href="${esc(href)}">Ver perguntas de ${esc(cat.nome)}</a>
         </article>`;
       })
       .join('')}
@@ -317,20 +310,19 @@ function renderResultadosFaq({ visao, consulta, categoriaAtual, subcategoriaAtua
 }
 
 function renderHomeFaq({ categorias, maisProcuradas }) {
-  const lista = maisProcuradas.length
-    ? maisProcuradas.map(renderPerguntaFaq).join('')
-    : '<p class="muted">As perguntas mais procuradas aparecem aqui quando houver perguntas publicadas.</p>';
+  const ordenadas = [...maisProcuradas];
+  const indiceFixada = ordenadas.findIndex((item) => item.pergunta === PERGUNTA_FIXADA_FAQ);
+  if (indiceFixada > 0) {
+    const [fixada] = ordenadas.splice(indiceFixada, 1);
+    ordenadas.unshift(fixada);
+  }
+  const lista = ordenadas.length
+    ? ordenadas.map(renderPerguntaFaq).join('')
+    : '';
   return `<section class="faq-home" aria-label="Início do FAQ">
-    <div class="faq-secao-cabecalho">
-      <p class="eyebrow">Explore por assunto</p>
-      <h2>Categorias</h2>
-      <p>Escolha uma categoria para ver as perguntas organizadas por subcategoria.</p>
-    </div>
     ${renderCardsCategoriasFaq(categorias)}
-    <div class="faq-secao-cabecalho" id="faq-mais-procuradas">
-      <p class="eyebrow">Acesso rápido</p>
-      <h2>Mais procuradas</h2>
-      <p>As dúvidas que mais aparecem no dia a dia.</p>
+    <div class="faq-secao-acesso" id="faq-mais-procuradas">
+      <h2>ACESSO RÁPIDO</h2>
     </div>
     <div class="faq-lista-mais">${lista}</div>
   </section>`;
@@ -346,7 +338,6 @@ export function renderFaq({
   maisProcuradas = [],
   visao = 'inicio',
 } = {}) {
-  const totalPublicadas = perguntas.length || categorias.reduce((n, c) => n + (Number(c.total) || 0), 0);
   const conteudo = visao === 'inicio'
     ? renderHomeFaq({ categorias, maisProcuradas })
     : renderResultadosFaq({ visao, consulta, categoriaAtual, subcategoriaAtual, resultados: resultados || [] });
@@ -360,9 +351,7 @@ export function renderFaq({
       <p class="faq-busca-dica">A busca procura nas perguntas e respostas e entende palavras parecidas.</p>
     </form>
     <header class="faq-cabecalho">
-      <p class="eyebrow">Perguntas frequentes</p>
       <h1>Perguntas frequentes</h1>
-      <p class="lead">Respostas diretas para as dúvidas mais comuns sobre o blog, o AideHandle e o uso de assistentes no dia a dia. ${totalPublicadas ? `${totalPublicadas} perguntas organizadas por categoria e subcategoria.` : ''}</p>
     </header>
     <div class="faq-layout">
       ${renderSidebarFaq({ categorias, categoriaAtual, subcategoriaAtual })}
