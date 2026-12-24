@@ -16,6 +16,27 @@ function iso(agora) {
   return (agora instanceof Date ? agora : new Date(agora)).toISOString();
 }
 
+/**
+ * Redação básica antes de guardar uma pergunta sem resposta: remove o que
+ * parece senha, chave, e-mail ou telefone, sem alterar o restante do texto.
+ */
+export function redigirPerguntaSemRespostaChat(valor) {
+  let texto = String(valor ?? '');
+  texto = texto.replace(/\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi, '[removido]');
+  texto = texto.replace(/\bBearer\s+[A-Za-z0-9._~+/=-]{6,}/gi, '[removido]');
+  texto = texto.replace(/\b(?:ab_[a-f0-9]{8,}|sk-[A-Za-z0-9_-]{8,}|gsk_[A-Za-z0-9_-]{8,}|AKIA[0-9A-Z]{16})\b/g, '[removido]');
+  texto = texto.replace(
+    /\b(senha|password|passwd|pwd|chave(?:\s+de\s+api)?|api[_ -]?key|token|secret|segredo)\b(\s*(?::|=|é|eh|e)\s*)["']?[^\s,;]+["']?/gi,
+    '$1$2[removido]',
+  );
+  texto = texto.replace(/(?:\+?55\s*)?(?:\(?\d{2}\)?\s*)?9?\d{4}[-.\s]?\d{4}\b/g, (trecho) => {
+    const digitos = trecho.replace(/\D/g, '');
+    if (digitos.length < 8 || digitos.length > 13) return trecho;
+    return '[removido]';
+  });
+  return texto;
+}
+
 function normalizarId(valor) {
   const n = Number(valor);
   return Number.isInteger(n) && n > 0 ? n : null;
@@ -65,7 +86,7 @@ export function registrarPerguntaSemRespostaChat(
   db,
   { pergunta, agora = new Date(), retencaoDias = RETENCAO_PADRAO_PERGUNTAS_DIAS, origem = 'blog' } = {},
 ) {
-  const texto = String(pergunta ?? '').trim().slice(0, 500);
+  const texto = redigirPerguntaSemRespostaChat(pergunta).trim().slice(0, 500);
   if (!texto) return null;
   const origemFinal = String(origem ?? 'blog').trim().slice(0, 40) || 'blog';
   limparPerguntasSemRespostaChat(db, { agora, retencaoDias });

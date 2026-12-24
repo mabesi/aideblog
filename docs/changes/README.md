@@ -43,3 +43,4 @@ Cada proposta executada ganha um registro aqui, numerado, com o que foi constru�
 - [AB-040 — Base da auditoria, bateria e ajustes de interface](./AB-040-base-auditoria-bateria.md)
 - [AB-041 — Segurança: propostas 0001, 0003, 0005 e 0008](./AB-041-seguranca-propostas.md)
 - [AB-042 — Ajustes da página FAQ](./AB-042-faq-ajustes-pagina.md)
+- [AB-043 — Aviso no chat, marcador da base, teto diário, tema do FAQ e home](./AB-043-aviso-marcador-teto-faq-home.md)

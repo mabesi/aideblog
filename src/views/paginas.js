@@ -299,11 +299,6 @@ function renderResultadosFaq({ visao, consulta, categoriaAtual, subcategoriaAtua
     return `<nav class="faq-migalha" aria-label="Caminho no FAQ">
         <a href="/faq">← Início do FAQ</a> <span aria-hidden="true">/</span> <span>${esc(categoriaAtual.nome)}</span> ${trilhaSub}
       </nav>
-      <div class="faq-categoria-cabecalho">
-        <h2>${esc(categoriaAtual.nome)}</h2>
-        <p>${esc(categoriaAtual.descricao || 'Perguntas desta categoria.')}</p>
-        <p class="faq-categoria-total">${Number(categoriaAtual.total) || 0} ${Number(categoriaAtual.total) === 1 ? 'pergunta' : 'perguntas'} no total</p>
-      </div>
       ${grupos || vazio}`;
   }
   return '';

@@ -197,7 +197,7 @@ export function renderLayout(ctx, opcoes = {}) {
     <input id="chat-input" type="text" name="mensagem" maxlength="500" placeholder="Escreva sua dúvida..." autocomplete="off"${chatDisponivel ? '' : ' disabled'}>
     <button type="submit" class="btn btn-pequeno"${chatDisponivel ? '' : ' disabled'}>Enviar</button>
   </form>
-  <p class="chat-dica">Respostas geradas por IA; não guardamos o texto das mensagens.</p>
+  <p class="chat-dica">Respostas geradas com apoio de inteligência artificial. Não cole senhas, chaves ou dados pessoais.</p>
   <p id="chat-anuncio" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></p>
 </section>`
     : '';

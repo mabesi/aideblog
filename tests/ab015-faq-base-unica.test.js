@@ -130,7 +130,8 @@ test('GET /faq.json público com grupos, perguntas, respostas, ordem, destino, s
     assert.match(resposta.headers.get('cache-control'), /public/);
     assert.match(resposta.headers.get('cache-control'), /max-age=\d+/);
     assert.equal(resposta.json.site, 'aidehandle');
-    assert.deepEqual(Object.keys(resposta.json).sort(), ['categorias', 'grupos', 'site']);
+    assert.deepEqual(Object.keys(resposta.json).sort(), ['categorias', 'grupos', 'site', 'versao']);
+    assert.match(resposta.json.versao, /^[a-f0-9]{64}$/);
     assert.equal(resposta.json.categorias.length, 6);
     assert.deepEqual(resposta.json.categorias.map((c) => c.nome), ['Plataforma', 'Assistentes', 'Lojas', 'Segurança', 'Guias', 'Comunidade']);
     assert.equal(resposta.json.grupos.length, 7);

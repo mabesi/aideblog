@@ -1,4 +1,5 @@
 import { mapaSinonimosChat } from './sinonimos.js';
+import { sha256 } from '../lib/senha.js';
 import {
   MAPA_CATEGORIAS_FAQ_AB039, ORDEM_CATEGORIAS_FAQ_AB039, SUBCATEGORIAS_FAQ_AB039,
 } from '../data/faqCategoriasAb039.js';
@@ -136,6 +137,12 @@ function normalizarDestinoExistente(valor) {
   return normalizarDestinoFaq(valor, { padrao: 'ambos' }) || 'ambos';
 }
 
+export function versaoBaseFaq(db) {
+  const grupos = listarFaqPublico(db, { site: 'blog' });
+  const categorias = listarCategoriasOrdenadasFaq(db);
+  return sha256(JSON.stringify({ categorias, grupos }));
+}
+
 export function montarFaqPublicoJson(db, { site = 'aidehandle' } = {}) {
   const chaveSite = Object.prototype.hasOwnProperty.call(NOMES_SITES_FAQ, site) ? site : 'aidehandle';
   const grupos = listarFaqPublico(db, { site: chaveSite }).map((grupo) => ({
@@ -172,7 +179,7 @@ export function montarFaqPublicoJson(db, { site = 'aidehandle' } = {}) {
       subcategorias,
     };
   });
-  return { site: chaveSite, categorias, grupos };
+  return { site: chaveSite, versao: versaoBaseFaq(db), categorias, grupos };
 }
 
 export function listarFaqAdmin(db) {

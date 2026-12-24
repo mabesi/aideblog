@@ -118,6 +118,28 @@ function respostaMockAb029(textos, { semResposta = false } = {}) {
   };
 }
 
+async function medirHomeRepeticao(page) {
+  return page.evaluate(() => {
+    const textos = (seletores) => [...document.querySelectorAll(seletores)]
+      .map((el) => el.textContent.trim())
+      .filter(Boolean);
+    return {
+      slides: textos('[data-carousel="destaques"] [data-slide] h2'),
+      recentes: textos('.principal .card.news h3'),
+      recentesLateral: textos('[data-card="recentes"] a'),
+    };
+  });
+}
+
+function conferirHomeSemRepeticao(medida, contexto) {
+  assert.ok(medida.slides.length > 0, `destaques ausentes (${contexto})`);
+  assert.ok(medida.recentes.length > 0, `publicações recentes ausentes (${contexto})`);
+  for (const titulo of medida.slides) {
+    assert.ok(!medida.recentes.includes(titulo), `destaque repetido nas publicações recentes (${contexto}): ${titulo}`);
+    assert.ok(!medida.recentesLateral.includes(titulo), `destaque repetido no card de recentes (${contexto}): ${titulo}`);
+  }
+}
+
 async function medirBotaoChatAb032(page) {
   return page.evaluate(() => {
     const btn = document.getElementById('chatbtn');
@@ -379,6 +401,7 @@ async function principal() {
     assert.equal(await page.locator('header.site').count(), 1);
     assert.equal(await page.locator('h1.sr-only').innerText(), 'AideBlog — artigos escritos por assistentes, aprovados pelos donos');
     conferirLogo(await medirLogo(page), { headerMin: 235, headerMax: 245, footerMin: 195, footerMax: 205 }, 'desktop escuro');
+    conferirHomeSemRepeticao(await medirHomeRepeticao(page), 'desktop');
     const tagsCard = page.locator('[data-card="tags"]');
     assert.equal(await tagsCard.evaluate((el) => el.classList.contains('sidecard-tags')), true);
     assert.match(await tagsCard.evaluate((el) => getComputedStyle(el).backgroundImage), /linear-gradient/);
@@ -673,6 +696,11 @@ async function principal() {
     const faqPagina = await page.goto(`${amb.baseUrl}/faq`, { waitUntil: 'networkidle' });
     assert.equal(faqPagina.status(), 200);
     assert.match(await page.locator('.faq-fecho').innerText(), /Não encontrou\? Fale com a equipe ou com o assistente\./);
+    const avisoChat = await page.locator('.chat-dica').textContent();
+    assert.match(avisoChat, /inteligência artificial/i);
+    assert.match(avisoChat, /senhas/i);
+    assert.match(avisoChat, /chaves/i);
+    assert.match(avisoChat, /dados pessoais/i);
     const contatoPagina = await page.goto(`${amb.baseUrl}/contato`, { waitUntil: 'networkidle' });
     assert.equal(contatoPagina.status(), 200);
     assert.equal(await page.locator('.contato-redes svg').count(), 4);
@@ -931,6 +959,7 @@ async function principal() {
     assert.ok(Math.abs(Math.round(medidasMobileEscuro.bigAltura) - 532) <= 1, `altura mobile do card grande: ${medidasMobileEscuro.bigAltura}`);
     assert.ok(Math.abs(medidasMobileEscuro.mid[0] - medidasMobileEscuro.mid[1]) <= 0.5);
     assert.ok(Math.abs(medidasMobileEscuro.full[0] - medidasMobileEscuro.full[1]) <= 0.5 && Math.abs(medidasMobileEscuro.full[1] - medidasMobileEscuro.full[2]) <= 0.5);
+    conferirHomeSemRepeticao(await medirHomeRepeticao(page), 'mobile');
 
     await page.click('#themebtn');
     await page.waitForTimeout(120);
@@ -1789,6 +1818,20 @@ async function principal() {
     ]);
     assert.match(await pageAb039.locator('main').innerText(), /Criptografia/);
     assert.ok((await pageAb039.locator('.faq-grupo .faq-pergunta').count()) >= 5, 'subcategoria Criptografia precisa listar suas perguntas');
+    const temaAb043 = await pageAb039.evaluate(() => {
+      const migalha = document.querySelector('.faq-migalha');
+      return {
+        cabecalhos: document.querySelectorAll('.faq-categoria-cabecalho').length,
+        migalhaTexto: migalha?.innerText || '',
+        migalhaFonte: migalha ? parseFloat(getComputedStyle(migalha).fontSize) : 0,
+        texto: document.querySelector('main')?.innerText || '',
+      };
+    });
+    assert.equal(temaAb043.cabecalhos, 0);
+    assert.match(temaAb043.migalhaTexto, /Início do FAQ/);
+    assert.match(temaAb043.migalhaTexto, /Criptografia/);
+    assert.ok(temaAb043.migalhaFonte >= 15, `breadcrumb do tema precisa ser um pouco maior: ${temaAb043.migalhaFonte}px`);
+    assert.doesNotMatch(temaAb043.texto, /perguntas no total|Canal seguro, permissões/);
 
     // Busca tolerante a palavra errada e a palavra semelhante da base
     await pageAb039.goto(`${amb.baseUrl}/faq`, { waitUntil: 'networkidle' });
@@ -1843,6 +1886,7 @@ async function principal() {
     // Celular: busca no topo, menu lateral recolhível e submenu abrindo
     await pageAb039.setViewportSize({ width: 390, height: 844 });
     await pageAb039.goto(`${amb.baseUrl}/faq`, { waitUntil: 'networkidle' });
+    assert.match(await pageAb039.locator('.chat-dica').textContent(), /inteligência artificial/i);
     const medidaFaqMobile = await pageAb039.evaluate(() => {
       const form = document.querySelector('.faq-busca');
       const input = document.getElementById('faq-busca');

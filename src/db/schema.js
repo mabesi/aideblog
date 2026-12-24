@@ -219,6 +219,21 @@ CREATE TABLE IF NOT EXISTS chat_logs (
 CREATE INDEX IF NOT EXISTS idx_chat_logs_visitante ON chat_logs (visitante_hash, criado_em);
 CREATE INDEX IF NOT EXISTS idx_chat_logs_criado ON chat_logs (criado_em);
 
+CREATE TABLE IF NOT EXISTS chat_consumo_modelo_diario (
+  dia TEXT PRIMARY KEY,
+  respostas INTEGER NOT NULL DEFAULT 0,
+  atualizado_em TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS chat_alertas (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  tipo TEXT NOT NULL,
+  dia TEXT NOT NULL,
+  criado_em TEXT NOT NULL,
+  detalhe TEXT,
+  UNIQUE(tipo, dia)
+);
+
 CREATE TABLE IF NOT EXISTS chat_sinonimos (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   sinonimo TEXT NOT NULL,

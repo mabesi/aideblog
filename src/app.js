@@ -216,18 +216,8 @@ function rotaHome(ctx) {
   const cards = obterCardsHome(db);
   const slides = destaques.length ? destaques : recentes.slice(0, 1);
   const idsSlides = new Set(slides.map((a) => a.id));
-  let grade = recentes.filter((a) => !idsSlides.has(a.id));
-  if (grade.length < 5) {
-    const idsGrade = new Set(grade.map((a) => a.id));
-    for (const artigo of recentes) {
-      if (grade.length >= 5) break;
-      if (!idsGrade.has(artigo.id)) {
-        grade.push(artigo);
-        idsGrade.add(artigo.id);
-      }
-    }
-  }
-  grade = grade.slice(0, 5);
+  const recentesSemDestaques = recentes.filter((a) => !idsSlides.has(a.id));
+  const grade = recentesSemDestaques.slice(0, 5);
   const populares = listarPublicos(db, { ordem: 'populares', limite: 4 }, agora);
   const categorias = listarCategoriasPorPopularidade(db);
   const tags = listarTagsComUso(db, { limite: 12, agora });
@@ -236,7 +226,7 @@ function rotaHome(ctx) {
     cards,
     slides,
     grade,
-    recentes,
+    recentes: recentesSemDestaques,
     categorias,
     populares,
     tags,

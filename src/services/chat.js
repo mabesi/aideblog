@@ -1135,6 +1135,79 @@ export function limparLogsChatAntigos(db, {
   return removidos;
 }
 
+function diaChat(agora) {
+  return iso(agora).slice(0, 10);
+}
+
+export function contarRespostasModeloDiaria(db, { agora = new Date() } = {}) {
+  const linha = db
+    .prepare('SELECT respostas FROM chat_consumo_modelo_diario WHERE dia = ?')
+    .get(diaChat(agora));
+  return Number(linha?.respostas || 0);
+}
+
+function registrarRespostaModeloDiaria(db, { agora = new Date() } = {}) {
+  const dia = diaChat(agora);
+  const agoraIso = iso(agora);
+  db.prepare(
+    `INSERT INTO chat_consumo_modelo_diario (dia, respostas, atualizado_em)
+     VALUES (?, 1, ?)
+     ON CONFLICT(dia) DO UPDATE SET
+       respostas = respostas + 1,
+       atualizado_em = excluded.atualizado_em`,
+  ).run(dia, agoraIso);
+  return contarRespostasModeloDiaria(db, { agora });
+}
+
+function registrarAlertaTetoDiario(db, { agora = new Date(), limite = 0, dia = diaChat(agora) } = {}) {
+  const resultado = db
+    .prepare(
+      `INSERT OR IGNORE INTO chat_alertas (tipo, dia, criado_em, detalhe)
+       VALUES ('teto_diario', ?, ?, ?)`,
+    )
+    .run(
+      dia,
+      iso(agora),
+      `Teto diário de respostas com modelo atingido (${limite}) em ${dia}.`,
+    );
+  if (Number(resultado.changes || 0) > 0) {
+    console.warn(`Chat: alerta interno de teto diário atingido (${limite} respostas com modelo em ${dia}).`);
+  }
+  return Number(resultado.changes || 0);
+}
+
+function respostaTetoDiarioChat({ config, origemAtual, contextoSanitizado }) {
+  const texto = `${RESPOSTA_SEM_BASE_CHAT}\n\nConsulte as Perguntas frequentes ou fale com a equipe pela página de Contato.`;
+  const links = [
+    { name: 'Perguntas frequentes', address: '/faq' },
+    { name: 'página de Contato', address: '/contato' },
+  ];
+  const opcoes = { config, origemAtual };
+  const saida = montarPartesRespostaChat(texto, links, opcoes);
+  const partes = montarPartesDeTextosChat(texto.split('\n\n'), links, opcoes);
+  const resumoAnterior = contextoSanitizado?.resumo || {};
+  const contextoResumo = {
+    nivel: 'simples',
+    tema: resumoAnterior.tema || 'atendimento e contato',
+    tema_anterior: resumoAnterior.tema_anterior || '',
+    mudou_tema: false,
+    topicos_sugeridos: [...(resumoAnterior.topicos_sugeridos || [])].slice(-12),
+    contato_sugerido: true,
+  };
+  return {
+    ok: true,
+    resposta: saida.texto,
+    semBase: true,
+    semResposta: true,
+    trechos: 0,
+    segmentos: saida.segmentos,
+    partes: partes.length > 0 ? partes : saida.partes,
+    links: saida.links,
+    fonte: 'none',
+    contextoResumo,
+  };
+}
+
 function registrarLog(db, { visitanteHash, resultado, trechos = 0, duracaoMs = 0, agora = new Date() }) {
   db.prepare(
     `INSERT INTO chat_logs (visitante_hash, criado_em, resultado, trechos_usados, duracao_ms)
@@ -1153,7 +1226,7 @@ function contarUsoNaJanela(db, visitanteHash, janelaInicioIso) {
     db
       .prepare(
         `SELECT COUNT(*) AS n FROM chat_logs
-         WHERE visitante_hash = ? AND criado_em >= ? AND resultado <> 'limite'`,
+         WHERE visitante_hash = ? AND criado_em >= ? AND resultado NOT IN ('limite', 'teto_diario')`,
       )
       .get(visitanteHash, janelaInicioIso).n,
   );
@@ -1163,7 +1236,7 @@ function calcularEsperaSegundos(db, visitanteHash, janelaInicioIso, usados, limi
   const registros = db
     .prepare(
       `SELECT criado_em FROM chat_logs
-       WHERE visitante_hash = ? AND criado_em >= ? AND resultado <> 'limite'
+       WHERE visitante_hash = ? AND criado_em >= ? AND resultado NOT IN ('limite', 'teto_diario')
        ORDER BY criado_em ASC, id ASC`,
     )
     .all(visitanteHash, janelaInicioIso);
@@ -1269,6 +1342,9 @@ export async function gerarRespostaChat({
 
   const janelaInicio = new Date(agora.getTime() - janelaMinutos * 60000).toISOString();
   const usados = contarUsoNaJanela(db, visitanteHash, janelaInicio);
+  const tetoDiario = Math.max(1, Number(config.chatTetoDiarioModelo) || 500);
+  const diaAtual = diaChat(agora);
+  const tetoDiarioAtingido = contarRespostasModeloDiaria(db, { agora }) >= tetoDiario;
   const contextoSanitizado = sanitizarContextoChat(contextoPuro);
   const dialogo = resolverDialogoChat(texto, contextoSanitizado);
   const textoParaMotor = dialogo?.pergunta || texto;
@@ -1319,6 +1395,24 @@ export async function gerarRespostaChat({
         null,
         { espera_segundos: esperaSegundos, limite, janela_minutos: janelaMinutos },
       );
+    }
+  }
+
+  if (!resultado && tetoDiarioAtingido) {
+    entrada = entrada || obterMotorChat({ db, config, agora, fetchImpl });
+    try {
+      const brutoDireto = await entrada.observador.motor.ask(textoParaMotor, { context: contextoMotor });
+      if (brutoDireto?.ok && brutoDireto.source === 'direct') {
+        registrarAvisosMotor(brutoDireto, entrada.observador);
+        resultado = brutoDireto;
+      }
+    } catch {
+      // Sem resposta direta da base: segue para a saída pública com FAQ e Contato.
+    }
+    if (!resultado) {
+      registrarAlertaTetoDiario(db, { agora, limite: tetoDiario, dia: diaAtual });
+      registrarLog(db, { visitanteHash, resultado: 'teto_diario', agora });
+      return respostaTetoDiarioChat({ config, origemAtual, contextoSanitizado });
     }
   }
 
@@ -1547,6 +1641,13 @@ export async function gerarRespostaChat({
           ...(menorEsperaQuota !== null ? { retryAfterSeconds: menorEsperaQuota } : {}),
         },
       };
+    }
+  }
+  const usouModelo = Boolean(resultado.ok && resultado.source === 'model');
+  if (usouModelo) {
+    const totalModeloHoje = registrarRespostaModeloDiaria(db, { agora });
+    if (totalModeloHoje >= tetoDiario) {
+      registrarAlertaTetoDiario(db, { agora, limite: tetoDiario, dia: diaAtual });
     }
   }
   if (resultado.ok && !resultado.semResposta) {

@@ -168,6 +168,10 @@ export function carregarConfig(env = process.env) {
     ? false
     : env.COOKIE_SEGURO === '1' || producao;
   const atrasoBaseBruto = Number(env.LOGIN_ATRASO_BASE_MS);
+  const tetoDiarioBruto = env.CHAT_TETO_DIARIO
+    || env.CHAT_LIMITE_DIARIO
+    || env.CHAT_TETO_DIARIO_MODELO
+    || env.CHAT_LIMITE_DIARIO_MODELO;
   const loginAtrasoBaseMs = Number.isFinite(atrasoBaseBruto)
     ? Math.max(0, atrasoBaseBruto)
     : 50;
@@ -201,6 +205,7 @@ export function carregarConfig(env = process.env) {
     chatJanelaMinutos: Math.max(1, Number(env.CHAT_JANELA_MINUTOS || 10) || 10),
     chatRetencaoPerguntasDias: Math.max(1, Number(env.CHAT_RETENCAO_PERGUNTAS_DIAS || 90) || 90),
     chatRetencaoLogsDias: Math.max(1, Number(env.CHAT_RETENCAO_LOGS_DIAS || 30) || 30),
+    chatTetoDiarioModelo: Math.max(1, Number(tetoDiarioBruto || 500) || 500),
     chatMaxPergunta: 500,
     redes: {
       instagram: env.INSTAGRAM_URL || '#',

@@ -482,13 +482,9 @@ html[data-tema="claro"] .faq-busca-caixa{background:#fffdf7;box-shadow:0 10px 26
 .faq-pergunta-texto{padding-right:24px}
 .faq-meta{font-size:12px;font-weight:600;color:var(--dim);text-transform:none;letter-spacing:0}
 .faq-pergunta p{margin:0;padding:0 18px 16px;font-size:16px;color:var(--mut);line-height:1.65}
-.faq-migalha{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:0 0 12px;font-size:14px;color:var(--dim)}
+.faq-migalha{display:flex;flex-wrap:wrap;align-items:center;gap:7px;margin:0 0 14px;font-size:16px;color:var(--dim)}
 .faq-migalha a{color:var(--ouro-escuro);font-weight:700;text-decoration:none}
 .faq-migalha a:hover{text-decoration:underline}
-.faq-categoria-cabecalho{margin:0 0 14px}
-.faq-categoria-cabecalho h2{margin:0 0 4px}
-.faq-categoria-cabecalho p{margin:0;font-size:15.5px}
-.faq-categoria-total{color:var(--dim)!important;font-size:13px!important;margin-top:4px!important}
 .faq-resultados-cabecalho{margin:0 0 16px}
 .faq-resultados-cabecalho h2{margin:0 0 4px}
 .faq-resultados-cabecalho p{margin:0;font-size:15px}

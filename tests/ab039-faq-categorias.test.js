@@ -111,7 +111,8 @@ test('AB-039: FAQ público começa pela busca centralizada, mostra categorias e 
     // Página de categoria/subcategoria mostra só as perguntas da seleção
     const seguranca = await c.get('/faq?categoria=seguranca');
     assert.equal(seguranca.status, 200);
-    assert.match(seguranca.texto, /<h2>Segurança<\/h2>/);
+    assert.match(seguranca.texto, /class="faq-migalha"/);
+    assert.match(seguranca.texto, /← Início do FAQ/);
     assert.match(seguranca.texto, /Criptografia/);
     assert.match(seguranca.texto, /Chaves e permissões/);
     assert.doesNotMatch(seguranca.texto, /class="faq-pergunta"[^>]*data-faq-categoria="lojas"/);
