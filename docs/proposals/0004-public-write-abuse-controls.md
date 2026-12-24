@@ -1,6 +1,6 @@
 # 0004 — Public write abuse controls
 
-**Status:** Proposed, not applied. Owner approval required before any code change.  
+**Status:** Implemented in AB-044 (2026-12-24).
 **Severity:** Medium/Low (storage and moderation-queue abuse, API/client quota abuse).  
 **Theme:** Unauthenticated or authenticated write endpoints lack throttling/quota controls; comment eligibility is not aligned with active moderation blocks.
 

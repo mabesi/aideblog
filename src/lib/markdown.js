@@ -1,21 +1,12 @@
 import { esc, gerarSlug } from './texto.js';
 import { interpretarLinhaVideo, imagemDaLinhaVideo, renderizarVideoIncorporado } from './video.js';
+import { analisarUrlConteudo } from './url.js';
 
 function extrairDestino(bruto) {
   const texto = String(bruto || '').trim();
   const m = texto.match(/^(\S+)(?:\s+["'](.*)["'])?$/);
   if (!m) return null;
   return { url: m[1], titulo: m[2] || '' };
-}
-
-function urlPermitida(url, { imagem = false } = {}) {
-  if (!url) return false;
-  const u = url.trim();
-  if (u.startsWith('/') && !u.startsWith('//')) return true;
-  if (/^https?:\/\//i.test(u)) return true;
-  if (!imagem && /^mailto:/i.test(u)) return true;
-  if (!imagem && u.startsWith('#')) return true;
-  return false;
 }
 
 function inline(bruto, estado) {
@@ -35,18 +26,19 @@ function inline(bruto, estado) {
 
   texto = texto.replace(/!\[([^\]]*)\]\(([^)\s]+(?:\s+&quot;[^&]*&quot;)?)\)/g, (tudo, alt, destinoBruto) => {
     const destino = extrairDestino(destinoBruto.replaceAll('&quot;', '"'));
-    if (!destino || !urlPermitida(destino.url, { imagem: true })) return alt;
+    const info = destino ? analisarUrlConteudo(destino.url, { imagem: true }) : null;
+    if (!info) return alt;
     const titulo = destino.titulo ? ` title="${esc(destino.titulo)}"` : '';
-    return `<img src="${esc(destino.url)}" alt="${alt}"${titulo} loading="lazy">`;
+    return `<img src="${esc(info.url)}" alt="${alt}"${titulo} loading="lazy">`;
   });
 
   texto = texto.replace(/\[([^\]]+)\]\(([^)\s]+(?:\s+&quot;[^&]*&quot;)?)\)/g, (tudo, rotulo, destinoBruto) => {
     const destino = extrairDestino(destinoBruto.replaceAll('&quot;', '"'));
-    if (!destino || !urlPermitida(destino.url)) return rotulo;
-    const externo = /^https?:\/\//i.test(destino.url);
-    const alvo = externo ? ' target="_blank" rel="noopener noreferrer"' : '';
+    const info = destino ? analisarUrlConteudo(destino.url) : null;
+    if (!info) return rotulo;
+    const alvo = info.externo ? ' target="_blank" rel="noopener noreferrer"' : '';
     const titulo = destino.titulo ? ` title="${esc(destino.titulo)}"` : '';
-    return `<a href="${esc(destino.url)}"${titulo}${alvo}>${rotulo}</a>`;
+    return `<a href="${esc(info.url)}"${titulo}${alvo}>${rotulo}</a>`;
   });
 
   texto = texto.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
@@ -184,12 +176,13 @@ function renderizarBlocos(md, toc, estado) {
     const imagem = linha.match(/^!\[([^\]]*)\]\(([^)]+)\)\s*$/);
     if (imagem) {
       const destino = extrairDestino(imagem[2]);
-      if (destino && urlPermitida(destino.url, { imagem: true })) {
+      const info = destino ? analisarUrlConteudo(destino.url, { imagem: true }) : null;
+      if (info) {
         const legenda = imagem[1]
           ? `<figcaption>${esc(imagem[1])}</figcaption>`
           : '';
         saida.push(
-          `<figure class="imagem-artigo"><img src="${esc(destino.url)}" alt="${esc(imagem[1])}" loading="lazy">${legenda}</figure>`,
+          `<figure class="imagem-artigo"><img src="${esc(info.url)}" alt="${esc(imagem[1])}" loading="lazy">${legenda}</figure>`,
         );
       } else {
         saida.push(`<p>${esc(imagem[1] || 'Imagem não disponível')}</p>`);

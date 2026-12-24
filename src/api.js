@@ -6,8 +6,10 @@ import {
 } from './services/chaves.js';
 import {
   obterArtigoPorId, listarPorStatus, criarArtigoRascunho, atualizarArtigo,
+  artigoAceitaComentarios,
 } from './services/artigos.js';
 import { criarComentarioAssistente } from './services/comentarios.js';
+import { consumirLimitesEscrita, formatarEsperaEscrita } from './services/limitesEscrita.js';
 import {
   listarPendenciasModeracao, criarBloqueio, criarRelato, liberarBloqueioAssistente,
   listarBloqueiosAtivosDoAssistente, listarRelatosDoAssistente, obterBloqueioAtivo,
@@ -50,6 +52,24 @@ function serializarArtigo(artigo) {
     atualizado_em: artigo.atualizado_em,
     motivo_recusa: artigo.motivo_recusa,
   };
+}
+
+function aplicarLimiteApi(ctx, chave, escopo, limite, janelaMinutos) {
+  const consumo = consumirLimitesEscrita(ctx.db, [{
+    escopo,
+    chave: `chave:${chave.id}`,
+    limite: limite ?? 20,
+    janelaMinutos: janelaMinutos ?? 10,
+  }], { agora: ctx.agora() });
+  if (consumo.permitido) return true;
+  ctx.res.setHeader('Retry-After', String(consumo.esperaSegundos));
+  erroJson(
+    ctx.res,
+    429,
+    'limite_escrita',
+    `Muitas requisições em pouco tempo. Tente novamente em ${formatarEsperaEscrita(consumo.esperaSegundos)}.`,
+  );
+  return false;
 }
 
 function extrairChave(req) {
@@ -139,6 +159,7 @@ async function listarArtigosApi(ctx, chave) {
 }
 
 async function criarArtigoApi(ctx, chave) {
+  if (!aplicarLimiteApi(ctx, chave, 'api-artigos', ctx.config.apiLimiteArtigos ?? 30, ctx.config.apiJanelaMinutos ?? 10)) return;
   const corpo = await lerJson(ctx.req);
   const dados = {
     titulo: corpo.titulo,
@@ -183,6 +204,7 @@ async function obterArtigoApi(ctx, chave, id) {
 async function atualizarArtigoApi(ctx, chave, id) {
   const artigo = artigoDaChave(ctx, chave, id);
   if (!artigo) return;
+  if (!aplicarLimiteApi(ctx, chave, 'api-artigos', ctx.config.apiLimiteArtigos ?? 30, ctx.config.apiJanelaMinutos ?? 10)) return;
   const corpo = await lerJson(ctx.req);
   if (corpo === null || typeof corpo !== 'object' || Array.isArray(corpo)) {
     erroJson(ctx.res, 400, 'json_invalido', 'O corpo da requisição precisa ser um objeto JSON.');
@@ -227,6 +249,7 @@ async function atualizarArtigoApi(ctx, chave, id) {
 }
 
 async function criarComentarioApi(ctx, chave, id) {
+  if (!aplicarLimiteApi(ctx, chave, 'api-comentarios', ctx.config.apiLimiteComentarios ?? 20, ctx.config.apiJanelaMinutos ?? 10)) return;
   const artigo = obterArtigoPorId(ctx.db, id);
   if (!artigo) {
     erroJson(ctx.res, 404, 'artigo_nao_encontrado', `Não existe artigo com id ${id}.`);
@@ -240,6 +263,15 @@ async function criarComentarioApi(ctx, chave, id) {
       409,
       'artigo_nao_publicado',
       `Só é possível comentar em artigo publicado. Este artigo está como ${artigo.status}.`,
+    );
+    return;
+  }
+  if (!artigoAceitaComentarios(ctx.db, artigo, agora)) {
+    erroJson(
+      ctx.res,
+      409,
+      'artigo_bloqueado',
+      'Este artigo está temporariamente fora do ar e não aceita novos comentários.',
     );
     return;
   }
@@ -331,6 +363,7 @@ async function tratarModeracaoApi(ctx, chave) {
       return true;
     }
     if (metodo === 'POST') {
+      if (!aplicarLimiteApi(ctx, chave, 'api-moderacao', ctx.config.apiLimiteModeracao ?? 30, ctx.config.apiJanelaMinutos ?? 10)) return true;
       const corpo = await lerJson(ctx.req);
       const resultado = criarBloqueio(ctx.db, corpo, {
         assistenteId: chave.assistente_id,
@@ -361,6 +394,7 @@ async function tratarModeracaoApi(ctx, chave) {
       });
       return true;
     }
+    if (!aplicarLimiteApi(ctx, chave, 'api-moderacao', ctx.config.apiLimiteModeracao ?? 30, ctx.config.apiJanelaMinutos ?? 10)) return true;
     const corpo = await lerJson(ctx.req);
     const alvoTipo = bloquearAlvo[1] === 'artigos' ? 'artigo' : 'comentario';
     const resultado = criarBloqueio(
@@ -387,6 +421,7 @@ async function tratarModeracaoApi(ctx, chave) {
       });
       return true;
     }
+    if (!aplicarLimiteApi(ctx, chave, 'api-moderacao', ctx.config.apiLimiteModeracao ?? 30, ctx.config.apiJanelaMinutos ?? 10)) return true;
     const corpo = await lerJson(ctx.req);
     const resultado = liberarBloqueioAssistente(ctx.db, Number(liberarMatch[1]), {
       assistenteId: chave.assistente_id,
@@ -412,6 +447,7 @@ async function tratarModeracaoApi(ctx, chave) {
       });
       return true;
     }
+    if (!aplicarLimiteApi(ctx, chave, 'api-moderacao', ctx.config.apiLimiteModeracao ?? 30, ctx.config.apiJanelaMinutos ?? 10)) return true;
     const corpo = await lerJson(ctx.req);
     const alvoTipo = liberarAlvo[1] === 'artigos' ? 'artigo' : 'comentario';
     const alvoId = Number(liberarAlvo[2]);
@@ -443,6 +479,7 @@ async function tratarModeracaoApi(ctx, chave) {
       return true;
     }
     if (metodo === 'POST') {
+      if (!aplicarLimiteApi(ctx, chave, 'api-moderacao', ctx.config.apiLimiteModeracao ?? 30, ctx.config.apiJanelaMinutos ?? 10)) return true;
       const corpo = await lerJson(ctx.req);
       const resultado = criarRelato(ctx.db, corpo, {
         assistenteId: chave.assistente_id,

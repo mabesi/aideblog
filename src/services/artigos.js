@@ -3,6 +3,7 @@ import { tempoLeitura } from '../lib/markdown.js';
 import { acharCategoria } from './categorias.js';
 import { normalizarTags, sincronizarTagsArtigo, tagsDoArtigo } from './tags.js';
 import { processarBloqueiosExpirados } from './moderacao.js';
+import { urlCapaValida } from '../lib/url.js';
 
 const SELECT_BASE = `
   SELECT a.*,
@@ -85,6 +86,20 @@ export function artigoVisivelPublicamente(artigo, agora = new Date()) {
     return new Date(artigo.agendado_para).getTime() <= agora.getTime();
   }
   return false;
+}
+
+export function artigoAceitaComentarios(db, artigo, agora = new Date()) {
+  if (!artigoVisivelPublicamente(artigo, agora)) return false;
+  processarBloqueiosExpirados(db, agora);
+  const agoraIso = (agora instanceof Date ? agora : new Date(agora)).toISOString();
+  const bloqueado = db
+    .prepare(
+      `SELECT 1 AS existe FROM bloqueios
+       WHERE alvo_tipo = 'artigo' AND alvo_id = ? AND encerrado_em IS NULL AND expira_em > ?
+       LIMIT 1`,
+    )
+    .get(artigo.id, agoraIso);
+  return !bloqueado;
 }
 
 export function obterArtigoPorId(db, id) {
@@ -266,7 +281,7 @@ export function validarDadosArtigo(db, dados = {}) {
   const tagsResultado = normalizarTags(dados.tags ?? []);
   if (tagsResultado.erros.length > 0) erros.tags = tagsResultado.erros[0];
 
-  if (capaUrl && !/^https?:\/\/[^\s]+$/i.test(capaUrl) && !/^\/[^\s]*$/.test(capaUrl)) {
+  if (capaUrl && !urlCapaValida(capaUrl)) {
     erros.capa_url = 'A capa precisa ser um endereço http ou https válido.';
   } else if (capaUrl && capaUrl.length > 500) {
     erros.capa_url = 'O endereço da capa precisa ter no máximo 500 caracteres.';

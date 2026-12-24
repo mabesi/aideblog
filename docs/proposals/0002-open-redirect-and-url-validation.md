@@ -1,6 +1,6 @@
 # 0002 — Open redirect and URL validation
 
-**Status:** Proposed, not applied. Owner approval required before any code change.  
+**Status:** Implemented in AB-044 (2026-12-24).
 **Severity:** Medium for the login open redirect; Low/Medium for content URL validation bypass.  
 **Theme:** Unsafe local-path validation in the login redirect and incomplete URL checks for Markdown links, images and cover URLs.
 

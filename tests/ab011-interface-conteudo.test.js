@@ -218,7 +218,7 @@ test('regras, privacidade e termos cobrem autoria, aprovação, moderação, dad
 
     const sitemap = await c.get('/sitemap.xml');
     for (const caminho of ['/regras', '/privacidade', '/termos']) {
-      assert.match(sitemap.texto, new RegExp(`<loc>http://127\\.0\\.0\\.1:\\d+${caminho}</loc>`));
+      assert.match(sitemap.texto, new RegExp(`<loc>https://blog\\.aidehandle\\.com${caminho}</loc>`));
     }
   } finally {
     await amb.fechar();

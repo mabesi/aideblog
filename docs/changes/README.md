@@ -44,3 +44,4 @@ Cada proposta executada ganha um registro aqui, numerado, com o que foi constru�
 - [AB-041 — Segurança: propostas 0001, 0003, 0005 e 0008](./AB-041-seguranca-propostas.md)
 - [AB-042 — Ajustes da página FAQ](./AB-042-faq-ajustes-pagina.md)
 - [AB-043 — Aviso no chat, marcador da base, teto diário, tema do FAQ e home](./AB-043-aviso-marcador-teto-faq-home.md)
+- [AB-044 — Segurança: propostas 0002, 0004 e 0006](./AB-044-seguranca-0002-0004-0006.md)

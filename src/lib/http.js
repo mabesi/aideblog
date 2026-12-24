@@ -1,5 +1,6 @@
 import net from 'node:net';
 import { parseCookie } from './texto.js';
+import { ORIGEM_PUBLICA_PADRAO, caminhoLocalSeguro } from './url.js';
 import { gerarToken } from './senha.js';
 
 export const COOKIE_CSRF = 'aideblog_csrf';
@@ -176,11 +177,9 @@ export function redirecionar(res, destino, status = 303) {
   res.end();
 }
 
-export function urlBase(req, config) {
-  if (config.siteUrl) return config.siteUrl;
-  const proto = String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim() || 'http';
-  const host = req.headers.host || `localhost:${config.porta}`;
-  return `${proto}://${host}`;
+export function urlBase(req, config = {}) {
+  const configurada = String(config?.siteUrl || '').trim().replace(/\/+$/, '');
+  return configurada || ORIGEM_PUBLICA_PADRAO;
 }
 
 function normalizarIp(valor) {
@@ -210,7 +209,5 @@ export function urlAbsoluta(req, config, caminho) {
 }
 
 export function caminhoSeguroLocal(valor) {
-  const texto = String(valor || '').trim();
-  if (!texto.startsWith('/') || texto.startsWith('//')) return null;
-  return texto;
+  return caminhoLocalSeguro(valor);
 }

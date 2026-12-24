@@ -140,7 +140,7 @@ test('página do artigo mostra todos os blocos pedidos e imagem padrão sem capa
     assert.doesNotMatch(html, /Atualizado em/);
     assert.match(html, /application\/ld\+json/);
     assert.match(html, /"@type":"Article"/);
-    assert.match(html, /<link rel="canonical" href="http:\/\/127\.0\.0\.1:\d+\/plataforma\/seu-assistente-esta-isolado-e-isso-custa-caro">/);
+    assert.match(html, /<link rel="canonical" href="https:\/\/blog\.aidehandle\.com\/plataforma\/seu-assistente-esta-isolado-e-isso-custa-caro">/);
 
     const capa = await c.get('/capas/categoria/plataforma.svg');
     assert.equal(capa.status, 200);

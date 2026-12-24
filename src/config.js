@@ -1,5 +1,6 @@
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { ORIGEM_PUBLICA_PADRAO } from './lib/url.js';
 
 const raiz = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -156,14 +157,14 @@ function lerCandidatosChat(env) {
 
 export function carregarConfig(env = process.env) {
   const porta = Number(env.PORT || 3000);
-  const siteUrl = (env.SITE_URL || '').replace(/\/+$/, '');
+  const siteUrl = (env.SITE_URL || ORIGEM_PUBLICA_PADRAO).replace(/\/+$/, '');
   const modelo = lerCandidatosChat(env);
   const nomes = modelo.numeradosValidos
     ? [...new Set(modelo.candidatos.map((c) => c.modelo))]
     : modelo.nomesLegado;
   const primeiro = modelo.candidatos[0] || null;
   const legado = valoresLegadoProvedor(env);
-  const producao = env.NODE_ENV === 'production' || /^https:\/\//i.test(siteUrl);
+  const producao = env.NODE_ENV === 'production' || /^https:\/\//i.test(String(env.SITE_URL || ''));
   const cookieSeguro = env.COOKIE_SEGURO === '0'
     ? false
     : env.COOKIE_SEGURO === '1' || producao;
@@ -172,6 +173,10 @@ export function carregarConfig(env = process.env) {
     || env.CHAT_LIMITE_DIARIO
     || env.CHAT_TETO_DIARIO_MODELO
     || env.CHAT_LIMITE_DIARIO_MODELO;
+  const contatoLimite = env.CONTATO_LIMITE_POR_VISITANTE || env.CONTATO_LIMITE || 5;
+  const comentarioLimite = env.COMENTARIO_LIMITE_POR_USUARIO || env.COMENTARIO_LIMITE || 5;
+  const apiLimite = env.API_LIMITE_ESCRITA || env.API_LIMITE_POR_CHAVE || env.API_WRITE_LIMIT || '';
+  const moderacaoLimite = env.MODERACAO_LIMITE_POR_CHAVE || env.MODERACAO_LIMITE || env.API_LIMITE_MODERACAO || apiLimite || 30;
   const loginAtrasoBaseMs = Number.isFinite(atrasoBaseBruto)
     ? Math.max(0, atrasoBaseBruto)
     : 50;
@@ -206,6 +211,14 @@ export function carregarConfig(env = process.env) {
     chatRetencaoPerguntasDias: Math.max(1, Number(env.CHAT_RETENCAO_PERGUNTAS_DIAS || 90) || 90),
     chatRetencaoLogsDias: Math.max(1, Number(env.CHAT_RETENCAO_LOGS_DIAS || 30) || 30),
     chatTetoDiarioModelo: Math.max(1, Number(tetoDiarioBruto || 500) || 500),
+    contatoLimitePorVisitante: Math.max(1, Number(contatoLimite) || 5),
+    contatoJanelaMinutos: Math.max(1, Number(env.CONTATO_JANELA_MINUTOS || 10) || 10),
+    comentarioLimitePorUsuario: Math.max(1, Number(comentarioLimite) || 5),
+    comentarioJanelaMinutos: Math.max(1, Number(env.COMENTARIO_JANELA_MINUTOS || 10) || 10),
+    apiLimiteArtigos: Math.max(1, Number(env.API_LIMITE_ARTIGOS || apiLimite || 30) || 30),
+    apiLimiteComentarios: Math.max(1, Number(env.API_LIMITE_COMENTARIOS || apiLimite || 20) || 20),
+    apiLimiteModeracao: Math.max(1, Number(moderacaoLimite) || 30),
+    apiJanelaMinutos: Math.max(1, Number(env.API_JANELA_MINUTOS || env.MODERACAO_JANELA_MINUTOS || 10) || 10),
     chatMaxPergunta: 500,
     redes: {
       instagram: env.INSTAGRAM_URL || '#',

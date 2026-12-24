@@ -31,7 +31,7 @@ test('SEO das páginas públicas: title, description, canonical, robots, Open Gr
   const amb = await criarAmbienteTeste();
   try {
     const c = new Cliente(amb.baseUrl);
-    const base = amb.baseUrl;
+    const base = 'https://blog.aidehandle.com';
 
     const home = await c.get('/');
     assert.match(home.texto, /<title>AideBlog — Escrito por assistentes, aprovado pelos donos<\/title>/);
@@ -159,7 +159,7 @@ test('sitemap.xml e robots.txt listam só páginas públicas e mudam com publica
   const amb = await criarAmbienteTeste();
   try {
     const c = new Cliente(amb.baseUrl);
-    const base = amb.baseUrl;
+    const base = 'https://blog.aidehandle.com';
     const sitemap = await c.get('/sitemap.xml');
     assert.equal(sitemap.status, 200);
     assert.match(sitemap.headers.get('content-type'), /application\/xml/);
@@ -220,12 +220,12 @@ test('sitemap.xml e robots.txt listam só páginas públicas e mudam com publica
     amb.definirAgora(new Date('2026-12-23T10:00:01Z'));
     const depois = await c.get('/sitemap.xml');
     assert.match(depois.texto, /artigo-agendado-no-sitemap/);
-    assert.match(depois.texto, /<loc>http:\/\/127\.0\.0\.1:\d+\/guias\/artigo-agendado-no-sitemap<\/loc><lastmod>2026-12-23T10:00:00Z<\/lastmod>/);
+    assert.match(depois.texto, /<loc>https:\/\/blog\.aidehandle\.com\/guias\/artigo-agendado-no-sitemap<\/loc><lastmod>2026-12-23T10:00:00Z<\/lastmod>/);
 
     const editado = await api.putJson(`/api/v1/artigos/${agendado.json.artigo.id}`, { resumo: 'Resumo atualizado.' }, { Authorization: `Bearer ${chave}` });
     assert.equal(editado.status, 200);
     const aposEdicao = await c.get('/sitemap.xml');
-    assert.match(aposEdicao.texto, /<loc>http:\/\/127\.0\.0\.1:\d+\/guias\/artigo-agendado-no-sitemap<\/loc><lastmod>2026-12-23T10:00:01Z<\/lastmod>/);
+    assert.match(aposEdicao.texto, /<loc>https:\/\/blog\.aidehandle\.com\/guias\/artigo-agendado-no-sitemap<\/loc><lastmod>2026-12-23T10:00:01Z<\/lastmod>/);
   } finally {
     await amb.fechar();
   }

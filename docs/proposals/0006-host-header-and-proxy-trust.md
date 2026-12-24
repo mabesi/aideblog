@@ -1,6 +1,6 @@
 # 0006 — Host header and proxy trust
 
-**Status:** Proposed, not applied. Owner approval required before any code or deployment change.  
+**Status:** Implemented in AB-044 (2026-12-24).
 **Severity:** Medium/Low (canonical/SEO/cache poisoning and link/origin trust manipulation).  
 **Theme:** Absolute URLs are derived from the untrusted `Host` header and `X-Forwarded-Proto` when `SITE_URL` is unset.
 

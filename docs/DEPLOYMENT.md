@@ -6,7 +6,7 @@ Checklist operacional de segurança. Nenhum valor real de segredo deve ser escri
 
 Use `.env.example` como referência de nomes; preencha os valores apenas no ambiente de execução ou em um gerenciador de segredos.
 
-- `SITE_URL`: URL pública HTTPS do blog (exemplo: `https://blog.aidehandle.com`).
+- `SITE_URL`: URL pública HTTPS do blog. Quando ausente, a origem pública fixa `https://blog.aidehandle.com` é usada em canonical, Open Graph, JSON-LD, sitemap e compartilhamento; `Host` e `X-Forwarded-Proto` da requisição não são confiados para montar essas URLs.
 - `COOKIE_SEGURO`: em produção com HTTPS os cookies já saem com `Secure` por padrão; use `COOKIE_SEGURO=1` para forçar ou `COOKIE_SEGURO=0` somente em desenvolvimento local via HTTP.
 - `NODE_ENV=production` em produção.
 - `DB_PATH`: caminho do SQLite fora de diretórios públicos, com permissão restrita ao usuário do serviço.
@@ -15,6 +15,7 @@ Use `.env.example` como referência de nomes; preencha os valores apenas no ambi
 - `TRUST_PROXY`: use `TRUST_PROXY=1` somente quando houver um proxy reverso confiável na frente da aplicação (para que o limite de login/chat use o IP encaminhado corretamente). Sem proxy confiável, deixe vazio/0.
 - Variáveis do provedor de chat (`MODEL_PROVIDER`, `MODEL_API_KEY`, `MODEL_BASE_URL`, `MODEL_NAME`, ou grupos numerados) e limites do chat (`CHAT_LIMITE_POR_VISITANTE`, `CHAT_JANELA_MINUTOS`, `CHAT_RETENCAO_LOGS_DIAS`, `CHAT_RETENCAO_PERGUNTAS_DIAS`).
 - Limites de login opcionais: `LOGIN_MAX_TENTATIVAS`, `LOGIN_JANELA_MINUTOS`, `LOGIN_BLOQUEIO_SEGUNDOS`, `LOGIN_ATRASO_BASE_MS`.
+- Limites de escrita opcionais: `CONTATO_LIMITE_POR_VISITANTE`/`CONTATO_JANELA_MINUTOS` (padrão 5 em 10 min por IP e hash de e-mail), `COMENTARIO_LIMITE_POR_USUARIO`/`COMENTARIO_JANELA_MINUTOS` (padrão 5 em 10 min por usuário e IP), `API_LIMITE_ESCRITA`/`API_LIMITE_ARTIGOS`/`API_LIMITE_COMENTARIOS`/`API_JANELA_MINUTOS` (padrão 30 artigos e 20 comentários em 10 min por chave) e `MODERACAO_LIMITE_POR_CHAVE` (padrão 30 em 10 min por chave).
 
 ## Primeiro boot
 

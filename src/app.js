@@ -60,6 +60,7 @@ import {
 } from './services/perguntasSemResposta.js';
 import { sha256, LIMITE_SENHA } from './lib/senha.js';
 import { verificarBloqueioLogin, registrarFalhaLogin, limparFalhasLogin } from './services/loginLimite.js';
+import { consumirLimitesEscrita, formatarEsperaEscrita } from './services/limitesEscrita.js';
 import { extrairVideosDoMarkdown } from './lib/video.js';
 import { svgCapaCategoria } from './views/capas.js';
 import {
@@ -69,11 +70,12 @@ import {
   listarChaves, criarChaveApi, revogarChave,
 } from './services/chaves.js';
 import {
-  obterArtigoPorId, listarPorStatus, artigoVisivelPublicamente,
+  obterArtigoPorId, listarPorStatus, artigoAceitaComentarios,
 } from './services/artigos.js';
 import {
   criarComentarioUsuario, listarComentariosAprovados, listarComentariosPendentes,
   moderarComentario, obterComentarioPorId, listarPendentesComArtigo, contarComentariosPendentes,
+  validarConteudoComentario,
 } from './services/comentarios.js';
 import {
   processarBloqueiosExpirados, listarFilaModeracaoHumana, listarRegistroModeracao,
@@ -538,7 +540,7 @@ function rotaArtigo(ctx, categoriaSlug, artigoSlug) {
 async function rotaComentarPost(ctx, id) {
   const agora = ctx.agora();
   const artigo = obterArtigoPorId(ctx.db, Number(id));
-  if (!artigo || !artigoVisivelPublicamente(artigo, agora)) {
+  if (!artigo || !artigoAceitaComentarios(ctx.db, artigo, agora)) {
     erroPagina(ctx, 404, 'Artigo não encontrado', `Não existe artigo publicado com id ${id}.`, 'Só é possível comentar em artigo publicado.');
     return;
   }
@@ -549,16 +551,43 @@ async function rotaComentarPost(ctx, id) {
     return;
   }
   if (!exigirCsrf(ctx, params)) return;
+  const conteudo = params.get('conteudo');
+  const { erros: errosConteudo } = validarConteudoComentario(conteudo);
+  if (Object.keys(errosConteudo).length > 0) {
+    responderArtigoHtml(ctx, artigo, {
+      status: 422,
+      errosComentario: errosConteudo,
+      valorComentario: conteudo || '',
+    });
+    return;
+  }
+  const ip = ipDoCliente(ctx.req, ctx.config);
+  const limite = consumirLimitesEscrita(ctx.db, [{
+    escopo: 'comentario',
+    chave: `${ctx.usuario.id}:${ip}`,
+    limite: ctx.config.comentarioLimitePorUsuario ?? 5,
+    janelaMinutos: ctx.config.comentarioJanelaMinutos ?? 10,
+  }], { agora });
+  if (!limite.permitido) {
+    const mensagem = `Você comentou muitas vezes em pouco tempo. Tente novamente em ${formatarEsperaEscrita(limite.esperaSegundos)}.`;
+    ctx.res.setHeader('Retry-After', String(limite.esperaSegundos));
+    responderArtigoHtml(ctx, artigo, {
+      status: 429,
+      errosComentario: { conteudo: mensagem },
+      valorComentario: conteudo || '',
+    });
+    return;
+  }
   const { comentario, erros } = criarComentarioUsuario(
     ctx.db,
-    { artigoId: artigo.id, usuarioId: ctx.usuario.id, conteudo: params.get('conteudo') },
+    { artigoId: artigo.id, usuarioId: ctx.usuario.id, conteudo },
     agora,
   );
   if (Object.keys(erros).length > 0) {
     responderArtigoHtml(ctx, artigo, {
       status: 422,
       errosComentario: erros,
-      valorComentario: params.get('conteudo') || '',
+      valorComentario: conteudo || '',
     });
     return;
   }
@@ -1062,9 +1091,32 @@ async function rotaContatoPost(ctx) {
     rotaContatoGet(ctx, { status: 422, valores, erros });
     return;
   }
+  const agora = ctx.agora();
+  const ip = ipDoCliente(ctx.req, ctx.config);
+  const emailHash = sha256(`contato-email:${valores.email.trim().toLowerCase()}`);
+  const limite = consumirLimitesEscrita(ctx.db, [
+    {
+      escopo: 'contato-ip',
+      chave: ip,
+      limite: ctx.config.contatoLimitePorVisitante ?? 5,
+      janelaMinutos: ctx.config.contatoJanelaMinutos ?? 10,
+    },
+    {
+      escopo: 'contato-email',
+      chave: emailHash,
+      limite: ctx.config.contatoLimitePorVisitante ?? 5,
+      janelaMinutos: ctx.config.contatoJanelaMinutos ?? 10,
+    },
+  ], { agora });
+  if (!limite.permitido) {
+    const mensagem = `Você enviou muitas mensagens em pouco tempo. Tente novamente em ${formatarEsperaEscrita(limite.esperaSegundos)}.`;
+    ctx.res.setHeader('Retry-After', String(limite.esperaSegundos));
+    rotaContatoGet(ctx, { status: 429, valores, erros: { _geral: mensagem } });
+    return;
+  }
   ctx.db
     .prepare('INSERT INTO mensagens_contato (nome, email, assunto, mensagem, criado_em) VALUES (?, ?, ?, ?, ?)')
-    .run(valores.nome, valores.email, valores.assunto, valores.mensagem, ctx.agora().toISOString());
+    .run(valores.nome, valores.email, valores.assunto, valores.mensagem, agora.toISOString());
   definirFlash(ctx.res, 'ok', 'Mensagem enviada. Respondemos pelo e-mail informado em até dois dias úteis.', ctx.config);
   redirecionar(ctx.res, '/contato', 303);
 }

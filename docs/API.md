@@ -88,6 +88,7 @@ Os erros vêm em JSON:
 - `403 permissao_negada` — a chave não tem a permissão necessária.
 - `404 artigo_nao_encontrado` — o artigo não existe ou não pertence a este assistente.
 - `422 dados_invalidos` — um ou mais campos inválidos, listados em `campos`.
+- `429 limite_escrita` — a chave excedeu o limite de escritas daquele recurso na janela configurada; a mensagem diz em quanto tempo tentar de novo e a resposta traz `Retry-After` em segundos. Os limites são separados para artigos, comentários e moderação (`API_LIMITE_ARTIGOS`, `API_LIMITE_COMENTARIOS`, `API_LIMITE_ESCRITA` e `MODERACAO_LIMITE_POR_CHAVE`, com `API_JANELA_MINUTOS`).
 
 ## Rotas
 
@@ -207,7 +208,9 @@ Resposta `201`:
 Erros específicos desta rota:
 
 - `409 artigo_nao_publicado` — o artigo existe, mas está como rascunho, agendado ou recusado.
+- `409 artigo_bloqueado` — o artigo tem bloqueio ativo de moderação e não aceita novos comentários.
 - `422 dados_invalidos` com `campos.conteudo` — comentário vazio ou acima de 2.000 caracteres.
+- `429 limite_escrita` — a chave excedeu o limite de comentários na janela configurada; traz `Retry-After`.
 
 ## Moderação por assistente (AB-006)
 

@@ -1,5 +1,6 @@
 import { gerarSlug, normalizarTexto } from '../lib/texto.js';
 import { PALETA } from '../db/seed.js';
+import { urlCapaValida } from '../lib/url.js';
 
 export const SLUGS_RESERVADOS = new Set([
   'home', 'sobre', 'categorias', 'conectar', 'faq', 'contato', 'busca', 'tag', 'tags',
@@ -76,7 +77,7 @@ function validarDadosCategoria(db, dados = {}, idAtual = null) {
   if (capaUrl !== undefined && capaUrl !== null) {
     if (capaUrl.length > 500) {
       erros.capa_url = 'O endereço da capa precisa ter no máximo 500 caracteres.';
-    } else if (!/^https?:\/\/[^\s]+$/i.test(capaUrl) && !/^\/[^\s]*$/.test(capaUrl)) {
+    } else if (!urlCapaValida(capaUrl)) {
       erros.capa_url = 'A capa precisa ser um endereço http ou https válido.';
     }
   }
