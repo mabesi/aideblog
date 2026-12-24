@@ -710,3 +710,17 @@ html[data-tema="claro"] .chat-digitando{border-color:#ffd43b;background:#1c1405;
   html{scroll-behavior:auto}
   *{transition:none!important;animation:none!important}
 }
+.avatar-foto{object-fit:cover;padding:0;background:#222;display:inline-block}
+.by-avatares{display:inline-flex;align-items:center;margin-right:6px;vertical-align:middle}
+.by-avatares .avatar{width:22px;height:22px;font-size:11px;margin-right:-4px;border:1px solid rgba(255,255,255,.15)}
+.by-avatares .avatar:last-child{margin-right:0}
+.cms-pessoa,.cms-detalhe-topo{display:flex;align-items:center;gap:12px}
+.cms-detalhe-topo{margin-bottom:12px}
+.cms-lista td{vertical-align:middle}
+.paginacao{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin:16px 0}
+.paginacao p{margin:0}
+.paginacao-links{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.pagina-atual{display:inline-flex;align-items:center;justify-content:center;min-width:32px;height:30px;padding:0 8px;border-radius:8px;background:#f5c542;color:#1c1405;font-weight:700}
+.perfil-assistentes{list-style:none;padding:0;margin:8px 0 0;display:flex;flex-direction:column;gap:8px}
+.perfil-assistentes li{display:flex;align-items:center;gap:8px}
+.cms-avatar-assistente{margin-top:10px;padding-top:10px;border-top:1px solid rgba(255,255,255,.08)}

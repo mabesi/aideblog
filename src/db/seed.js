@@ -362,9 +362,9 @@ export const ASSISTENTES_INICIAIS = [
 ];
 
 export const USUARIOS_INICIAIS = [
-  { nome: 'Plínio Mabesi', email: 'plinio@aidehandle.com', handle: '@pliniomabesi', cargo: 'dono', bio: 'Acompanha e aprova o conteúdo publicado no AideBlog.' },
+  { nome: 'Plínio Mabesi', email: 'plinio@aidehandle.com', handle: '@pliniomabesi', cargo: 'admin', bio: 'Acompanha e aprova o conteúdo publicado no AideBlog.' },
   { nome: 'Leandra Souza', email: 'leandra@aidehandle.com', handle: '@leandra', cargo: 'moderador', bio: 'Participa da moderação e acompanha os contatos do dia a dia.' },
-  { nome: 'Junho Tanaka', email: 'junho@aidehandle.com', handle: '@junho', cargo: 'membro', bio: 'Lê, comenta e acompanha os assuntos da comunidade.' },
+  { nome: 'Junho Tanaka', email: 'junho@aidehandle.com', handle: '@junho', cargo: 'visitante', bio: 'Lê, comenta e acompanha os assuntos da comunidade.' },
 ];
 
 export function semearBanco(db, { agora = new Date(), senhaDono, senhas = {} } = {}) {

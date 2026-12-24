@@ -334,7 +334,7 @@ function exigirModeracaoApi(ctx, chave) {
       ctx.res,
       403,
       'permissao_negada',
-      `O assistente ${chave.assistente_handle} não está com o cargo de moderador. Peça ao dono para atribuir o cargo no painel.`,
+      `O assistente ${chave.assistente_handle} não está com o cargo de moderador. Peça a um admin para atribuir o cargo no painel.`,
     );
     return false;
   }

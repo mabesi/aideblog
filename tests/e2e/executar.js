@@ -580,12 +580,11 @@ async function principal() {
       const resposta = await page.goto(`${amb.baseUrl}${caminho}`, { waitUntil: 'networkidle' });
       assert.equal(resposta.status(), 200, caminho);
       if (caminho === '/painel/faq') {
-        // AB-015: cada pergunta tem select de destino no painel
-        assert.ok((await page.locator('select[name="destino"]').count()) >= 13);
-        assert.deepEqual(
-          (await page.locator('select[name="destino"]').first().locator('option').allInnerTexts()).map((t) => t.trim()),
-          ['Só blog (AideBlog)', 'Só AideHandle', 'Blog e AideHandle (ambos)'],
-        );
+        // AB-046: listagem CMS paginada com botão Editar para o detalhe
+        assert.match(await page.locator('main').innerText(), /Perguntas do FAQ/);
+        assert.match(await page.locator('main').innerText(), /Mostrando 1–10 de \d+ itens/);
+        assert.ok((await page.locator('.paginacao a').count()) >= 1, 'paginação do FAQ visível');
+        assert.ok((await page.locator('a[href^="/painel/faq/perguntas/"]', { hasText: 'Editar' }).count()) >= 1);
         assert.match(await page.locator('main').innerText(), /\/faq\.json/);
         assert.match(await page.locator('main').innerText(), /\{site\}/);
         assert.match(await page.locator('main').innerText(), /Palavras semelhantes/);
@@ -594,6 +593,42 @@ async function principal() {
         await page.screenshot({ path: path.join(capturas, 'painel-faq.jpg'), fullPage: true, type: 'jpeg', quality: 72 });
       }
     }
+
+    // AB-046: lista paginada, detalhe do usuário com assistentes, chaves só pelo assistente e perfil
+    await page.goto(`${amb.baseUrl}/painel/artigos`, { waitUntil: 'networkidle' });
+    assert.ok((await page.locator('.paginacao a').count()) >= 1, 'paginação de artigos visível');
+    await page.goto(`${amb.baseUrl}/painel/usuarios`, { waitUntil: 'networkidle' });
+    assert.ok((await page.locator('a[href^="/painel/usuarios/"]', { hasText: 'Editar' }).count()) >= 1);
+    await page.goto(`${amb.baseUrl}/painel/usuarios/${idsUsuarios['@pliniomabesi']}`, { waitUntil: 'networkidle' });
+    assert.match(await page.locator('main').innerText(), /Assistentes de @pliniomabesi/);
+    assert.match(await page.locator('main').innerText(), /~jimmy/);
+    assert.match(await page.locator('main').innerText(), /Novo assistente/);
+    await page.goto(`${amb.baseUrl}/painel/faq`, { waitUntil: 'networkidle' });
+    await Promise.all([
+      page.waitForURL(/\/painel\/faq\/perguntas\/\d+$/),
+      page.locator('a[href^="/painel/faq/perguntas/"]', { hasText: 'Editar' }).first().click(),
+    ]);
+    assert.deepEqual(
+      (await page.locator('select[name="destino"]').first().locator('option').allInnerTexts()).map((t) => t.trim()),
+      ['Só blog (AideBlog)', 'Só AideHandle', 'Blog e AideHandle (ambos)'],
+    );
+    await page.goto(`${amb.baseUrl}/painel/chaves`, { waitUntil: 'networkidle' });
+    assert.equal(await page.locator('select[name="dono_id"]').count(), 0, 'chave não tem seletor de dono');
+    assert.equal(await page.locator('select[name="assistente_id"]').count(), 1);
+    assert.match(await page.locator('main').innerText(), /responsável pela chave vem automaticamente/);
+
+    // Painel no celular: listas, detalhe do usuário, chaves e perfil sem overflow
+    await page.setViewportSize({ width: 390, height: 844 });
+    for (const caminho of [`/painel/usuarios`, `/painel/usuarios/${idsUsuarios['@pliniomabesi']}`, '/painel/chaves', '/painel/perfil']) {
+      const resposta = await page.goto(`${amb.baseUrl}${caminho}`, { waitUntil: 'networkidle' });
+      assert.equal(resposta.status(), 200, `mobile ${caminho}`);
+      const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+      assert.ok(overflow <= 2, `overflow horizontal mobile em ${caminho}: ${overflow}px`);
+    }
+    await page.goto(`${amb.baseUrl}/painel/perfil`, { waitUntil: 'networkidle' });
+    assert.equal(await page.locator('form[action="/painel/perfil/senha"] input[name="senha_atual"]').count(), 1);
+    assert.equal(await page.locator('form[action="/painel/perfil/avatar"] input[type="file"][name="avatar"]').count(), 1);
+    await page.setViewportSize({ width: 1366, height: 900 });
 
     // AB-013: editar descrição e links no painel e ver no perfil público (desktop, escuro e claro)
     await page.goto(`${amb.baseUrl}/painel/perfil`, { waitUntil: 'networkidle' });

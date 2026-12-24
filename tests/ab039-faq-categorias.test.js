@@ -203,15 +203,17 @@ test('AB-039: painel edita categoria e subcategoria por pergunta, com validaçã
     await dono.entrar('plinio@aidehandle.com', 'senha-teste-123');
     const painel = await dono.get('/painel/faq');
     assert.equal(painel.status, 200);
-    assert.match(painel.texto, /name="categoria_id"/);
-    assert.match(painel.texto, /name="subcategoria"/);
-    assert.match(painel.texto, /Categoria<\/label>/);
-    assert.match(painel.texto, /Subcategoria<\/label>/);
     const csrf = painel.texto.match(/name="_csrf" value="([a-f0-9]+)"/)[1];
     const categorias = listarCategorias(amb.db);
     const idLojas = categorias.find((cat) => cat.slug === 'lojas').id;
     const todas = listarFaqAdmin(amb.db).flatMap((g) => g.perguntas);
     const alvo = todas.find((p) => p.pergunta === 'O AideHandle é gratuito? Quanto custa?');
+    const detalhe = await dono.get(`/painel/faq/perguntas/${alvo.id}`);
+    assert.equal(detalhe.status, 200);
+    assert.match(detalhe.texto, /name="categoria_id"/);
+    assert.match(detalhe.texto, /name="subcategoria"/);
+    assert.match(detalhe.texto, /Categoria<\/label>/);
+    assert.match(detalhe.texto, /Subcategoria<\/label>/);
     const base = {
       _csrf: csrf,
       grupo_id: String(alvo.grupo_id),

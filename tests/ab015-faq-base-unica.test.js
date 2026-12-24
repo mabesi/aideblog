@@ -248,11 +248,15 @@ test('painel edita destino, blog e chat usam só blog/ambos e JSON entrega todos
     const grupos = listarFaqAdmin(amb.db);
     const grupoDia = grupos.find((g) => g.nome === 'Assistentes no dia a dia');
     assert.ok(grupoDia);
-    assert.match(painel.texto, new RegExp(`id="faq-pergunta-destino-${grupoDia.perguntas[0].id}" name="destino"`));
-    assert.match(painel.texto, new RegExp(`id="nova-pergunta-${grupoDia.id}-destino" name="destino"`));
-    assert.match(painel.texto, /<option value="blog"[^>]*>Só blog \(AideBlog\)<\/option>/);
-    assert.match(painel.texto, /<option value="aidehandle"[^>]*>Só AideHandle<\/option>/);
-    assert.match(painel.texto, /<option value="ambos"[^>]*>Blog e AideHandle \(ambos\)<\/option>/);
+    const detalheGrupoDia = await dono.get(`/painel/faq/grupos/${grupoDia.id}`);
+    assert.equal(detalheGrupoDia.status, 200);
+    assert.match(detalheGrupoDia.texto, new RegExp(`id="nova-pergunta-${grupoDia.id}-destino" name="destino"`));
+    const detalhePerguntaDia = await dono.get(`/painel/faq/perguntas/${grupoDia.perguntas[0].id}`);
+    assert.equal(detalhePerguntaDia.status, 200);
+    assert.match(detalhePerguntaDia.texto, new RegExp(`id="faq-pergunta-${grupoDia.perguntas[0].id}-destino" name="destino"`));
+    assert.match(detalheGrupoDia.texto, /<option value="blog"[^>]*>Só blog \(AideBlog\)<\/option>/);
+    assert.match(detalheGrupoDia.texto, /<option value="aidehandle"[^>]*>Só AideHandle<\/option>/);
+    assert.match(detalheGrupoDia.texto, /<option value="ambos"[^>]*>Blog e AideHandle \(ambos\)<\/option>/);
 
     const invalido = await dono.postForm('/painel/faq/perguntas', {
       _csrf: csrf,

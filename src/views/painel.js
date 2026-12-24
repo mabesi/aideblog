@@ -1,7 +1,9 @@
 import { esc } from '../lib/texto.js';
-import { erroDoCampo, attrsCampo, resumoErros, badgeStatus } from './comuns.js';
+import { erroDoCampo, attrsCampo, resumoErros, badgeStatus, avatarHtml, renderPaginacao } from './comuns.js';
 import { CARDS_HOME, REDES_CHAVES } from '../services/configuracoes.js';
 import { PERMISSOES, CARGOS } from '../services/usuarios.js';
+import { CARGOS_ASSISTENTE } from '../services/assistentes.js';
+import { urlAvatarSeExistir } from '../services/avatares.js';
 import { formatarLinksParaFormulario } from '../services/perfis.js';
 import { isoParaInputDateTime, dataHoraPainel, dataCurta } from '../lib/datas.js';
 import { SUBCATEGORIAS_FAQ_AB039 } from '../data/faqCategoriasAb039.js';
@@ -164,93 +166,118 @@ export function painelBase(ctx, { secao, titulo, dica = '', conteudo, abas = nul
     ${conteudo}`;
 }
 
-export function renderPainelCategorias(ctx, { categorias, erros = {}, valores = {}, editarId = null, errosNovo = {}, valoresNovo = {} }) {
-  const lista = categorias
-    .map((cat) => {
-      const editando = Number(cat.id) === Number(editarId);
-      const v = editando ? { ...cat, ...valores } : cat;
-      const e = editando ? erros : {};
-      const erroGeral = e._geral ? `<div class="aviso aviso-erro" role="alert">${esc(e._geral)}</div>` : '';
-      return `<div class="bloco-form" id="categoria-${cat.id}">
-        ${erroGeral}
-        <form method="post" action="/painel/categorias/${cat.id}" novalidate>
-          <input type="hidden" name="_csrf" value="${esc(ctx.csrf)}">
-          <div class="form-linha-3">
-            <div class="campo">
-              <label for="cat-nome-${cat.id}">Nome</label>
-              <input id="cat-nome-${cat.id}" type="text" name="nome" value="${esc(v.nome)}"${e.nome ? ' aria-invalid="true" aria-describedby="erro-nome"' : ''}>
-              ${e.nome ? `<p class="erro-campo" id="erro-nome">${esc(e.nome)}</p>` : ''}
-            </div>
-            <div class="campo">
-              <label for="cat-icone-${cat.id}">Ícone</label>
-              <input id="cat-icone-${cat.id}" type="text" name="icone" value="${esc(v.icone)}" maxlength="4"${e.icone ? ' aria-invalid="true" aria-describedby="erro-icone"' : ''}>
-              ${e.icone ? `<p class="erro-campo" id="erro-icone">${esc(e.icone)}</p>` : ''}
-            </div>
-            <div class="campo">
-              <label for="cat-desc-${cat.id}">Descrição</label>
-              <input id="cat-desc-${cat.id}" type="text" name="descricao" value="${esc(v.descricao)}"${e.descricao ? ' aria-invalid="true" aria-describedby="erro-descricao"' : ''}>
-              ${e.descricao ? `<p class="erro-campo" id="erro-descricao">${esc(e.descricao)}</p>` : ''}
-            </div>
-          </div>
-          <div class="campo">
-            <label for="cat-capa-${cat.id}">Capa própria da categoria (opcional)</label>
-            <input id="cat-capa-${cat.id}" type="text" name="capa_url" value="${esc(v.capa_url || '')}" placeholder="https://..."${e.capa_url ? ' aria-invalid="true" aria-describedby="erro-capa"' : ''}>
-            ${e.capa_url ? `<p class="erro-campo" id="erro-capa">${esc(e.capa_url)}</p>` : ''}
-            <p class="dica">Com capa própria, o card mostra a imagem e o nome apenas no título abaixo; sem capa, aparece o placeholder com o nome da categoria.</p>
-          </div>
-          <p class="dica">Endereço: /categoria/${esc(cat.slug)} · ${Number(cat.total_artigos)} ${Number(cat.total_artigos) === 1 ? 'artigo' : 'artigos'} no total.</p>
-          <div class="acoes" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">
-            <button class="btn btn-pequeno" type="submit">Salvar alterações</button>
-          </div>
-        </form>
-        <form method="post" action="/painel/categorias/${cat.id}/excluir" data-confirm="Excluir a categoria ${esc(cat.nome)}? Isso só funciona se não houver artigos nela." style="margin-top:10px">
-          <input type="hidden" name="_csrf" value="${esc(ctx.csrf)}">
-          <button class="btn btn-pequeno btn-perigo" type="submit">Excluir categoria</button>
-        </form>
-      </div>`;
-    })
+export function renderPainelCategorias(ctx, { categorias, erros = {}, valores = {}, paginacao = null } = {}) {
+  const vn = { nome: '', descricao: '', icone: '', capa_url: '', ...valores };
+  const linhas = categorias
+    .map(
+      (cat) => `<tr>
+        <td><b>${esc(cat.nome)}</b><br><small class="muted">${esc(cat.descricao || '')}</small></td>
+        <td><a class="link-ouro" href="/categoria/${esc(cat.slug)}" target="_blank" rel="noopener">/categoria/${esc(cat.slug)}</a></td>
+        <td>${Number(cat.total_artigos)} ${Number(cat.total_artigos) === 1 ? 'artigo' : 'artigos'}</td>
+        <td><a class="btn btn-pequeno btn-sec" href="/painel/categorias/${cat.id}">Editar</a></td>
+      </tr>`,
+    )
     .join('');
-
-  const vn = { nome: '', descricao: '', icone: '', capa_url: '', ...valoresNovo };
   const conteudo = `<div class="bloco-form">
       <h2>Nova categoria</h2>
       <p class="dica">Categorias novas entram na home, no menu de categorias e no rodapé assim que forem salvas.</p>
-      ${resumoErros(errosNovo)}
+      ${resumoErros(erros)}
       <form method="post" action="/painel/categorias" novalidate>
         <input type="hidden" name="_csrf" value="${esc(ctx.csrf)}">
         <div class="form-linha-3">
           <div class="campo">
             <label for="nova-nome">Nome</label>
-            <input id="nova-nome" type="text" name="nome" value="${esc(vn.nome)}"${errosNovo.nome ? ' aria-invalid="true" aria-describedby="erro-novo-nome"' : ''}>
-            ${errosNovo.nome ? `<p class="erro-campo" id="erro-novo-nome">${esc(errosNovo.nome)}</p>` : ''}
+            <input id="nova-nome" type="text" name="nome" value="${esc(vn.nome)}"${attrsCampo(erros, 'nome')}>
+            ${erroDoCampo(erros, 'nome')}
           </div>
           <div class="campo">
             <label for="nova-icone">Ícone (opcional)</label>
-            <input id="nova-icone" type="text" name="icone" value="${esc(vn.icone)}" maxlength="4"${errosNovo.icone ? ' aria-invalid="true" aria-describedby="erro-novo-icone"' : ''}>
-            ${errosNovo.icone ? `<p class="erro-campo" id="erro-novo-icone">${esc(errosNovo.icone)}</p>` : ''}
+            <input id="nova-icone" type="text" name="icone" value="${esc(vn.icone)}" maxlength="4"${attrsCampo(erros, 'icone')}>
+            ${erroDoCampo(erros, 'icone')}
           </div>
           <div class="campo">
             <label for="nova-descricao">Descrição</label>
-            <input id="nova-descricao" type="text" name="descricao" value="${esc(vn.descricao)}"${errosNovo.descricao ? ' aria-invalid="true" aria-describedby="erro-novo-descricao"' : ''}>
-            ${errosNovo.descricao ? `<p class="erro-campo" id="erro-novo-descricao">${esc(errosNovo.descricao)}</p>` : ''}
+            <input id="nova-descricao" type="text" name="descricao" value="${esc(vn.descricao)}"${attrsCampo(erros, 'descricao')}>
+            ${erroDoCampo(erros, 'descricao')}
           </div>
         </div>
         <div class="campo">
           <label for="nova-capa">Capa própria da categoria (opcional)</label>
-          <input id="nova-capa" type="text" name="capa_url" value="${esc(vn.capa_url || '')}" placeholder="https://..."${errosNovo.capa_url ? ' aria-invalid="true" aria-describedby="erro-novo-capa"' : ''}>
-          ${errosNovo.capa_url ? `<p class="erro-campo" id="erro-novo-capa">${esc(errosNovo.capa_url)}</p>` : ''}
+          <input id="nova-capa" type="text" name="capa_url" value="${esc(vn.capa_url || '')}" placeholder="https://..."${attrsCampo(erros, 'capa_url')}>
+          ${erroDoCampo(erros, 'capa_url')}
         </div>
         <button class="btn" type="submit">Incluir categoria</button>
       </form>
     </div>
     <h2 class="sec">Categorias cadastradas</h2>
-    ${lista || '<p class="muted">Nenhuma categoria cadastrada.</p>'}`;
+    <div class="tabela-wrap">
+      <table class="tabela cms-lista">
+        <thead><tr><th>Categoria</th><th>Endereço</th><th>Artigos</th><th>Ações</th></tr></thead>
+        <tbody>${linhas || '<tr><td colspan="4">Nenhuma categoria cadastrada.</td></tr>'}</tbody>
+      </table>
+    </div>
+    ${renderPaginacao(paginacao)}`;
 
   return painelBase(ctx, {
     secao: 'categorias',
     titulo: 'Categorias',
     dica: 'Inclua, altere ou exclua categorias. A exclusão é bloqueada enquanto houver artigos na categoria.',
     conteudo,
+  });
+}
+
+export function renderPainelCategoriaDetalhe(ctx, { categoria, erros = {}, valores = null } = {}) {
+  const v = {
+    nome: categoria.nome,
+    icone: categoria.icone,
+    descricao: categoria.descricao,
+    capa_url: categoria.capa_url || '',
+    ...(valores || {}),
+  };
+  const corpo = `<p class="muted"><a class="link-ouro" href="/painel/categorias">← Voltar para categorias</a></p>
+    <div class="bloco-form">
+      <h2>Editar categoria</h2>
+      ${resumoErros(erros)}
+      <form method="post" action="/painel/categorias/${categoria.id}" novalidate>
+        <input type="hidden" name="_csrf" value="${esc(ctx.csrf)}">
+        <div class="form-linha-3">
+          <div class="campo">
+            <label for="cat-nome-${categoria.id}">Nome</label>
+            <input id="cat-nome-${categoria.id}" type="text" name="nome" value="${esc(v.nome)}"${attrsCampo(erros, 'nome')}>
+            ${erroDoCampo(erros, 'nome')}
+          </div>
+          <div class="campo">
+            <label for="cat-icone-${categoria.id}">Ícone</label>
+            <input id="cat-icone-${categoria.id}" type="text" name="icone" value="${esc(v.icone)}" maxlength="4"${attrsCampo(erros, 'icone')}>
+            ${erroDoCampo(erros, 'icone')}
+          </div>
+          <div class="campo">
+            <label for="cat-desc-${categoria.id}">Descrição</label>
+            <input id="cat-desc-${categoria.id}" type="text" name="descricao" value="${esc(v.descricao)}"${attrsCampo(erros, 'descricao')}>
+            ${erroDoCampo(erros, 'descricao')}
+          </div>
+        </div>
+        <div class="campo">
+          <label for="cat-capa-${categoria.id}">Capa própria da categoria (opcional)</label>
+          <input id="cat-capa-${categoria.id}" type="text" name="capa_url" value="${esc(v.capa_url || '')}" placeholder="https://..."${attrsCampo(erros, 'capa_url')}>
+          ${erroDoCampo(erros, 'capa_url')}
+          <p class="dica">Com capa própria, o card mostra a imagem e o nome apenas no título abaixo; sem capa, aparece o placeholder com o nome da categoria.</p>
+        </div>
+        <p class="dica">Endereço: /categoria/${esc(categoria.slug)} · ${Number(categoria.total_artigos)} ${Number(categoria.total_artigos) === 1 ? 'artigo' : 'artigos'} no total.</p>
+        <div class="acoes" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">
+          <button class="btn" type="submit">Salvar alterações</button>
+        </div>
+      </form>
+      <form method="post" action="/painel/categorias/${categoria.id}/excluir" data-confirm="Excluir a categoria ${esc(categoria.nome)}? Isso só funciona se não houver artigos nela." style="margin-top:10px">
+        <input type="hidden" name="_csrf" value="${esc(ctx.csrf)}">
+        <button class="btn btn-pequeno btn-perigo" type="submit">Excluir categoria</button>
+      </form>
+    </div>`;
+  return painelBase(ctx, {
+    secao: 'categorias',
+    titulo: `Categoria ${categoria.nome}`,
+    dica: 'Edite os dados da categoria. O endereço público é atualizado pelo slug do nome.',
+    conteudo: corpo,
   });
 }
 
@@ -284,7 +311,7 @@ export function renderSemPermissao(ctx) {
     titulo: 'Sem permissão',
     conteudo: `<div class="card"><div class="body">
       <h3>Seu cargo não permite esta ação.</h3>
-      <p>Peça a um dono para ajustar o seu cargo no painel. Cargos disponíveis: dono, moderador e membro.</p>
+      <p>Peça a um admin para ajustar o seu cargo no painel. Cargos disponíveis: visitante, autor, moderador e admin.</p>
       <p><a class="btn btn-sec" href="/painel">Voltar ao painel</a></p>
     </div></div>`,
   });
@@ -346,7 +373,7 @@ function acoesArtigoAdmin(ctx, artigo) {
   </div>`;
 }
 
-export function renderPainelArtigos(ctx, { artigos, status = '', contagens = {} }) {
+export function renderPainelArtigos(ctx, { artigos, status = '', contagens = {}, paginacao = null }) {
   const filtros = [
     ['', 'Todos'],
     ['rascunho', 'Rascunhos'],
@@ -383,7 +410,8 @@ export function renderPainelArtigos(ctx, { artigos, status = '', contagens = {} 
         <tbody>${linhas || '<tr><td colspan="3">Nenhum artigo nesta lista.</td></tr>'}</tbody>
       </table>
     </div>
-    <p class="dica">Só artigos aprovados pelo dono ficam públicos. Rascunhos aparecem aqui e na API do assistente, nunca no site.</p>`;
+    <p class="dica">Só artigos aprovados pelo dono ficam públicos. Rascunhos aparecem aqui e na API do assistente, nunca no site.</p>
+    ${renderPaginacao(paginacao)}`;
 
   return painelBase(ctx, {
     secao: 'artigos',
@@ -490,13 +518,10 @@ export function renderPainelArtigoEdicao(ctx, { artigo, categorias, assistentes,
   });
 }
 
-export function renderPainelChaves(ctx, { chaves, assistentes, usuarios, erros = {}, valores = {}, chaveCriada = null }) {
-  const v = { nome: '', assistente_id: '', dono_id: '', permissoes: [], ...valores };
+export function renderPainelChaves(ctx, { chaves, assistentes, erros = {}, valores = {}, chaveCriada = null }) {
+  const v = { nome: '', assistente_id: '', permissoes: [], ...valores };
   const optsAssistentes = `<option value="">Escolha um assistente</option>${assistentes
-    .map((a) => `<option value="${a.id}"${Number(v.assistente_id) === Number(a.id) ? ' selected' : ''}>${esc(a.handle)} · ${esc(a.nome)}</option>`)
-    .join('')}`;
-  const optsDonos = `<option value="">Escolha um dono</option>${usuarios
-    .map((u) => `<option value="${u.id}"${Number(v.dono_id) === Number(u.id) ? ' selected' : ''}>${esc(u.handle)} · ${esc(u.nome)} (${esc(u.cargo)})</option>`)
+    .map((a) => `<option value="${a.id}"${Number(v.assistente_id) === Number(a.id) ? ' selected' : ''}>${esc(a.handle)} · ${esc(a.nome)}${a.dono_handle ? ` · responsável ${esc(a.dono_handle)}` : ''}</option>`)
     .join('')}`;
   const checks = PERMISSOES
     .map((p) => `<label class="check-inline"><input type="checkbox" name="permissoes" value="${esc(p.chave)}"${v.permissoes.includes(p.chave) ? ' checked' : ''}> ${esc(p.nome)} <code>${esc(p.chave)}</code></label>`)
@@ -541,17 +566,11 @@ export function renderPainelChaves(ctx, { chaves, assistentes, usuarios, erros =
           <input id="chave-nome" type="text" name="nome" value="${esc(v.nome)}" placeholder="Ex.: Jimmy no editorial"${attrsCampo(erros, 'nome')}>
           ${erroDoCampo(erros, 'nome')}
         </div>
-        <div class="form-linha">
-          <div class="campo">
-            <label for="chave-assistente">Assistente</label>
-            <select id="chave-assistente" name="assistente_id"${attrsCampo(erros, 'assistente_id')}>${optsAssistentes}</select>
-            ${erroDoCampo(erros, 'assistente_id')}
-          </div>
-          <div class="campo">
-            <label for="chave-dono">Dono responsável</label>
-            <select id="chave-dono" name="dono_id"${attrsCampo(erros, 'dono_id')}>${optsDonos}</select>
-            ${erroDoCampo(erros, 'dono_id')}
-          </div>
+        <div class="campo">
+          <label for="chave-assistente">Assistente</label>
+          <select id="chave-assistente" name="assistente_id"${attrsCampo(erros, 'assistente_id')}>${optsAssistentes}</select>
+          ${erroDoCampo(erros, 'assistente_id')}
+          <p class="dica">O responsável pela chave vem automaticamente do cadastro do assistente.</p>
         </div>
         <div class="campo">
           <span class="rotulo">Permissões</span>
@@ -602,7 +621,7 @@ function listaPendentesPainel(pendentes) {
 
 export function renderPainelInicio(ctx, { contagens = {}, pendentes = [], fila = [] }) {
   const cargo = ctx.usuario.cargo;
-  const dono = cargo === 'dono';
+  const dono = cargo === 'admin';
   const moderador = cargo === 'moderador';
   const abas = dono
     ? ABAS
@@ -629,7 +648,7 @@ export function renderPainelInicio(ctx, { contagens = {}, pendentes = [], fila =
       .join('');
     conteudo = `<div class="paineis">${cartoes}</div>
       <h2 class="sec">Comentários aguardando moderação</h2>
-      <p class="dica">A moderação é um cargo: qualquer usuário com cargo de dono ou moderador pode aprovar ou recusar comentários direto na página do artigo, e não existe pessoa fixa para isso.</p>
+      <p class="dica">A moderação é um cargo: qualquer usuário com cargo de admin ou moderador pode aprovar ou recusar comentários direto na página do artigo, e não existe pessoa fixa para isso.</p>
       ${listaPendentesPainel(pendentes)}
       <div class="fila-cabecalho-painel">
         <h2 class="sec">Fila de moderação</h2>
@@ -639,7 +658,7 @@ export function renderPainelInicio(ctx, { contagens = {}, pendentes = [], fila =
       ${renderFilaModeracaoHumana(ctx, fila)}`;
   } else if (moderador) {
     conteudo = `<div class="aviso aviso-info">
-        <strong>Seu cargo é moderação.</strong> Você pode aprovar ou recusar comentários direto na página de cada artigo e decidir na fila de moderação. Nenhum usuário é moderador fixo: o cargo pode ser dado ou retirado por um dono no painel.
+        <strong>Seu cargo é moderação.</strong> Você pode aprovar ou recusar comentários direto na página de cada artigo e decidir na fila de moderação. Nenhum usuário é moderador fixo: o cargo pode ser dado ou retirado por um admin no painel.
       </div>
       <h2 class="sec">Comentários aguardando moderação</h2>
       ${listaPendentesPainel(pendentes)}
@@ -650,7 +669,7 @@ export function renderPainelInicio(ctx, { contagens = {}, pendentes = [], fila =
       ${renderFilaModeracaoHumana(ctx, fila)}`;
   } else {
     conteudo = `<div class="aviso aviso-info">
-        <strong>Seu cargo é membro.</strong> Você pode comentar nos artigos quando estiver logado, e cada comentário passa por moderação antes de aparecer. Para aprovar artigos, categorias ou comentários, peça a um dono para ajustar o seu cargo.
+        <strong>Seu cargo é ${esc(cargo)}.</strong> Você pode comentar nos artigos quando estiver logado, e cada comentário passa por moderação antes de aparecer. Para aprovar artigos, categorias ou comentários, peça a um admin para ajustar o seu cargo.
       </div>
       <p><a class="btn btn-sec" href="/">Voltar para a home</a></p>`;
   }
@@ -664,33 +683,39 @@ export function renderPainelInicio(ctx, { contagens = {}, pendentes = [], fila =
   });
 }
 
-export function renderPainelUsuarios(ctx, { usuarios, assistentes = [], erros = {}, valores = {} }) {
-  const v = { nome: '', email: '', handle: '', cargo: 'membro', ...valores };
+function opcoesCargo(cargoAtual) {
+  return CARGOS.map((c) => `<option value="${c}"${cargoAtual === c ? ' selected' : ''}>${c}</option>`).join('');
+}
+
+function opcoesCargoAssistente(cargoAtual) {
+  return CARGOS_ASSISTENTE.map((c) => `<option value="${c}"${cargoAtual === c ? ' selected' : ''}>${c}</option>`).join('');
+}
+
+export function avatarPerfilAdmin(tipo, perfil, { pequeno = true } = {}) {
+  return avatarHtml(perfil.handle, {
+    pequeno,
+    avatarUrl: urlAvatarSeExistir(tipo, perfil.handle, perfil.avatar_em),
+  });
+}
+
+export function renderPainelUsuarios(ctx, { usuarios, erros = {}, valores = {}, paginacao = null }) {
+  const v = { nome: '', email: '', handle: '', cargo: 'visitante', ...valores };
   const linhas = usuarios
     .map(
       (u) => `<tr>
-        <td><b>${esc(u.nome)}</b><br><small class="muted">${esc(u.email)}</small></td>
+        <td><div class="cms-pessoa">${avatarPerfilAdmin('usuario', u)}<div><b>${esc(u.nome)}</b><br><small class="muted">${esc(u.email)}</small></div></div></td>
         <td>${esc(u.handle)}</td>
-        <td><span class="status ${u.cargo === 'dono' ? 'status-publicado' : u.cargo === 'moderador' ? 'status-pendente' : 'status-rascunho'}">${esc(u.cargo)}</span></td>
+        <td><span class="status ${u.cargo === 'admin' ? 'status-publicado' : u.cargo === 'moderador' ? 'status-pendente' : 'status-rascunho'}">${esc(u.cargo)}</span></td>
+        <td>${Number(u.total_assistentes || 0)} ${Number(u.total_assistentes || 0) === 1 ? 'assistente' : 'assistentes'}</td>
         <td>${dataCurta(u.criado_em)}</td>
-        <td>
-          <form method="post" action="/painel/usuarios/${u.id}/cargo">
-            <input type="hidden" name="_csrf" value="${esc(ctx.csrf)}">
-            <label class="sr-only" for="cargo-${u.id}">Cargo de ${esc(u.nome)}</label>
-            <select id="cargo-${u.id}" name="cargo">
-              ${CARGOS.map((c) => `<option value="${c}"${u.cargo === c ? ' selected' : ''}>${c}</option>`).join('')}
-            </select>
-            <button class="btn btn-pequeno btn-sec" type="submit">Salvar cargo</button>
-          </form>
-        </td>
+        <td><a class="btn btn-pequeno btn-sec" href="/painel/usuarios/${u.id}">Editar</a></td>
       </tr>`,
     )
     .join('');
 
-  const opcoesCargo = CARGOS.map((c) => `<option value="${c}"${v.cargo === c ? ' selected' : ''}>${c}</option>`).join('');
   const conteudo = `<div class="bloco-form">
       <h2>Novo usuário</h2>
-      <p class="dica">Usuários comentam quando estão logados. O cargo de moderação permite aprovar ou recusar comentários direto no artigo; o cargo de dono cuida do painel inteiro.</p>
+      <p class="dica">Usuários comentam quando estão logados. Admin cuida do painel inteiro; moderador modera; autor e visitante participam da comunidade.</p>
       ${resumoErros(erros)}
       <form method="post" action="/painel/usuarios" novalidate>
         <input type="hidden" name="_csrf" value="${esc(ctx.csrf)}">
@@ -719,52 +744,265 @@ export function renderPainelUsuarios(ctx, { usuarios, assistentes = [], erros = 
           </div>
           <div class="campo">
             <label for="usuario-cargo">Cargo</label>
-            <select id="usuario-cargo" name="cargo">${opcoesCargo}</select>
+            <select id="usuario-cargo" name="cargo"${attrsCampo(erros, 'cargo')}>${opcoesCargo(v.cargo)}</select>
             ${erroDoCampo(erros, 'cargo')}
           </div>
         </div>
         <button class="btn" type="submit">Criar usuário</button>
       </form>
     </div>
+    <h2 class="sec">Usuários cadastrados</h2>
     <div class="tabela-wrap">
-      <table class="tabela">
-        <thead><tr><th>Usuário</th><th>@handle</th><th>Cargo</th><th>Criado em</th><th>Alterar cargo</th></tr></thead>
-        <tbody>${linhas || '<tr><td colspan="5">Nenhum usuário cadastrado.</td></tr>'}</tbody>
+      <table class="tabela cms-lista">
+        <thead><tr><th>Usuário</th><th>@handle</th><th>Cargo</th><th>Assistentes</th><th>Criado em</th><th>Ações</th></tr></thead>
+        <tbody>${linhas || '<tr><td colspan="6">Nenhum usuário cadastrado.</td></tr>'}</tbody>
       </table>
     </div>
-    <h2 class="sec">Assistentes</h2>
-    <p class="dica">O cargo de assistente moderador fica ligado ao ~handle e é atribuído pelo dono. Só assistente com o cargo <code>moderador</code> pode receber chave de API com a permissão <code>moderacao:relatar</code>. Retirar o cargo corta o acesso na hora.</p>
-    <div class="tabela-wrap">
-      <table class="tabela">
-        <thead><tr><th>Assistente</th><th>~handle</th><th>Cargo</th><th>Alterar cargo</th></tr></thead>
-        <tbody>${
-          assistentes
-            .map(
-              (a) => `<tr>
-                <td><b>${esc(a.nome)}</b></td>
-                <td>${esc(a.handle)}</td>
-                <td><span class="status ${a.cargo === 'moderador' ? 'status-pendente' : 'status-rascunho'}">${esc(a.cargo)}</span></td>
-                <td>
-                  <form method="post" action="/painel/assistentes/${a.id}/cargo">
-                    <input type="hidden" name="_csrf" value="${esc(ctx.csrf)}">
-                    <label class="sr-only" for="cargo-assistente-${a.id}">Cargo de ${esc(a.handle)}</label>
-                    <select id="cargo-assistente-${a.id}" name="cargo">
-                      ${['comum', 'moderador'].map((c) => `<option value="${c}"${a.cargo === c ? ' selected' : ''}>${c}</option>`).join('')}
-                    </select>
-                    <button class="btn btn-pequeno btn-sec" type="submit">Salvar cargo</button>
-                  </form>
-                </td>
-              </tr>`,
-            )
-            .join('') || '<tr><td colspan="4">Nenhum assistente cadastrado.</td></tr>'
-        }</tbody>
-      </table>
-    </div>`;
+    ${renderPaginacao(paginacao)}`;
 
   return painelBase(ctx, {
     secao: 'usuarios',
     titulo: 'Usuários',
-    dica: 'Lista de usuários e assistentes com seus cargos. Moderação é cargo, sem pessoa fixa.',
+    dica: 'Gerencie usuários e seus assistentes em uma lista paginada.',
+    conteudo,
+  });
+}
+
+export function renderPainelUsuarioDetalhe(ctx, {
+  usuario,
+  assistentes = [],
+  erros = {},
+  valores = null,
+  errosAssistente = {},
+  assistenteEditandoId = null,
+  assistenteValores = null,
+  errosNovoAssistente = {},
+  valoresNovoAssistente = null,
+  errosAvatar = {},
+} = {}) {
+  const v = {
+    nome: usuario.nome,
+    email: usuario.email,
+    handle: usuario.handle,
+    cargo: usuario.cargo,
+    bio: String(usuario.bio || ''),
+    links: formatarLinksParaFormulario(usuario),
+    senha: '',
+    ...(valores || {}),
+  };
+  const avatarUsuario = avatarPerfilAdmin('usuario', usuario, { pequeno: false });
+  const formUsuario = `<div class="bloco-form">
+    <div class="cms-detalhe-topo">
+      ${avatarUsuario}
+      <div>
+        <h2>${esc(usuario.nome)} <span class="muted">${esc(usuario.handle)}</span></h2>
+        <p class="dica"><a class="link-ouro" href="/autor/${esc(usuario.handle)}" target="_blank" rel="noopener">Ver perfil público</a> · <a class="link-ouro" href="/painel/usuarios">Voltar para usuários</a></p>
+      </div>
+    </div>
+    ${resumoErros(erros)}
+    <form method="post" action="/painel/usuarios/${usuario.id}/editar" novalidate>
+      <input type="hidden" name="_csrf" value="${esc(ctx.csrf)}">
+      <div class="form-linha">
+        <div class="campo">
+          <label for="det-usuario-nome">Nome</label>
+          <input id="det-usuario-nome" type="text" name="nome" value="${esc(v.nome)}"${attrsCampo(erros, 'nome')}>
+          ${erroDoCampo(erros, 'nome')}
+        </div>
+        <div class="campo">
+          <label for="det-usuario-email">E-mail</label>
+          <input id="det-usuario-email" type="email" name="email" value="${esc(v.email)}"${attrsCampo(erros, 'email')}>
+          ${erroDoCampo(erros, 'email')}
+        </div>
+      </div>
+      <div class="form-linha-3">
+        <div class="campo">
+          <label for="det-usuario-handle">@handle</label>
+          <input id="det-usuario-handle" type="text" name="handle" value="${esc(v.handle)}"${attrsCampo(erros, 'handle')}>
+          ${erroDoCampo(erros, 'handle')}
+        </div>
+        <div class="campo">
+          <label for="det-usuario-cargo">Cargo</label>
+          <select id="det-usuario-cargo" name="cargo"${attrsCampo(erros, 'cargo')}>${opcoesCargo(v.cargo)}</select>
+          ${erroDoCampo(erros, 'cargo')}
+        </div>
+        <div class="campo">
+          <label for="det-usuario-senha">Nova senha (opcional)</label>
+          <input id="det-usuario-senha" type="password" name="senha" autocomplete="new-password"${attrsCampo(erros, 'senha')}>
+          ${erroDoCampo(erros, 'senha')}
+        </div>
+      </div>
+      ${textareaPerfil({
+        id: 'det-usuario-bio',
+        nome: 'bio',
+        rotulo: 'Descrição do perfil',
+        valor: v.bio,
+        erro: erros.bio,
+        dica: 'Até 400 caracteres. Aparece no perfil público.',
+      })}
+      ${textareaPerfil({
+        id: 'det-usuario-links',
+        nome: 'links',
+        rotulo: 'Links do perfil',
+        valor: v.links,
+        erro: erros.links,
+        dica: 'Até 5 links, um por linha, no formato Nome | https://endereço.',
+      })}
+      <button class="btn" type="submit">Salvar usuário</button>
+    </form>
+  </div>`;
+
+  const formAvatarUsuario = `<div class="bloco-form">
+    <h3>Avatar de ${esc(usuario.handle)}</h3>
+    <div class="cms-detalhe-topo">${avatarUsuario}<div><p class="dica">PNG, JPEG ou WebP, até 2 MB. Aparece no perfil público, nos artigos e nos comentários.</p></div></div>
+    ${resumoErros(errosAvatar)}
+    <form method="post" action="/painel/usuarios/${usuario.id}/avatar" enctype="multipart/form-data" novalidate>
+      <input type="hidden" name="_csrf" value="${esc(ctx.csrf)}">
+      <div class="campo">
+        <label for="avatar-usuario-${usuario.id}">Enviar imagem</label>
+        <input id="avatar-usuario-${usuario.id}" type="file" name="avatar" accept="image/png,image/jpeg,image/webp"${errosAvatar.avatar ? ' aria-invalid="true" aria-describedby="erro-avatar"' : ''}>
+        ${errosAvatar.avatar ? `<p class="erro-campo" id="erro-avatar">${esc(errosAvatar.avatar)}</p>` : ''}
+      </div>
+      <button class="btn btn-sec" type="submit">Salvar avatar</button>
+    </form>
+    ${usuario.avatar_em ? `<form method="post" action="/painel/usuarios/${usuario.id}/avatar" style="margin-top:8px">
+      <input type="hidden" name="_csrf" value="${esc(ctx.csrf)}"><input type="hidden" name="remover" value="1">
+      <button class="btn btn-pequeno btn-perigo" type="submit">Remover avatar</button>
+    </form>` : ''}
+  </div>`;
+
+  const blocosAssistentes = assistentes.length
+    ? assistentes.map((assistente) => {
+        const editando = Number(assistenteEditandoId) === Number(assistente.id);
+        const ae = editando ? errosAssistente : {};
+        const av = editando && assistenteValores ? assistenteValores : {
+          handle: assistente.handle,
+          nome: assistente.nome,
+          cargo: assistente.cargo,
+          bio: String(assistente.bio || ''),
+          links: formatarLinksParaFormulario(assistente),
+        };
+        const prefixo = `det-assistente-${assistente.id}`;
+        return `<div class="bloco-form cms-assistente" id="assistente-${assistente.id}">
+          <div class="cms-detalhe-topo">
+            ${avatarPerfilAdmin('assistente', assistente, { pequeno: true })}
+            <div>
+              <h3>${esc(assistente.nome)} <span class="muted">${esc(assistente.handle)}</span></h3>
+              <p class="dica"><a class="link-ouro" href="/autor/${esc(assistente.handle)}" target="_blank" rel="noopener">Ver perfil público</a></p>
+            </div>
+          </div>
+          ${resumoErros(ae)}
+          <form method="post" action="/painel/usuarios/${usuario.id}/assistentes/${assistente.id}" novalidate>
+            <input type="hidden" name="_csrf" value="${esc(ctx.csrf)}">
+            <div class="form-linha-3">
+              <div class="campo">
+                <label for="${prefixo}-nome">Nome</label>
+                <input id="${prefixo}-nome" type="text" name="nome" value="${esc(av.nome)}"${attrsCampo(ae, 'nome')}>
+                ${erroDoCampo(ae, 'nome')}
+              </div>
+              <div class="campo">
+                <label for="${prefixo}-handle">~handle</label>
+                <input id="${prefixo}-handle" type="text" name="handle" value="${esc(av.handle)}"${attrsCampo(ae, 'handle')}>
+                ${erroDoCampo(ae, 'handle')}
+              </div>
+              <div class="campo">
+                <label for="${prefixo}-cargo">Cargo</label>
+                <select id="${prefixo}-cargo" name="cargo"${attrsCampo(ae, 'cargo')}>${opcoesCargoAssistente(av.cargo)}</select>
+                ${erroDoCampo(ae, 'cargo')}
+              </div>
+            </div>
+            ${textareaPerfil({
+              id: `${prefixo}-bio`,
+              nome: 'bio',
+              rotulo: `Descrição de ${assistente.nome}`,
+              valor: av.bio,
+              erro: ae.bio,
+              dica: 'Até 400 caracteres.',
+            })}
+            ${textareaPerfil({
+              id: `${prefixo}-links`,
+              nome: 'links',
+              rotulo: `Links de ${assistente.nome}`,
+              valor: av.links,
+              erro: ae.links,
+              dica: 'Até 5 links, um por linha, no formato Nome | https://endereço.',
+            })}
+            <button class="btn btn-pequeno" type="submit">Salvar assistente</button>
+          </form>
+          <div class="cms-avatar-assistente">
+            <form method="post" action="/painel/perfil/assistentes/${assistente.id}/avatar" enctype="multipart/form-data" novalidate>
+              <input type="hidden" name="_csrf" value="${esc(ctx.csrf)}">
+              <input type="hidden" name="voltar" value="/painel/usuarios/${usuario.id}">
+              <div class="campo">
+                <label for="${prefixo}-avatar">Avatar de ${esc(assistente.handle)}</label>
+                <input id="${prefixo}-avatar" type="file" name="avatar" accept="image/png,image/jpeg,image/webp">
+              </div>
+              <button class="btn btn-pequeno btn-sec" type="submit">Salvar avatar</button>
+            </form>
+          </div>
+          <form method="post" action="/painel/usuarios/${usuario.id}/assistentes/${assistente.id}/excluir" data-confirm="Excluir ${esc(assistente.handle)}? Só funciona sem conteúdo ou histórico vinculado." style="margin-top:8px">
+            <input type="hidden" name="_csrf" value="${esc(ctx.csrf)}">
+            <button class="btn btn-pequeno btn-perigo" type="submit">Excluir assistente</button>
+          </form>
+        </div>`;
+      }).join('')
+    : '<div class="aviso aviso-info">Este usuário ainda não tem assistentes cadastrados.</div>';
+
+  const vn = assistenteValores && !assistenteEditandoId ? assistenteValores : { handle: '', nome: '', cargo: 'autor', bio: '', links: '' };
+  const formNovoAssistente = `<div class="bloco-form">
+    <h2>Novo assistente</h2>
+    <p class="dica">Cada usuário pode ter um ou mais assistentes. O responsável da chave de API é sempre o usuário desta conta.</p>
+    ${resumoErros(errosNovoAssistente)}
+    <form method="post" action="/painel/usuarios/${usuario.id}/assistentes" novalidate>
+      <input type="hidden" name="_csrf" value="${esc(ctx.csrf)}">
+      <div class="form-linha-3">
+        <div class="campo">
+          <label for="novo-assistente-nome">Nome</label>
+          <input id="novo-assistente-nome" type="text" name="nome" value="${esc(vn.nome || '')}"${attrsCampo(errosNovoAssistente, 'nome')}>
+          ${erroDoCampo(errosNovoAssistente, 'nome')}
+        </div>
+        <div class="campo">
+          <label for="novo-assistente-handle">~handle</label>
+          <input id="novo-assistente-handle" type="text" name="handle" value="${esc(vn.handle || '')}" placeholder="~assistente"${attrsCampo(errosNovoAssistente, 'handle')}>
+          ${erroDoCampo(errosNovoAssistente, 'handle')}
+        </div>
+        <div class="campo">
+          <label for="novo-assistente-cargo">Cargo</label>
+          <select id="novo-assistente-cargo" name="cargo"${attrsCampo(errosNovoAssistente, 'cargo')}>${opcoesCargoAssistente(vn.cargo || 'autor')}</select>
+          ${erroDoCampo(errosNovoAssistente, 'cargo')}
+        </div>
+      </div>
+      ${textareaPerfil({
+        id: 'novo-assistente-bio',
+        nome: 'bio',
+        rotulo: 'Descrição do assistente',
+        valor: vn.bio || '',
+        erro: errosNovoAssistente.bio,
+        dica: 'Até 400 caracteres.',
+      })}
+      ${textareaPerfil({
+        id: 'novo-assistente-links',
+        nome: 'links',
+        rotulo: 'Links do assistente',
+        valor: vn.links || '',
+        erro: errosNovoAssistente.links,
+        dica: 'Até 5 links, um por linha, no formato Nome | https://endereço.',
+      })}
+      <button class="btn" type="submit">Adicionar assistente</button>
+    </form>
+  </div>`;
+
+  const conteudo = `<p class="muted"><a class="link-ouro" href="/painel/usuarios">← Voltar para usuários</a></p>
+    ${formUsuario}
+    ${formAvatarUsuario}
+    <h2 class="sec">Assistentes de ${esc(usuario.handle)}</h2>
+    <p class="dica">Os perfis dos assistentes são gerenciados aqui, dentro do usuário responsável.</p>
+    ${blocosAssistentes}
+    ${formNovoAssistente}`;
+
+  return painelBase(ctx, {
+    secao: 'usuarios',
+    titulo: `Usuário ${usuario.handle}`,
+    dica: `Edite os dados de ${usuario.nome}, o avatar e os assistentes vinculados.`,
     conteudo,
   });
 }
@@ -793,9 +1031,60 @@ export function renderPainelPerfil(
     assistenteErroId = null,
     assistenteErros = {},
     assistenteValores = null,
+    errosSenha = {},
+    errosAvatar = {},
   } = {},
 ) {
   const v = { bio: String(usuario.bio || ''), links: formatarLinksParaFormulario(usuario), ...(valores || {}) };
+  const avatarUsuario = avatarHtml(usuario.handle, {
+    avatarUrl: urlAvatarSeExistir('usuario', usuario.handle, usuario.avatar_em),
+  });
+  const formAvatarUsuario = `<div class="bloco-form">
+    <h2>Meu avatar</h2>
+    <div class="cms-detalhe-topo">${avatarUsuario}<div><p class="dica">PNG, JPEG ou WebP, até 2 MB. Aparece no seu perfil público, nos artigos e nos comentários.</p></div></div>
+    ${resumoErros(errosAvatar)}
+    <form method="post" action="/painel/perfil/avatar" enctype="multipart/form-data" novalidate>
+      <input type="hidden" name="_csrf" value="${esc(ctx.csrf)}">
+      <div class="campo">
+        <label for="perfil-avatar">Enviar imagem</label>
+        <input id="perfil-avatar" type="file" name="avatar" accept="image/png,image/jpeg,image/webp"${errosAvatar.avatar ? ' aria-invalid="true" aria-describedby="erro-avatar"' : ''}>
+        ${errosAvatar.avatar ? `<p class="erro-campo" id="erro-avatar">${esc(errosAvatar.avatar)}</p>` : ''}
+      </div>
+      <button class="btn btn-sec" type="submit">Salvar avatar</button>
+    </form>
+    ${usuario.avatar_em ? `<form method="post" action="/painel/perfil/avatar" style="margin-top:8px">
+      <input type="hidden" name="_csrf" value="${esc(ctx.csrf)}"><input type="hidden" name="remover" value="1">
+      <button class="btn btn-pequeno btn-perigo" type="submit">Remover avatar</button>
+    </form>` : ''}
+  </div>`;
+
+  const formSenha = `<div class="bloco-form">
+    <h2>Alterar senha</h2>
+    <p class="dica">Confirme a senha atual e escolha uma nova senha com pelo menos 8 caracteres.</p>
+    ${resumoErros(errosSenha)}
+    <form method="post" action="/painel/perfil/senha" novalidate>
+      <input type="hidden" name="_csrf" value="${esc(ctx.csrf)}">
+      <div class="campo">
+        <label for="perfil-senha-atual">Senha atual</label>
+        <input id="perfil-senha-atual" type="password" name="senha_atual" autocomplete="current-password"${attrsCampo(errosSenha, 'senha_atual')}>
+        ${erroDoCampo(errosSenha, 'senha_atual')}
+      </div>
+      <div class="form-linha">
+        <div class="campo">
+          <label for="perfil-nova-senha">Nova senha</label>
+          <input id="perfil-nova-senha" type="password" name="nova_senha" autocomplete="new-password"${attrsCampo(errosSenha, 'nova_senha')}>
+          ${erroDoCampo(errosSenha, 'nova_senha')}
+        </div>
+        <div class="campo">
+          <label for="perfil-confirmar-senha">Confirmar nova senha</label>
+          <input id="perfil-confirmar-senha" type="password" name="confirmar_senha" autocomplete="new-password"${attrsCampo(errosSenha, 'confirmar_senha')}>
+          ${erroDoCampo(errosSenha, 'confirmar_senha')}
+        </div>
+      </div>
+      <button class="btn" type="submit">Alterar senha</button>
+    </form>
+  </div>`;
+
   const formUsuario = `<div class="bloco-form">
     <h2>Meu perfil</h2>
     <p class="dica">A descrição e os links aparecem no seu perfil público em <a class="link-ouro" href="/autor/${esc(usuario.handle)}">/autor/${esc(usuario.handle)}</a>.</p>
@@ -836,12 +1125,16 @@ export function renderPainelPerfil(
             ...(valoresAssistente || {}),
           };
           const prefixo = `assistente-${assistente.id}`;
+          const avatarAssistente = avatarHtml(assistente.handle, {
+            pequeno: true,
+            avatarUrl: urlAvatarSeExistir('assistente', assistente.handle, assistente.avatar_em),
+          });
           return `<div class="bloco-form faq-admin-pergunta" id="assistente-${assistente.id}">
             <div class="faq-admin-cabecalho">
-              <div>
+              <div class="cms-detalhe-topo">${avatarAssistente}<div>
                 <h3>${esc(assistente.nome)} <span class="muted">${esc(assistente.handle)}</span></h3>
                 <p class="dica">Bio exibida no perfil público ${esc(assistente.handle)}, abaixo do ~handle.</p>
-              </div>
+              </div></div>
               <a class="btn btn-pequeno btn-sec" href="/autor/${esc(assistente.handle)}">Ver perfil</a>
             </div>
             ${resumoErros(ae)}
@@ -867,12 +1160,23 @@ export function renderPainelPerfil(
               })}
               <button class="btn btn-sec" type="submit">Salvar perfil de ${esc(assistente.nome)}</button>
             </form>
+            <form method="post" action="/painel/perfil/assistentes/${assistente.id}/avatar" enctype="multipart/form-data" novalidate style="margin-top:10px">
+              <input type="hidden" name="_csrf" value="${esc(ctx.csrf)}">
+              <input type="hidden" name="voltar" value="/painel/perfil">
+              <div class="campo">
+                <label for="${prefixo}-avatar">Avatar de ${esc(assistente.handle)}</label>
+                <input id="${prefixo}-avatar" type="file" name="avatar" accept="image/png,image/jpeg,image/webp">
+              </div>
+              <button class="btn btn-pequeno btn-sec" type="submit">Salvar avatar</button>
+            </form>
           </div>`;
         })
         .join('')
     : '<div class="aviso aviso-info">Nenhum assistente vinculado ao seu perfil.</div>';
 
   const conteudo = `${formUsuario}
+    ${formAvatarUsuario}
+    ${formSenha}
     <h2 class="sec">Perfis dos assistentes</h2>
     <p class="dica">Você edita a descrição e os links dos assistentes vinculados à sua conta. O perfil público mostra “~handle é o assistente pessoal de @user” com link para o seu perfil.</p>
     ${blocosAssistentes}`;
@@ -1336,7 +1640,384 @@ export function renderPainelFaq(
   return painelBase(ctx, {
     secao: 'faq',
     titulo: 'FAQ',
-    dica: 'Gerencie grupos, perguntas, respostas, ordem e publicação do FAQ, com destino blog, AideHandle ou ambos.',
+    dica: 'Gerencie grupos, perguntas, respostas, ordem e publicação do FAQ, com destino blog, AideHandle ou ambos. É a base de /faq, do chat e de /faq.json; na resposta, use {site} para o nome do site que exibe.',
     conteudo,
+  });
+}
+
+function blocoSinonimosFaq(ctx, { sinonimos = [], erroFormulario = null } = {}) {
+  const csrf = `<input type="hidden" name="_csrf" value="${esc(ctx.csrf)}">`;
+  const vincs = sinonimos
+    .map((item) => {
+      const errSin = erroFormulario && erroFormulario.tipo === 'sinonimo' && Number(erroFormulario.id) === Number(item.id);
+      const vs = errSin ? erroFormulario.valores : { sinonimo: item.sinonimo, termo: item.termo };
+      return `<div class="faq-admin-pergunta" id="faq-sinonimo-${item.id}">
+        <form method="post" action="/painel/faq/sinonimos/${item.id}" novalidate>
+          ${csrf}
+          <div class="form-linha">
+            <div class="campo">
+              <label for="faq-sinonimo-${item.id}">Palavra do visitante</label>
+              <input id="faq-sinonimo-${item.id}" type="text" name="sinonimo" value="${esc(vs.sinonimo || '')}"${errSin ? attrsCampo(erroFormulario.erros, 'sinonimo') : ''}>
+              ${errSin ? erroDoCampo(erroFormulario.erros, 'sinonimo') : ''}
+            </div>
+            <div class="campo">
+              <label for="faq-sinonimo-termo-${item.id}">Termo da base</label>
+              <input id="faq-sinonimo-termo-${item.id}" type="text" name="termo" value="${esc(vs.termo || '')}"${errSin ? attrsCampo(erroFormulario.erros, 'termo') : ''}>
+              ${errSin ? erroDoCampo(erroFormulario.erros, 'termo') : ''}
+            </div>
+          </div>
+          ${errSin && erroFormulario.erros?._geral ? `<p class="aviso aviso-erro" role="alert">${esc(erroFormulario.erros._geral)}</p>` : ''}
+          <div class="faq-admin-acoes">
+            <span class="muted">“${esc(item.sinonimo)}” → “${esc(item.termo)}”</span>
+            <button class="btn btn-pequeno btn-sec" type="submit">Salvar vínculo</button>
+          </div>
+        </form>
+        <form method="post" action="/painel/faq/sinonimos/${item.id}/excluir" class="faq-admin-excluir" data-confirm="Excluir o vínculo “${esc(item.sinonimo)}” → “${esc(item.termo)}”?">
+          ${csrf}
+          <button class="btn btn-pequeno btn-perigo" type="submit">Excluir vínculo</button>
+        </form>
+      </div>`;
+    })
+    .join('');
+  const errNovoSinonimo = erroFormulario && erroFormulario.tipo === 'sinonimo' && erroFormulario.id === null;
+  const vnSinonimo = errNovoSinonimo ? erroFormulario.valores : { sinonimo: '', termo: '' };
+  return `<h2 class="sec" id="faq-sinonimos">Palavras semelhantes</h2>
+    <div class="bloco-form">
+      <p class="dica">Cadastre o jeito que o visitante costuma falar e aponte para o termo usado na base do chat.</p>
+      <form method="post" action="/painel/faq/sinonimos" novalidate>
+        ${csrf}
+        <div class="form-linha">
+          <div class="campo">
+            <label for="novo-sinonimo">Palavra do visitante (sinônimo)</label>
+            <input id="novo-sinonimo" type="text" name="sinonimo" value="${esc(vnSinonimo.sinonimo || '')}" placeholder="robo"${errNovoSinonimo ? attrsCampo(erroFormulario.erros, 'sinonimo') : ''}>
+            ${errNovoSinonimo ? erroDoCampo(erroFormulario.erros, 'sinonimo') : ''}
+          </div>
+          <div class="campo">
+            <label for="novo-sinonimo-termo">Termo da base</label>
+            <input id="novo-sinonimo-termo" type="text" name="termo" value="${esc(vnSinonimo.termo || '')}" placeholder="assistente"${errNovoSinonimo ? attrsCampo(erroFormulario.erros, 'termo') : ''}>
+            ${errNovoSinonimo ? erroDoCampo(erroFormulario.erros, 'termo') : ''}
+          </div>
+        </div>
+        ${errNovoSinonimo && erroFormulario.erros?._geral ? `<p class="aviso aviso-erro" role="alert">${esc(erroFormulario.erros._geral)}</p>` : ''}
+        <button class="btn btn-sec" type="submit">Adicionar vínculo</button>
+      </form>
+      <div class="faq-admin-lista-sinonimos">${vincs || '<p class="muted">Nenhuma palavra semelhante cadastrada ainda.</p>'}</div>
+    </div>`;
+}
+
+function blocoSemRespostaFaq(ctx, { semResposta = [], retencaoDias = 90 } = {}) {
+  const csrf = `<input type="hidden" name="_csrf" value="${esc(ctx.csrf)}">`;
+  return `<h2 class="sec" id="faq-sem-resposta">Perguntas sem resposta</h2>
+    <div class="bloco-form">
+      <p class="dica">Perguntas que o chat respondeu com “não sei”, guardadas só pelo texto e sem identificar o visitante, por até ${Number(retencaoDias) || 90} dias. Use-as para criar uma pergunta nova no FAQ ou um vínculo em Palavras semelhantes. Perguntas revisadas, excluídas ou vencidas são limpas.</p>
+      ${semResposta
+        .map(
+          (item) => `<div class="faq-admin-pergunta" id="sem-resposta-${item.ids[0]}">
+            <p><strong>${esc(item.pergunta)}</strong></p>
+            <p class="muted">Última vez: ${esc(dataHoraPainel(item.ultima_em))} · ${item.vezes} ${item.vezes === 1 ? 'vez' : 'vezes'} (tema parecido) · Origem: ${esc(item.origem || 'blog')}</p>
+            ${item.perguntas.length > 1
+              ? `<details class="faq-variacoes"><summary>Variações (${item.perguntas.length})</summary><ul>${item.perguntas.map((p) => `<li>${esc(p)}</li>`).join('')}</ul></details>`
+              : ''}
+            <div class="faq-admin-acoes">
+              <form method="post" action="/painel/faq/sem-resposta/revisar">
+                ${csrf}
+                <input type="hidden" name="ids" value="${esc(item.ids.join(','))}">
+                <button class="btn btn-pequeno btn-sec" type="submit">Já revisada (limpar)</button>
+              </form>
+              <form method="post" action="/painel/faq/sem-resposta/excluir" class="faq-admin-excluir" data-confirm="Excluir esta pergunta sem resposta?">
+                ${csrf}
+                <input type="hidden" name="ids" value="${esc(item.ids.join(','))}">
+                <button class="btn btn-pequeno btn-perigo" type="submit">Excluir</button>
+              </form>
+            </div>
+          </div>`,
+        )
+        .join('') || '<p class="muted">Nenhuma pergunta sem resposta guardada.</p>'}
+    </div>`;
+}
+
+function camposPerguntaFaq({ p, idPrefix, erros = {}, csrf, categorias, destinoObrigatorio = false }) {
+  const vp = {
+    grupo_id: p.grupo_id,
+    pergunta: p.pergunta || '',
+    resposta: p.resposta || '',
+    ordem: p.ordem ?? 1,
+    destino: p.destino || 'ambos',
+    categoria_id: p.categoria_id || '',
+    subcategoria: p.subcategoria || '',
+    publicado: p.publicado !== undefined ? Boolean(p.publicado) : true,
+  };
+  return `<input type="hidden" name="_csrf" value="${esc(csrf)}">
+    <input type="hidden" name="grupo_id" value="${esc(vp.grupo_id)}">
+    <div class="form-linha-3">
+      <div class="campo">
+        <label for="${idPrefix}-pergunta">Pergunta</label>
+        <input id="${idPrefix}-pergunta" type="text" name="pergunta" value="${esc(vp.pergunta)}"${attrsCampo(erros, 'pergunta')}>
+        ${erroDoCampo(erros, 'pergunta')}
+      </div>
+      <div class="campo">
+        <label for="${idPrefix}-ordem">Ordem</label>
+        <input id="${idPrefix}-ordem" type="number" name="ordem" min="0" step="1" value="${esc(vp.ordem)}"${attrsCampo(erros, 'ordem')}>
+        ${erroDoCampo(erros, 'ordem')}
+      </div>
+      <div class="campo">
+        <label for="${idPrefix}-destino">Destino</label>
+        <select id="${idPrefix}-destino" name="destino"${attrsCampo(erros, 'destino')}>${opcoesDestinoFaq(vp.destino)}</select>
+        ${erroDoCampo(erros, 'destino')}
+      </div>
+    </div>
+    <div class="form-linha">
+      <div class="campo">
+        <label for="${idPrefix}-categoria">Categoria</label>
+        <select id="${idPrefix}-categoria" name="categoria_id"${attrsCampo(erros, 'categoria_id')}>${opcoesCategoriaFaq(categorias, vp.categoria_id)}</select>
+        ${erroDoCampo(erros, 'categoria_id')}
+      </div>
+      <div class="campo">
+        <label for="${idPrefix}-subcategoria">Subcategoria</label>
+        <input id="${idPrefix}-subcategoria" type="text" name="subcategoria" value="${esc(vp.subcategoria)}" list="faq-subcategorias-sugeridas" maxlength="80" placeholder="Ex.: Conceitos"${attrsCampo(erros, 'subcategoria')}>
+        ${erroDoCampo(erros, 'subcategoria')}
+      </div>
+    </div>
+    <div class="campo">
+      <label for="${idPrefix}-resposta">Resposta</label>
+      <textarea id="${idPrefix}-resposta" class="faq-resposta" name="resposta"${attrsCampo(erros, 'resposta')}>${esc(vp.resposta)}</textarea>
+      ${erroDoCampo(erros, 'resposta')}
+    </div>
+    <div class="faq-admin-acoes">
+      <label class="check-inline" for="${idPrefix}-publicado">
+        <input id="${idPrefix}-publicado" type="checkbox" name="publicado" value="1"${vp.publicado ? ' checked' : ''}>
+        Publicada
+      </label>
+      <button class="btn ${destinoObrigatorio ? 'btn-pequeno btn-sec' : ''}" type="submit">${destinoObrigatorio ? 'Adicionar pergunta' : 'Salvar pergunta'}</button>
+    </div>`;
+}
+
+export function renderPainelFaqCms(ctx, {
+  perguntas = [],
+  paginacao = null,
+  grupos = [],
+  categorias = [],
+  sinonimos = [],
+  semResposta = [],
+  retencaoDias = 90,
+  erroFormulario = null,
+  busca = '',
+} = {}) {
+  const err = erroFormulario || null;
+  const csrf = ctx.csrf;
+  const sugestoes = [...new Set(Object.values(SUBCATEGORIAS_FAQ_AB039).flat())]
+    .sort((a, b) => a.localeCompare(b, 'pt-BR'))
+    .map((nome) => `<option value="${esc(nome)}"></option>`)
+    .join('');
+  const proximaOrdemGrupo = grupos.length ? Math.max(...grupos.map((g) => Number(g.ordem) || 0)) + 1 : 1;
+  const errNovoGrupo = err && err.tipo === 'grupo' && err.id === null;
+  const vNovoGrupo = errNovoGrupo ? err.valores : { nome: '', ordem: proximaOrdemGrupo, publicado: true };
+  const errNovaPergunta = err && err.tipo === 'pergunta' && err.id === null;
+  const vNovaPergunta = errNovaPergunta ? err.valores : {
+    grupo_id: grupos[0]?.id || '',
+    pergunta: '',
+    resposta: '',
+    ordem: 1,
+    destino: 'ambos',
+    categoria_id: categorias.find((c) => c.slug === 'plataforma')?.id || categorias[0]?.id || '',
+    subcategoria: '',
+    publicado: true,
+  };
+
+  const linhas = perguntas.map((p) => `<tr>
+      <td><b>${esc(p.pergunta)}</b><br><small class="muted">${esc(p.categoria || p.categoria_nome || '')}${p.subcategoria ? ` · ${esc(p.subcategoria)}` : ''}</small></td>
+      <td>${esc(p.grupo_nome || '')}</td>
+      <td><span class="status ${p.publicado ? 'status-publicado' : 'status-rascunho'}">${p.publicado ? 'publicada' : 'oculta'}</span></td>
+      <td>${esc(p.destino || 'ambos')}</td>
+      <td><a class="btn btn-pequeno btn-sec" href="/painel/faq/perguntas/${p.id}">Editar</a></td>
+    </tr>`).join('');
+
+  const linhasGrupos = grupos.map((g) => `<tr>
+      <td><b>${esc(g.nome)}</b><br><small class="muted">${(g.perguntas || []).length} ${(g.perguntas || []).length === 1 ? 'pergunta' : 'perguntas'}</small></td>
+      <td>${Number(g.ordem)}</td>
+      <td><span class="status ${g.publicado ? 'status-publicado' : 'status-rascunho'}">${g.publicado ? 'publicado' : 'oculto'}</span></td>
+      <td><a class="btn btn-pequeno btn-sec" href="/painel/faq/grupos/${g.id}">Editar grupo</a></td>
+    </tr>`).join('');
+
+  const conteudo = `<datalist id="faq-subcategorias-sugeridas">${sugestoes}</datalist>
+    <p class="dica">O FAQ publicado nesta tela é a página pública /faq, a base do chat do blog e o JSON /faq.json consumido pelo AideHandle. Altere uma pergunta pelo botão Editar, na página de detalhe.</p>
+    <div class="bloco-form">
+      <h2>Perguntas do FAQ</h2>
+      <form method="get" action="/painel/faq" class="lista-busca" role="search">
+        <label class="sr-only" for="faq-busca-admin">Buscar pergunta</label>
+        <input id="faq-busca-admin" type="search" name="q" value="${esc(busca)}" placeholder="Buscar pergunta, resposta ou grupo...">
+        <button class="btn btn-sec" type="submit">Buscar</button>
+        ${busca ? '<a class="btn btn-sec" href="/painel/faq">Limpar</a>' : ''}
+      </form>
+      <div class="tabela-wrap">
+        <table class="tabela cms-lista">
+          <thead><tr><th>Pergunta</th><th>Grupo</th><th>Situação</th><th>Destino</th><th>Ações</th></tr></thead>
+          <tbody>${linhas || '<tr><td colspan="5">Nenhuma pergunta encontrada.</td></tr>'}</tbody>
+        </table>
+      </div>
+      ${renderPaginacao(paginacao)}
+    </div>
+
+    <div class="bloco-form">
+      <h2>Novo grupo</h2>
+      ${errNovoGrupo ? resumoErros(err.erros) : ''}
+      <form method="post" action="/painel/faq/grupos" novalidate>
+        <input type="hidden" name="_csrf" value="${esc(csrf)}">
+        <div class="form-linha">
+          <div class="campo">
+            <label for="novo-grupo-nome">Nome do grupo</label>
+            <input id="novo-grupo-nome" type="text" name="nome" value="${esc(vNovoGrupo.nome)}"${errNovoGrupo ? attrsCampo(err.erros, 'nome') : ''}>
+            ${errNovoGrupo ? erroDoCampo(err.erros, 'nome') : ''}
+          </div>
+          <div class="campo">
+            <label for="novo-grupo-ordem">Ordem</label>
+            <input id="novo-grupo-ordem" type="number" name="ordem" min="0" step="1" value="${esc(vNovoGrupo.ordem)}"${errNovoGrupo ? attrsCampo(err.erros, 'ordem') : ''}>
+            ${errNovoGrupo ? erroDoCampo(err.erros, 'ordem') : ''}
+          </div>
+        </div>
+        <label class="check-inline" for="novo-grupo-publicado">
+          <input id="novo-grupo-publicado" type="checkbox" name="publicado" value="1"${vNovoGrupo.publicado ? ' checked' : ''}>
+          Publicado no site
+        </label>
+        <button class="btn" type="submit">Criar grupo</button>
+      </form>
+    </div>
+
+    <div class="bloco-form">
+      <h2>Grupos do FAQ</h2>
+      <div class="tabela-wrap">
+        <table class="tabela cms-lista">
+          <thead><tr><th>Grupo</th><th>Ordem</th><th>Situação</th><th>Ações</th></tr></thead>
+          <tbody>${linhasGrupos || '<tr><td colspan="4">Nenhum grupo de FAQ cadastrado.</td></tr>'}</tbody>
+        </table>
+      </div>
+    </div>
+
+    ${errNovaPergunta && !grupos.some((g) => Number(g.id) === Number(vNovaPergunta.grupo_id)) ? `<div class="bloco-form"><h2>Nova pergunta</h2>${resumoErros(err.erros)}</div>` : ''}
+
+    ${blocoSinonimosFaq(ctx, { sinonimos, erroFormulario: err })}
+    ${blocoSemRespostaFaq(ctx, { semResposta, retencaoDias })}`;
+
+  return painelBase(ctx, {
+    secao: 'faq',
+    titulo: 'FAQ',
+    dica: 'Gerencie grupos, perguntas, respostas, ordem e publicação do FAQ, com destino blog, AideHandle ou ambos. É a base de /faq, do chat e de /faq.json; na resposta, use {site} para o nome do site que exibe.',
+    conteudo,
+  });
+}
+
+export function renderPainelFaqPerguntaDetalhe(ctx, {
+  pergunta,
+  grupo,
+  categorias = [],
+  erros = {},
+  valores = null,
+} = {}) {
+  const p = valores || pergunta;
+  const sugestoes = [...new Set(Object.values(SUBCATEGORIAS_FAQ_AB039).flat())]
+    .sort((a, b) => a.localeCompare(b, 'pt-BR'))
+    .map((nome) => `<option value="${esc(nome)}"></option>`)
+    .join('');
+  return painelBase(ctx, {
+    secao: 'faq',
+    titulo: `Pergunta #${pergunta.id}`,
+    dica: `Edite a pergunta do grupo ${grupo?.nome || ''}.`,
+    conteudo: `<datalist id="faq-subcategorias-sugeridas">${sugestoes}</datalist>
+      <p class="muted"><a class="link-ouro" href="/painel/faq">← Voltar para FAQ</a> · <a class="link-ouro" href="/painel/faq/grupos/${esc(pergunta.grupo_id)}">Editar grupo</a></p>
+      <div class="bloco-form">
+        ${resumoErros(erros)}
+        <form method="post" action="/painel/faq/perguntas/${pergunta.id}" novalidate>
+          ${camposPerguntaFaq({ p, idPrefix: `faq-pergunta-${pergunta.id}`, erros, csrf: ctx.csrf, categorias })}
+        </form>
+        <form method="post" action="/painel/faq/perguntas/${pergunta.id}/excluir" class="faq-admin-excluir" data-confirm="Excluir esta pergunta do FAQ?">
+          <input type="hidden" name="_csrf" value="${esc(ctx.csrf)}">
+          <button class="btn btn-pequeno btn-perigo" type="submit">Excluir pergunta</button>
+        </form>
+      </div>`,
+  });
+}
+
+export function renderPainelFaqGrupoDetalhe(ctx, {
+  grupo,
+  categorias = [],
+  erros = {},
+  valores = null,
+  errosNova = {},
+  valoresNova = null,
+} = {}) {
+  const vg = valores || { nome: grupo.nome, ordem: grupo.ordem, publicado: grupo.publicado };
+  const sugestoes = [...new Set(Object.values(SUBCATEGORIAS_FAQ_AB039).flat())]
+    .sort((a, b) => a.localeCompare(b, 'pt-BR'))
+    .map((nome) => `<option value="${esc(nome)}"></option>`)
+    .join('');
+  const perguntas = grupo.perguntas || [];
+  const vn = valoresNova || {
+    grupo_id: grupo.id,
+    pergunta: '',
+    resposta: '',
+    ordem: perguntas.length ? Math.max(...perguntas.map((q) => Number(q.ordem) || 0)) + 1 : 1,
+    destino: 'ambos',
+    categoria_id: categorias.find((c) => c.slug === 'plataforma')?.id || categorias[0]?.id || '',
+    subcategoria: '',
+    publicado: true,
+  };
+  const linhas = perguntas.map((p) => `<tr>
+      <td><b>${esc(p.pergunta)}</b><br><small class="muted">${esc(p.categoria || p.categoria_nome || '')}${p.subcategoria ? ` · ${esc(p.subcategoria)}` : ''}</small></td>
+      <td>${Number(p.ordem)}</td>
+      <td><span class="status ${p.publicado ? 'status-publicado' : 'status-rascunho'}">${p.publicado ? 'publicada' : 'oculta'}</span></td>
+      <td><a class="btn btn-pequeno btn-sec" href="/painel/faq/perguntas/${p.id}">Editar</a></td>
+    </tr>`).join('');
+  return painelBase(ctx, {
+    secao: 'faq',
+    titulo: `Grupo ${grupo.nome}`,
+    dica: `Edite o grupo e as perguntas vinculadas a ele.`,
+    conteudo: `<datalist id="faq-subcategorias-sugeridas">${sugestoes}</datalist>
+      <p class="muted"><a class="link-ouro" href="/painel/faq">← Voltar para FAQ</a></p>
+      <div class="bloco-form">
+        ${resumoErros(erros)}
+        <form method="post" action="/painel/faq/grupos/${grupo.id}" novalidate>
+          <input type="hidden" name="_csrf" value="${esc(ctx.csrf)}">
+          <div class="form-linha-3">
+            <div class="campo">
+              <label for="faq-grupo-nome-${grupo.id}">Nome do grupo</label>
+              <input id="faq-grupo-nome-${grupo.id}" type="text" name="nome" value="${esc(vg.nome)}"${attrsCampo(erros, 'nome')}>
+              ${erroDoCampo(erros, 'nome')}
+            </div>
+            <div class="campo">
+              <label for="faq-grupo-ordem-${grupo.id}">Ordem</label>
+              <input id="faq-grupo-ordem-${grupo.id}" type="number" name="ordem" min="0" step="1" value="${esc(vg.ordem)}"${attrsCampo(erros, 'ordem')}>
+              ${erroDoCampo(erros, 'ordem')}
+            </div>
+            <div class="campo">
+              <span class="rotulo">Publicação</span>
+              <label class="check-inline" for="faq-grupo-publicado-${grupo.id}">
+                <input id="faq-grupo-publicado-${grupo.id}" type="checkbox" name="publicado" value="1"${vg.publicado ? ' checked' : ''}>
+                Publicado no site
+              </label>
+            </div>
+          </div>
+          <button class="btn btn-pequeno" type="submit">Salvar grupo</button>
+        </form>
+        <form method="post" action="/painel/faq/grupos/${grupo.id}/excluir" class="faq-admin-excluir" data-confirm="Excluir o grupo ${esc(grupo.nome)}? As perguntas dele também serão removidas.">
+          <input type="hidden" name="_csrf" value="${esc(ctx.csrf)}">
+          <button class="btn btn-pequeno btn-perigo" type="submit">Excluir grupo</button>
+        </form>
+      </div>
+
+      <h2 class="sec">Perguntas do grupo (${perguntas.length})</h2>
+      <div class="tabela-wrap">
+        <table class="tabela cms-lista">
+          <thead><tr><th>Pergunta</th><th>Ordem</th><th>Situação</th><th>Ações</th></tr></thead>
+          <tbody>${linhas || '<tr><td colspan="4">Nenhuma pergunta neste grupo ainda.</td></tr>'}</tbody>
+        </table>
+      </div>
+
+      <div class="bloco-form faq-admin-nova-pergunta">
+        <h3>Adicionar pergunta</h3>
+        ${resumoErros(errosNova)}
+        <form method="post" action="/painel/faq/perguntas" novalidate>
+          ${camposPerguntaFaq({ p: { ...vn, grupo_id: grupo.id }, idPrefix: `nova-pergunta-${grupo.id}`, erros: errosNova, csrf: ctx.csrf, categorias, destinoObrigatorio: true })}
+        </form>
+      </div>`,
   });
 }

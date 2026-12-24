@@ -1,24 +1,25 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import {
-  ErroHttp, lerFormulario, lerJson, lerCorpo, cookiesDaRequisicao, adicionarCookie, limparCookie,
+  ErroHttp, lerFormulario, lerFormularioComArquivos, lerJson, lerCorpo, cookiesDaRequisicao, adicionarCookie, limparCookie,
   garantirCsrf, csrfValido, definirFlash, lerFlash, enviarHtml, enviarJson, enviarXml, enviarTexto,
   enviarArquivo, cabecalhosSeguranca,
   redirecionar, urlAbsoluta, caminhoSeguroLocal, ipDoCliente, COOKIE_CSRF, COOKIE_FLASH,
 } from './lib/http.js';
 import { esc } from './lib/texto.js';
 import { parseDataEntrada, mesAnoRotulo, agoraIso } from './lib/datas.js';
+import { paginar, POR_PAGINA_CMS } from './lib/paginacao.js';
 import { criarSessao, obterSessao, destruirSessao, COOKIE_SESSAO, DURACAO_SESSAO_MS } from './services/sessoes.js';
-import { autenticarUsuarioAsync, obterUsuarioPorId, ehDono, podeModerar, listarUsuarios, criarUsuario, alterarCargoUsuario } from './services/usuarios.js';
+import { autenticarUsuarioAsync, obterUsuarioPorId, ehDono, podeModerar, listarUsuarios, criarUsuario, alterarCargoUsuario, atualizarUsuario, alterarSenhaUsuario } from './services/usuarios.js';
 import {
-  listarCategorias, listarCategoriasPorPopularidade, obterCategoriaPorSlug,
+  listarCategorias, listarCategoriasPorPopularidade, obterCategoriaPorSlug, obterCategoriaPorId,
   criarCategoria, atualizarCategoria, excluirCategoria,
 } from './services/categorias.js';
 import {
   obterCardsHome, salvarCardsHome, CARDS_HOME,
   obterRedesSociais, validarRedesSociais, salvarRedesSociais,
 } from './services/configuracoes.js';
-import { listarAssistentes, obterAssistentePorHandle, obterAssistentePorId } from './services/assistentes.js';
+import { listarAssistentes, obterAssistentePorHandle, obterAssistentePorId, criarAssistente, atualizarAssistente, excluirAssistente } from './services/assistentes.js';
 import { listarTagsComUso, obterTagPorSlug } from './services/tags.js';
 import {
   publicarAgendados, listarPublicos, obterPublicoPorSlug, listarArquivo,
@@ -35,10 +36,10 @@ import {
 import { renderArtigo } from './views/artigo.js';
 import { renderLogin } from './views/auth.js';
 import {
-  renderPainelCategorias, renderPainelCards, renderSemPermissao,
+  renderPainelCategorias, renderPainelCategoriaDetalhe, renderPainelCards, renderSemPermissao,
   renderPainelArtigos, renderPainelArtigoEdicao, renderPainelChaves,
-  renderPainelInicio, renderPainelUsuarios, renderPainelDestaques, renderPainelModeracao,
-  renderPainelRedes, renderPainelFaq, renderPainelPerfil,
+  renderPainelInicio, renderPainelUsuarios, renderPainelUsuarioDetalhe, renderPainelDestaques, renderPainelModeracao,
+  renderPainelRedes, renderPainelFaqCms, renderPainelFaqPerguntaDetalhe, renderPainelFaqGrupoDetalhe, renderPainelPerfil,
 } from './views/painel.js';
 import {
   listarFaqPublico, listarFaqAdmin, montarFaqPublicoJson, listarCategoriasOrdenadasFaq,
@@ -87,6 +88,7 @@ import {
   jsonLdFaq, gerarSitemapXml, gerarRobotsTxt,
 } from './seo.js';
 import { tratarApi } from './api.js';
+import { salvarAvatar, removerAvatar, obterAvatar } from './services/avatares.js';
 
 const MIMES_ESTATICOS = {
   '.css': 'text/css; charset=utf-8',
@@ -189,7 +191,7 @@ function exigirModeracaoHumana(ctx) {
     ctx,
     403,
     'Sem permissão para moderação',
-    'Seu cargo não permite acessar a fila de moderação. Moderação é um cargo: peça a um dono para ajustar o seu cargo no painel.',
+    'Seu cargo não permite acessar a fila de moderação. Moderação é um cargo: peça a um admin para ajustar o seu cargo no painel.',
     '',
   );
   return false;
@@ -358,6 +360,9 @@ function rotaAutor(ctx, handleBruto) {
         ? Number(ctx.usuario.id) === Number(perfil.id)
         : Number(perfil.dono_usuario_id) === Number(ctx.usuario.id) || ehDono(ctx.usuario)),
   );
+  const assistentesDoUsuario = tipo === 'usuario'
+    ? listarAssistentesComDono(db, { donoUsuarioId: perfil.id })
+    : [];
   const corpo = renderPerfilAutor({
     tipo,
     perfil,
@@ -367,6 +372,7 @@ function rotaAutor(ctx, handleBruto) {
     acaoBusca,
     podeEditar,
     urlEdicao: '/painel/perfil',
+    assistentes: assistentesDoUsuario,
   });
   const titulo = `${perfil.handle}, ${perfil.nome} — AideBlog`;
   const descricao = tipo === 'assistente'
@@ -614,7 +620,7 @@ async function rotaModerarComentarioPost(ctx, id) {
       ctx,
       403,
       'Sem permissão para moderar',
-      'Seu cargo não permite moderar comentários. Moderação é um cargo: peça a um dono para ajustar o seu cargo no painel.',
+      'Seu cargo não permite moderar comentários. Moderação é um cargo: peça a um admin para ajustar o seu cargo no painel.',
       '',
     );
     return;
@@ -849,13 +855,48 @@ async function rotaChatPost(ctx) {
   });
 }
 
+function achatarPerguntasFaq(db) {
+  return listarFaqAdmin(db).flatMap((grupo) =>
+    (grupo.perguntas || []).map((p) => ({
+      ...p,
+      grupo_nome: grupo.nome,
+      grupo_publicado: grupo.publicado,
+    })),
+  );
+}
+
+function acharPerguntaFaqAdmin(db, id) {
+  const grupos = listarFaqAdmin(db);
+  for (const grupo of grupos) {
+    const pergunta = (grupo.perguntas || []).find((p) => Number(p.id) === Number(id));
+    if (pergunta) return { pergunta, grupo };
+  }
+  return null;
+}
+
 function rotaPainelFaqGet(ctx, { status = 200, erroFormulario = null } = {}) {
   const retencaoDias = ctx.config.chatRetencaoPerguntasDias || 90;
+  const grupos = listarFaqAdmin(ctx.db);
+  const busca = q(ctx);
+  const termo = busca.toLowerCase();
+  const perguntas = achatarPerguntasFaq(ctx.db).filter((p) => {
+    if (!termo) return true;
+    return [p.pergunta, p.resposta, p.grupo_nome, p.categoria, p.subcategoria]
+      .some((valor) => String(valor || '').toLowerCase().includes(termo));
+  });
+  const paginacao = paginar(perguntas, {
+    pagina: ctx.url.searchParams.get('pagina'),
+    porPagina: POR_PAGINA_CMS,
+    base: '/painel/faq',
+    params: { q: busca },
+  });
   html(ctx, status, {
     tituloDocumento: 'FAQ do painel — AideBlog',
     semIndexar: true,
-    corpo: renderPainelFaq(ctx, {
-      grupos: listarFaqAdmin(ctx.db),
+    corpo: renderPainelFaqCms(ctx, {
+      perguntas: paginacao.itens,
+      paginacao,
+      grupos,
       categorias: listarCategoriasOrdenadasFaq(ctx.db),
       sinonimos: listarSinonimosChat(ctx.db),
       semResposta: listarPerguntasSemRespostaChat(ctx.db, {
@@ -864,6 +905,48 @@ function rotaPainelFaqGet(ctx, { status = 200, erroFormulario = null } = {}) {
       }),
       retencaoDias,
       erroFormulario,
+      busca,
+    }),
+    secaoAtiva: '',
+  });
+}
+
+function rotaPainelFaqPerguntaGet(ctx, id, { status = 200, erros = {}, valores = null } = {}) {
+  const achado = acharPerguntaFaqAdmin(ctx.db, Number(id));
+  if (!achado) {
+    erroPagina(ctx, 404, 'Pergunta não encontrada', `Não existe pergunta de FAQ com o código #${id}.`, 'Volte ao FAQ e escolha uma pergunta da lista.');
+    return;
+  }
+  html(ctx, status, {
+    tituloDocumento: `Pergunta #${achado.pergunta.id} — FAQ do painel`,
+    semIndexar: true,
+    corpo: renderPainelFaqPerguntaDetalhe(ctx, {
+      pergunta: achado.pergunta,
+      grupo: achado.grupo,
+      categorias: listarCategoriasOrdenadasFaq(ctx.db),
+      erros,
+      valores,
+    }),
+    secaoAtiva: '',
+  });
+}
+
+function rotaPainelFaqGrupoGet(ctx, id, { status = 200, erros = {}, valores = null, errosNova = {}, valoresNova = null } = {}) {
+  const grupo = listarFaqAdmin(ctx.db).find((g) => Number(g.id) === Number(id));
+  if (!grupo) {
+    erroPagina(ctx, 404, 'Grupo não encontrado', `Não existe grupo de FAQ com o código #${id}.`, 'Volte ao FAQ e escolha um grupo da lista.');
+    return;
+  }
+  html(ctx, status, {
+    tituloDocumento: `Grupo ${grupo.nome} — FAQ do painel`,
+    semIndexar: true,
+    corpo: renderPainelFaqGrupoDetalhe(ctx, {
+      grupo,
+      categorias: listarCategoriasOrdenadasFaq(ctx.db),
+      erros,
+      valores,
+      errosNova,
+      valoresNova,
     }),
     secaoAtiva: '',
   });
@@ -884,16 +967,16 @@ async function rotaPainelFaqGrupoPost(ctx, id = null) {
       return;
     }
     definirFlash(ctx.res, 'ok', `Grupo “${grupo.nome}” criado.`, ctx.config);
-    redirecionar(ctx.res, '/painel/faq', 303);
+    redirecionar(ctx.res, `/painel/faq/grupos/${grupo.id}`, 303);
     return;
   }
   const { grupo, erros, valores } = atualizarGrupoFaq(ctx.db, Number(id), dados, { agora: ctx.agora() });
   if (Object.keys(erros).length > 0) {
-    rotaPainelFaqGet(ctx, { status: 422, erroFormulario: { tipo: 'grupo', id: Number(id), erros, valores } });
+    rotaPainelFaqGrupoGet(ctx, Number(id), { status: 422, erros, valores });
     return;
   }
   definirFlash(ctx.res, 'ok', `Grupo “${grupo.nome}” salvo.`, ctx.config);
-  redirecionar(ctx.res, '/painel/faq', 303);
+  redirecionar(ctx.res, `/painel/faq/grupos/${grupo.id}`, 303);
 }
 
 async function rotaPainelFaqGrupoExcluir(ctx, id) {
@@ -921,16 +1004,21 @@ async function rotaPainelFaqPerguntaPost(ctx, id = null) {
   if (id === null) {
     const { pergunta, erros, valores } = criarPerguntaFaq(ctx.db, dados, { agora: ctx.agora() });
     if (Object.keys(erros).length > 0) {
-      rotaPainelFaqGet(ctx, { status: 422, erroFormulario: { tipo: 'pergunta', id: null, erros, valores } });
+      const grupo = listarFaqAdmin(ctx.db).find((g) => Number(g.id) === Number(valores.grupo_id));
+      if (grupo) {
+        rotaPainelFaqGrupoGet(ctx, grupo.id, { status: 422, errosNova: erros, valoresNova: { ...valores, grupo_id: grupo.id } });
+      } else {
+        rotaPainelFaqGet(ctx, { status: 422, erroFormulario: { tipo: 'pergunta', id: null, erros, valores } });
+      }
       return;
     }
     definirFlash(ctx.res, 'ok', `Pergunta #${pergunta.id} adicionada.`, ctx.config);
-    redirecionar(ctx.res, '/painel/faq', 303);
+    redirecionar(ctx.res, `/painel/faq/perguntas/${pergunta.id}`, 303);
     return;
   }
   const { pergunta, erros, valores } = atualizarPerguntaFaq(ctx.db, Number(id), dados, { agora: ctx.agora() });
   if (Object.keys(erros).length > 0) {
-    rotaPainelFaqGet(ctx, { status: 422, erroFormulario: { tipo: 'pergunta', id: Number(id), erros, valores } });
+    rotaPainelFaqPerguntaGet(ctx, Number(id), { status: 422, erros, valores });
     return;
   }
   definirFlash(ctx.res, 'ok', `Pergunta #${pergunta.id} salva.`, ctx.config);
@@ -1211,18 +1299,39 @@ async function rotaSairPost(ctx) {
 }
 
 function rotaPainelCategoriasGet(ctx, { status = 200, erros = {}, valores = {}, editarId = null, errosNovo = {}, valoresNovo = {} } = {}) {
-  const categorias = listarCategorias(ctx.db);
+  if (editarId !== null) {
+    rotaPainelCategoriaDetalheGet(ctx, editarId, { status, erros, valores });
+    return;
+  }
+  const todas = listarCategorias(ctx.db);
+  const paginacao = paginar(todas, {
+    pagina: ctx.url.searchParams.get('pagina'),
+    porPagina: POR_PAGINA_CMS,
+    base: '/painel/categorias',
+  });
   html(ctx, status, {
     tituloDocumento: 'Categorias do painel — AideBlog',
     semIndexar: true,
     corpo: renderPainelCategorias(ctx, {
-      categorias,
-      erros,
-      valores,
-      editarId,
-      errosNovo,
-      valoresNovo,
+      categorias: paginacao.itens,
+      paginacao,
+      erros: errosNovo,
+      valores: valoresNovo,
     }),
+    secaoAtiva: '',
+  });
+}
+
+function rotaPainelCategoriaDetalheGet(ctx, id, { status = 200, erros = {}, valores = null } = {}) {
+  const categoria = obterCategoriaPorId(ctx.db, Number(id));
+  if (!categoria) {
+    erroPagina(ctx, 404, 'Categoria não encontrada', `Não existe categoria com o código #${id}.`, 'Volte às categorias e escolha uma da lista.');
+    return;
+  }
+  html(ctx, status, {
+    tituloDocumento: `Editar categoria ${categoria.nome} — AideBlog`,
+    semIndexar: true,
+    corpo: renderPainelCategoriaDetalhe(ctx, { categoria, erros, valores }),
     secaoAtiva: '',
   });
 }
@@ -1248,7 +1357,7 @@ async function rotaPainelCategoriasPost(ctx, id = null) {
   }
   const { categoria, erros, valores } = atualizarCategoria(ctx.db, Number(id), dados);
   if (Object.keys(erros).length > 0) {
-    rotaPainelCategoriasGet(ctx, { status: 422, erros, valores, editarId: Number(id) });
+    rotaPainelCategoriaDetalheGet(ctx, Number(id), { status: 422, erros, valores });
     return;
   }
   definirFlash(ctx.res, 'ok', `Categoria “${categoria.nome}” atualizada.`, ctx.config);
@@ -1363,10 +1472,21 @@ function rotaPainelArtigosGet(ctx) {
   const artigos = filtro ? todos.filter((a) => a.status === filtro) : todos;
   const contagens = {};
   for (const a of todos) contagens[a.status] = (contagens[a.status] || 0) + 1;
+  const paginacao = paginar(artigos, {
+    pagina: ctx.url.searchParams.get('pagina'),
+    porPagina: POR_PAGINA_CMS,
+    base: '/painel/artigos',
+    params: { status: filtro },
+  });
   html(ctx, 200, {
     tituloDocumento: 'Artigos do painel — AideBlog',
     semIndexar: true,
-    corpo: renderPainelArtigos(ctx, { artigos, status: filtro, contagens }),
+    corpo: renderPainelArtigos(ctx, {
+      artigos: paginacao.itens,
+      status: filtro,
+      contagens,
+      paginacao,
+    }),
     secaoAtiva: '',
   });
 }
@@ -1574,14 +1694,67 @@ async function rotaPainelAssistenteCargoPost(ctx, id) {
 }
 
 function rotaPainelUsuariosGet(ctx, { status = 200, erros = {}, valores = {} } = {}) {
+  const todos = listarUsuarios(ctx.db);
+  const paginacao = paginar(todos, {
+    pagina: ctx.url.searchParams.get('pagina'),
+    porPagina: POR_PAGINA_CMS,
+    base: '/painel/usuarios',
+  });
   html(ctx, status, {
     tituloDocumento: 'Usuários do painel — AideBlog',
     semIndexar: true,
     corpo: renderPainelUsuarios(ctx, {
-      usuarios: listarUsuarios(ctx.db),
-      assistentes: listarAssistentes(ctx.db),
+      usuarios: paginacao.itens,
+      paginacao,
       erros,
       valores,
+    }),
+    secaoAtiva: '',
+  });
+}
+
+function carregarUsuarioDetalhe(db, id) {
+  return db
+    .prepare(
+      `SELECT u.*, av.atualizado_em AS avatar_em
+       FROM usuarios u
+       LEFT JOIN avatares av ON av.tipo = 'usuario' AND av.ref_id = u.id
+       WHERE u.id = ?`,
+    )
+    .get(Number(id)) || null;
+}
+
+function rotaPainelUsuarioDetalheGet(ctx, id, {
+  status = 200,
+  erros = {},
+  valores = null,
+  errosAssistente = {},
+  assistenteEditandoId = null,
+  assistenteValores = null,
+  errosNovoAssistente = {},
+  valoresNovoAssistente = null,
+  errosAvatar = {},
+} = {}) {
+  const usuario = carregarUsuarioDetalhe(ctx.db, id);
+  if (!usuario) {
+    erroPagina(ctx, 404, 'Usuário não encontrado', `Não existe usuário com o código #${id}.`, 'Volte aos usuários e escolha um da lista.');
+    return;
+  }
+  const assistentes = listarAssistentesComDono(ctx.db, { donoUsuarioId: usuario.id });
+  html(ctx, status, {
+    tituloDocumento: `Usuário ${usuario.handle} — AideBlog`,
+    semIndexar: true,
+    corpo: renderPainelUsuarioDetalhe(ctx, {
+      usuario,
+      assistentes,
+      erros,
+      valores,
+      errosAssistente,
+      assistenteEditandoId,
+      assistenteValores,
+      errosNovoAssistente,
+      valoresNovoAssistente,
+      errosAvatar,
     }),
     secaoAtiva: '',
   });
@@ -1602,12 +1775,37 @@ async function rotaPainelUsuariosPost(ctx) {
     rotaPainelUsuariosGet(ctx, {
       status: 422,
       erros: resultado.erros,
-      valores: { nome: dados.nome || '', email: dados.email || '', handle: dados.handle || '', cargo: dados.cargo || 'membro' },
+      valores: { nome: dados.nome || '', email: dados.email || '', handle: dados.handle || '', cargo: dados.cargo || 'visitante' },
     });
     return;
   }
   definirFlash(ctx.res, 'ok', `Usuário ${resultado.usuario.handle} criado.`, ctx.config);
   redirecionar(ctx.res, '/painel/usuarios', 303);
+}
+
+async function rotaPainelUsuarioEditarPost(ctx, id) {
+  const params = await lerFormulario(ctx.req);
+  if (!exigirCsrf(ctx, params)) return;
+  const dados = {
+    nome: params.get('nome'),
+    email: params.get('email'),
+    handle: params.get('handle'),
+    cargo: params.get('cargo'),
+    senha: params.get('senha') || '',
+    bio: params.get('bio') ?? '',
+    links: params.get('links') ?? '',
+  };
+  const resultado = atualizarUsuario(ctx.db, Number(id), dados, { agora: ctx.agora() });
+  if (Object.keys(resultado.erros).length > 0) {
+    rotaPainelUsuarioDetalheGet(ctx, Number(id), {
+      status: 422,
+      erros: resultado.erros,
+      valores: { ...dados, senha: '' },
+    });
+    return;
+  }
+  definirFlash(ctx.res, 'ok', `Usuário ${resultado.usuario.handle} atualizado.`, ctx.config);
+  redirecionar(ctx.res, `/painel/usuarios/${resultado.usuario.id}`, 303);
 }
 
 async function rotaPainelUsuarioCargoPost(ctx, id) {
@@ -1623,6 +1821,126 @@ async function rotaPainelUsuarioCargoPost(ctx, id) {
   redirecionar(ctx.res, '/painel/usuarios', 303);
 }
 
+async function rotaPainelUsuarioAvatarPost(ctx, id, { destino = null } = {}) {
+  const { params, arquivos } = await lerFormularioComArquivos(ctx.req, { limite: 3 * 1024 * 1024 });
+  if (!exigirCsrf(ctx, params)) return;
+  const usuario = carregarUsuarioDetalhe(ctx.db, id);
+  if (!usuario) {
+    erroPagina(ctx, 404, 'Usuário não encontrado', `Não existe usuário com o código #${id}.`, 'Volte aos usuários e escolha um da lista.');
+    return;
+  }
+  let ok = true;
+  let erros = {};
+  if (String(params.get('remover') || '') === '1') {
+    removerAvatar(ctx.db, 'usuario', usuario.id);
+  } else {
+    const resultado = salvarAvatar(ctx.db, 'usuario', usuario.id, arquivos.avatar, { agora: ctx.agora() });
+    ok = resultado.ok;
+    erros = resultado.erros;
+  }
+  if (!ok) {
+    rotaPainelUsuarioDetalheGet(ctx, usuario.id, { status: 422, errosAvatar: erros });
+    return;
+  }
+  definirFlash(ctx.res, 'ok', 'Avatar atualizado.', ctx.config);
+  redirecionar(ctx.res, destino || `/painel/usuarios/${usuario.id}`, 303);
+}
+
+async function rotaPainelUsuarioNovoAssistentePost(ctx, id) {
+  const params = await lerFormulario(ctx.req);
+  if (!exigirCsrf(ctx, params)) return;
+  const usuario = carregarUsuarioDetalhe(ctx.db, id);
+  if (!usuario) {
+    erroPagina(ctx, 404, 'Usuário não encontrado', `Não existe usuário com o código #${id}.`, '');
+    return;
+  }
+  const dados = {
+    handle: params.get('handle'),
+    nome: params.get('nome'),
+    cargo: params.get('cargo'),
+    bio: params.get('bio'),
+    links: params.get('links'),
+    dono_usuario_id: usuario.id,
+  };
+  const resultado = criarAssistente(ctx.db, dados, { agora: ctx.agora() });
+  if (Object.keys(resultado.erros).length > 0) {
+    rotaPainelUsuarioDetalheGet(ctx, usuario.id, {
+      status: 422,
+      errosNovoAssistente: resultado.erros,
+      valoresNovoAssistente: {
+        handle: dados.handle || '',
+        nome: dados.nome || '',
+        cargo: dados.cargo || 'autor',
+        bio: dados.bio || '',
+        links: dados.links || '',
+      },
+    });
+    return;
+  }
+  definirFlash(ctx.res, 'ok', `Assistente ${resultado.assistente.handle} adicionado.`, ctx.config);
+  redirecionar(ctx.res, `/painel/usuarios/${usuario.id}`, 303);
+}
+
+async function rotaPainelUsuarioEditarAssistentePost(ctx, id, assistenteId) {
+  const params = await lerFormulario(ctx.req);
+  if (!exigirCsrf(ctx, params)) return;
+  const usuario = carregarUsuarioDetalhe(ctx.db, id);
+  if (!usuario) {
+    erroPagina(ctx, 404, 'Usuário não encontrado', `Não existe usuário com o código #${id}.`, '');
+    return;
+  }
+  const assistente = obterAssistentePorId(ctx.db, Number(assistenteId));
+  if (!assistente || Number(assistente.dono_usuario_id) !== Number(usuario.id)) {
+    erroPagina(ctx, 404, 'Assistente não encontrado', `Não existe assistente #${assistenteId} vinculado a ${usuario.handle}.`, '');
+    return;
+  }
+  const dados = {
+    handle: params.get('handle'),
+    nome: params.get('nome'),
+    cargo: params.get('cargo'),
+    bio: params.get('bio'),
+    links: params.get('links'),
+    dono_usuario_id: usuario.id,
+  };
+  const resultado = atualizarAssistente(ctx.db, assistente.id, dados, { agora: ctx.agora() });
+  if (Object.keys(resultado.erros).length > 0) {
+    rotaPainelUsuarioDetalheGet(ctx, usuario.id, {
+      status: 422,
+      errosAssistente: resultado.erros,
+      assistenteEditandoId: assistente.id,
+      assistenteValores: {
+        handle: dados.handle || '',
+        nome: dados.nome || '',
+        cargo: dados.cargo || 'autor',
+        bio: dados.bio || '',
+        links: dados.links || '',
+      },
+    });
+    return;
+  }
+  definirFlash(ctx.res, 'ok', `Assistente ${resultado.assistente.handle} atualizado.`, ctx.config);
+  redirecionar(ctx.res, `/painel/usuarios/${usuario.id}`, 303);
+}
+
+async function rotaPainelUsuarioExcluirAssistentePost(ctx, id, assistenteId) {
+  const params = await lerFormulario(ctx.req);
+  if (!exigirCsrf(ctx, params)) return;
+  const usuario = carregarUsuarioDetalhe(ctx.db, id);
+  if (!usuario) {
+    erroPagina(ctx, 404, 'Usuário não encontrado', `Não existe usuário com o código #${id}.`, '');
+    return;
+  }
+  const assistente = obterAssistentePorId(ctx.db, Number(assistenteId));
+  if (!assistente || Number(assistente.dono_usuario_id) !== Number(usuario.id)) {
+    erroPagina(ctx, 404, 'Assistente não encontrado', `Não existe assistente #${assistenteId} vinculado a ${usuario.handle}.`, '');
+    return;
+  }
+  const resultado = excluirAssistente(ctx.db, assistente.id);
+  if (!resultado.ok) definirFlash(ctx.res, 'erro', resultado.erro, ctx.config);
+  else definirFlash(ctx.res, 'ok', `Assistente ${resultado.assistente.handle} excluído.`, ctx.config);
+  redirecionar(ctx.res, `/painel/usuarios/${usuario.id}`, 303);
+}
+
 function rotaPainelPerfilGet(
   ctx,
   {
@@ -1632,22 +1950,27 @@ function rotaPainelPerfilGet(
     assistenteErroId = null,
     assistenteErros = {},
     assistenteValores = null,
+    errosSenha = {},
+    errosAvatar = {},
   } = {},
 ) {
   const assistentes = listarAssistentesComDono(ctx.db, {
     donoUsuarioId: ehDono(ctx.usuario) ? null : ctx.usuario.id,
   });
+  const usuarioPerfil = carregarUsuarioDetalhe(ctx.db, ctx.usuario.id) || ctx.usuario;
   html(ctx, status, {
     tituloDocumento: 'Meu perfil — AideBlog',
     semIndexar: true,
     corpo: renderPainelPerfil(ctx, {
-      usuario: ctx.usuario,
+      usuario: usuarioPerfil,
       assistentes,
       erros,
       valores,
       assistenteErroId,
       assistenteErros,
       assistenteValores,
+      errosSenha,
+      errosAvatar,
     }),
     secaoAtiva: '',
   });
@@ -1656,6 +1979,20 @@ function rotaPainelPerfilGet(
 async function rotaPainelPerfilPost(ctx) {
   const params = await lerFormulario(ctx.req);
   if (!exigirCsrf(ctx, params)) return;
+  if (['senha_atual', 'nova_senha', 'senha_nova', 'confirmar_senha'].some((campo) => params.has(campo))) {
+    const resultadoSenha = await alterarSenhaUsuario(ctx.db, ctx.usuario.id, {
+      senha_atual: params.get('senha_atual'),
+      nova_senha: params.get('nova_senha') ?? params.get('senha_nova'),
+      confirmar_senha: params.get('confirmar_senha') ?? params.get('senha_confirma'),
+    });
+    if (!resultadoSenha.ok) {
+      rotaPainelPerfilGet(ctx, { status: 422, errosSenha: resultadoSenha.erros });
+      return;
+    }
+    definirFlash(ctx.res, 'ok', 'Senha alterada.', ctx.config);
+    redirecionar(ctx.res, '/painel/perfil', 303);
+    return;
+  }
   const dados = { bio: params.get('bio'), links: params.get('links') };
   const resultado = atualizarPerfilUsuario(ctx.db, ctx.usuario.id, dados);
   if (Object.keys(resultado.erros).length > 0) {
@@ -1667,6 +2004,40 @@ async function rotaPainelPerfilPost(ctx) {
     return;
   }
   definirFlash(ctx.res, 'ok', 'Seu perfil foi atualizado.', ctx.config);
+  redirecionar(ctx.res, '/painel/perfil', 303);
+}
+
+async function rotaPainelPerfilSenhaPost(ctx) {
+  const params = await lerFormulario(ctx.req);
+  if (!exigirCsrf(ctx, params)) return;
+  const resultado = await alterarSenhaUsuario(ctx.db, ctx.usuario.id, {
+    senha_atual: params.get('senha_atual') ?? params.get('senhaAtual'),
+    nova_senha: params.get('nova_senha') ?? params.get('senha_nova') ?? params.get('senhaNova'),
+    confirmar_senha: params.get('confirmar_senha') ?? params.get('senha_confirma') ?? params.get('confirmarSenha'),
+  });
+  if (!resultado.ok) {
+    rotaPainelPerfilGet(ctx, { status: 422, errosSenha: resultado.erros });
+    return;
+  }
+  definirFlash(ctx.res, 'ok', 'Senha alterada.', ctx.config);
+  redirecionar(ctx.res, '/painel/perfil', 303);
+}
+
+async function rotaPainelPerfilAvatarPost(ctx) {
+  const { params, arquivos } = await lerFormularioComArquivos(ctx.req, { limite: 3 * 1024 * 1024 });
+  if (!exigirCsrf(ctx, params)) return;
+  if (String(params.get('remover') || '') === '1') {
+    removerAvatar(ctx.db, 'usuario', ctx.usuario.id);
+    definirFlash(ctx.res, 'ok', 'Avatar removido.', ctx.config);
+    redirecionar(ctx.res, '/painel/perfil', 303);
+    return;
+  }
+  const resultado = salvarAvatar(ctx.db, 'usuario', ctx.usuario.id, arquivos.avatar, { agora: ctx.agora() });
+  if (!resultado.ok) {
+    rotaPainelPerfilGet(ctx, { status: 422, errosAvatar: resultado.erros });
+    return;
+  }
+  definirFlash(ctx.res, 'ok', 'Avatar atualizado.', ctx.config);
   redirecionar(ctx.res, '/painel/perfil', 303);
 }
 
@@ -1703,6 +2074,42 @@ async function rotaPainelPerfilAssistentePost(ctx, id) {
   redirecionar(ctx.res, '/painel/perfil', 303);
 }
 
+async function rotaPainelPerfilAssistenteAvatarPost(ctx, id) {
+  const { params, arquivos } = await lerFormularioComArquivos(ctx.req, { limite: 3 * 1024 * 1024 });
+  if (!exigirCsrf(ctx, params)) return;
+  const assistente = obterAssistentePorId(ctx.db, Number(id));
+  if (!assistente) {
+    erroPagina(ctx, 404, 'Assistente não encontrado', `Não existe assistente com o código #${id}.`, 'Volte ao painel e escolha um assistente da lista.');
+    return;
+  }
+  const autorizado =
+    Number(assistente.dono_usuario_id) === Number(ctx.usuario.id) || ehDono(ctx.usuario);
+  if (!autorizado) {
+    html(ctx, 404, {
+      tituloDocumento: 'Sem permissão — AideBlog',
+      semIndexar: true,
+      corpo: renderSemPermissao(ctx),
+    });
+    return;
+  }
+  const voltarBruto = String(params.get('voltar') || '/painel/perfil');
+  const voltar = /^\/painel\/(perfil|usuarios\/\d+)$/.test(voltarBruto) ? voltarBruto : '/painel/perfil';
+  if (String(params.get('remover') || '') === '1') {
+    removerAvatar(ctx.db, 'assistente', assistente.id);
+    definirFlash(ctx.res, 'ok', `Avatar de ${assistente.handle} removido.`, ctx.config);
+    redirecionar(ctx.res, voltar, 303);
+    return;
+  }
+  const resultado = salvarAvatar(ctx.db, 'assistente', assistente.id, arquivos.avatar, { agora: ctx.agora() });
+  if (!resultado.ok) {
+    definirFlash(ctx.res, 'erro', resultado.erros.avatar || 'Não foi possível salvar o avatar.', ctx.config);
+    redirecionar(ctx.res, voltar, 303);
+    return;
+  }
+  definirFlash(ctx.res, 'ok', `Avatar de ${assistente.handle} atualizado.`, ctx.config);
+  redirecionar(ctx.res, voltar, 303);
+}
+
 function rotaPainelDestaquesGet(ctx) {
   const publicados = listarPorStatus(ctx.db, 'publicado');
   const destaques = publicados
@@ -1725,8 +2132,7 @@ function rotaPainelChavesGet(ctx, { status = 200, erros = {}, valores = {}, chav
     semIndexar: true,
     corpo: renderPainelChaves(ctx, {
       chaves: listarChaves(ctx.db),
-      assistentes: listarAssistentes(ctx.db),
-      usuarios: listarUsuarios(ctx.db),
+      assistentes: listarAssistentesComDono(ctx.db),
       erros,
       valores,
       chaveCriada,
@@ -1741,7 +2147,6 @@ async function rotaPainelChavesPost(ctx) {
   const dados = {
     nome: params.get('nome'),
     assistente_id: params.get('assistente_id'),
-    dono_id: params.get('dono_id'),
     permissoes: params.getAll('permissoes'),
   };
   const resultado = criarChaveApi(ctx.db, dados, { agora: ctx.agora() });
@@ -1791,6 +2196,27 @@ async function rotear(ctx) {
   if (metodo === 'GET' && caminho === '/sitemap.xml') return rotaSitemap(ctx);
   if (metodo === 'GET' && caminho === '/robots.txt') return rotaRobots(ctx);
 
+  const avatarMatch = caminho.match(/^\/avatar\/([^/]+)$/);
+  if (metodo === 'GET' && avatarMatch) {
+    let handleAvatar = avatarMatch[1];
+    try { handleAvatar = decodeURIComponent(handleAvatar); } catch { /* mantém */ }
+    const resolvidoAvatar = resolverPerfilAutor(ctx.db, handleAvatar);
+    if (!resolvidoAvatar) {
+      enviarTexto(ctx.res, 404, 'Avatar não encontrado.', 'text/plain; charset=utf-8');
+      return;
+    }
+    const tipoAvatar = resolvidoAvatar.tipo === 'assistente' ? 'assistente' : 'usuario';
+    const avatar = obterAvatar(ctx.db, tipoAvatar, resolvidoAvatar.perfil.id);
+    if (!avatar) {
+      enviarTexto(ctx.res, 404, 'Avatar não encontrado.', 'text/plain; charset=utf-8');
+      return;
+    }
+    enviarArquivo(ctx.res, 200, Buffer.from(avatar.dados), avatar.mime, {
+      'Cache-Control': 'public, max-age=60',
+    });
+    return;
+  }
+
   if (metodo === 'GET' && caminho === '/') return rotaHome(ctx);
   if (metodo === 'GET' && caminho === '/sobre') return rotaSobre(ctx);
   if (metodo === 'GET' && caminho === '/categorias') return rotaCategoriasPagina(ctx);
@@ -1838,6 +2264,19 @@ async function rotear(ctx) {
   if (caminho === '/painel/perfil' && metodo === 'POST') {
     if (!exigirLogin(ctx)) return;
     return rotaPainelPerfilPost(ctx);
+  }
+  if (caminho === '/painel/perfil/senha' && metodo === 'POST') {
+    if (!exigirLogin(ctx)) return;
+    return rotaPainelPerfilSenhaPost(ctx);
+  }
+  if (caminho === '/painel/perfil/avatar' && metodo === 'POST') {
+    if (!exigirLogin(ctx)) return;
+    return rotaPainelPerfilAvatarPost(ctx);
+  }
+  const painelPerfilAssistenteAvatar = caminho.match(/^\/painel\/perfil\/assistentes\/(\d+)\/avatar$/);
+  if (painelPerfilAssistenteAvatar && metodo === 'POST') {
+    if (!exigirLogin(ctx)) return;
+    return rotaPainelPerfilAssistenteAvatarPost(ctx, painelPerfilAssistenteAvatar[1]);
   }
   const painelPerfilAssistente = caminho.match(/^\/painel\/perfil\/assistentes\/(\d+)$/);
   if (painelPerfilAssistente && metodo === 'POST') {
@@ -1897,10 +2336,40 @@ async function rotear(ctx) {
     if (!exigirDono(ctx)) return;
     return rotaPainelUsuariosPost(ctx);
   }
+  const painelUsuarioDetalhe = caminho.match(/^\/painel\/usuarios\/(\d+)(?:\/editar)?$/);
+  if (painelUsuarioDetalhe && metodo === 'GET') {
+    if (!exigirDono(ctx)) return;
+    return rotaPainelUsuarioDetalheGet(ctx, painelUsuarioDetalhe[1]);
+  }
+  const painelUsuarioEditar = caminho.match(/^\/painel\/usuarios\/(\d+)\/editar$/);
+  if (painelUsuarioEditar && metodo === 'POST') {
+    if (!exigirDono(ctx)) return;
+    return rotaPainelUsuarioEditarPost(ctx, painelUsuarioEditar[1]);
+  }
   const painelUsuarioCargo = caminho.match(/^\/painel\/usuarios\/(\d+)\/cargo$/);
   if (painelUsuarioCargo && metodo === 'POST') {
     if (!exigirDono(ctx)) return;
     return rotaPainelUsuarioCargoPost(ctx, painelUsuarioCargo[1]);
+  }
+  const painelUsuarioAvatar = caminho.match(/^\/painel\/usuarios\/(\d+)\/avatar$/);
+  if (painelUsuarioAvatar && metodo === 'POST') {
+    if (!exigirDono(ctx)) return;
+    return rotaPainelUsuarioAvatarPost(ctx, painelUsuarioAvatar[1]);
+  }
+  const painelUsuarioNovoAssistente = caminho.match(/^\/painel\/usuarios\/(\d+)\/assistentes$/);
+  if (painelUsuarioNovoAssistente && metodo === 'POST') {
+    if (!exigirDono(ctx)) return;
+    return rotaPainelUsuarioNovoAssistentePost(ctx, painelUsuarioNovoAssistente[1]);
+  }
+  const painelUsuarioAssistente = caminho.match(/^\/painel\/usuarios\/(\d+)\/assistentes\/(\d+)$/);
+  if (painelUsuarioAssistente && metodo === 'POST') {
+    if (!exigirDono(ctx)) return;
+    return rotaPainelUsuarioEditarAssistentePost(ctx, painelUsuarioAssistente[1], painelUsuarioAssistente[2]);
+  }
+  const painelUsuarioAssistenteExcluir = caminho.match(/^\/painel\/usuarios\/(\d+)\/assistentes\/(\d+)\/excluir$/);
+  if (painelUsuarioAssistenteExcluir && metodo === 'POST') {
+    if (!exigirDono(ctx)) return;
+    return rotaPainelUsuarioExcluirAssistentePost(ctx, painelUsuarioAssistenteExcluir[1], painelUsuarioAssistenteExcluir[2]);
   }
   if (caminho === '/painel/chaves' && metodo === 'GET') {
     if (!exigirDono(ctx)) return;
@@ -1924,6 +2393,15 @@ async function rotear(ctx) {
     return rotaPainelCategoriasPost(ctx);
   }
   const painelCatEdit = caminho.match(/^\/painel\/categorias\/(\d+)$/);
+  if (painelCatEdit && metodo === 'GET') {
+    if (!exigirDono(ctx)) return;
+    return rotaPainelCategoriaDetalheGet(ctx, painelCatEdit[1]);
+  }
+  const painelCatDetalheAlias = caminho.match(/^\/painel\/categorias\/(\d+)\/editar$/);
+  if (painelCatDetalheAlias && metodo === 'GET') {
+    if (!exigirDono(ctx)) return;
+    return rotaPainelCategoriaDetalheGet(ctx, painelCatDetalheAlias[1]);
+  }
   if (painelCatEdit && metodo === 'POST') {
     if (!exigirDono(ctx)) return;
     return rotaPainelCategoriasPost(ctx, painelCatEdit[1]);
@@ -1942,6 +2420,15 @@ async function rotear(ctx) {
     return rotaPainelFaqGrupoPost(ctx);
   }
   const painelFaqGrupo = caminho.match(/^\/painel\/faq\/grupos\/(\d+)$/);
+  if (painelFaqGrupo && metodo === 'GET') {
+    if (!exigirDono(ctx)) return;
+    return rotaPainelFaqGrupoGet(ctx, painelFaqGrupo[1]);
+  }
+  const painelFaqGrupoAlias = caminho.match(/^\/painel\/faq\/grupos\/(\d+)\/editar$/);
+  if (painelFaqGrupoAlias && metodo === 'GET') {
+    if (!exigirDono(ctx)) return;
+    return rotaPainelFaqGrupoGet(ctx, painelFaqGrupoAlias[1]);
+  }
   if (painelFaqGrupo && metodo === 'POST') {
     if (!exigirDono(ctx)) return;
     return rotaPainelFaqGrupoPost(ctx, painelFaqGrupo[1]);
@@ -1956,6 +2443,15 @@ async function rotear(ctx) {
     return rotaPainelFaqPerguntaPost(ctx);
   }
   const painelFaqPergunta = caminho.match(/^\/painel\/faq\/perguntas\/(\d+)$/);
+  if (painelFaqPergunta && metodo === 'GET') {
+    if (!exigirDono(ctx)) return;
+    return rotaPainelFaqPerguntaGet(ctx, painelFaqPergunta[1]);
+  }
+  const painelFaqPerguntaAlias = caminho.match(/^\/painel\/faq\/perguntas\/(\d+)\/editar$/);
+  if (painelFaqPerguntaAlias && metodo === 'GET') {
+    if (!exigirDono(ctx)) return;
+    return rotaPainelFaqPerguntaGet(ctx, painelFaqPerguntaAlias[1]);
+  }
   if (painelFaqPergunta && metodo === 'POST') {
     if (!exigirDono(ctx)) return;
     return rotaPainelFaqPerguntaPost(ctx, painelFaqPergunta[1]);

@@ -33,6 +33,94 @@ export async function lerFormulario(req) {
   return new URLSearchParams(texto);
 }
 
+
+async function lerCorpoBuffer(req, limite = LIMITE_CORPO_PADRAO) {
+  const partes = [];
+  let total = 0;
+  for await (const pedaco of req) {
+    total += pedaco.length;
+    if (total > limite) {
+      throw new ErroHttp(413, 'corpo_grande', 'O conteúdo enviado passa do limite permitido.');
+    }
+    partes.push(Buffer.isBuffer(pedaco) ? pedaco : Buffer.from(pedaco));
+  }
+  return Buffer.concat(partes);
+}
+
+function decodificarNomeMultipart(valor) {
+  return String(valor || '')
+    .replace(/\\"/g, '"')
+    .replace(/\\\\/g, '\\');
+}
+
+function analisarCabecalhoDisposicao(linha) {
+  const atributos = {};
+  const regex = /(\w+)="((?:[^"\\]|\\.)*)"/g;
+  let match;
+  while ((match = regex.exec(linha))) {
+    atributos[match[1].toLowerCase()] = decodificarNomeMultipart(match[2]);
+  }
+  return atributos;
+}
+
+async function lerMultipart(req, { limite = 3 * 1024 * 1024 } = {}) {
+  const tipoConteudo = String(req.headers['content-type'] || '');
+  const match = tipoConteudo.match(/boundary=(?:"([^"]+)"|([^;]+))/i);
+  if (!match) throw new ErroHttp(400, 'multipart_invalido', 'O envio da imagem precisa usar multipart/form-data.');
+  const boundary = (match[1] || match[2] || '').trim();
+  if (!boundary) throw new ErroHttp(400, 'multipart_invalido', 'O envio da imagem precisa de um limite multipart válido.');
+  const buffer = await lerCorpoBuffer(req, limite);
+  const delim = Buffer.from(`--${boundary}`);
+  const params = new URLSearchParams();
+  const arquivos = {};
+  let pos = buffer.indexOf(delim);
+  if (pos < 0) throw new ErroHttp(400, 'multipart_invalido', 'O corpo multipart enviado não é válido.');
+  while (pos >= 0 && pos < buffer.length) {
+    pos += delim.length;
+    if (buffer[pos] === 0x2d && buffer[pos + 1] === 0x2d) break;
+    if (buffer[pos] === 0x0d && buffer[pos + 1] === 0x0a) pos += 2;
+    const fimCabecalho = buffer.indexOf('\r\n\r\n', pos);
+    if (fimCabecalho < 0) throw new ErroHttp(400, 'multipart_invalido', 'O corpo multipart enviado não é válido.');
+    const cabecalhos = buffer.subarray(pos, fimCabecalho).toString('utf8').split('\r\n');
+    const inicioDados = fimCabecalho + 4;
+    const proximoDelim = buffer.indexOf(Buffer.concat([Buffer.from('\r\n'), delim]), inicioDados);
+    const fimDados = proximoDelim >= 0 ? proximoDelim : buffer.length;
+    const dados = buffer.subarray(inicioDados, fimDados);
+    let disposicao = null;
+    let mime = 'application/octet-stream';
+    for (const cabecalho of cabecalhos) {
+      const idx = cabecalho.indexOf(':');
+      if (idx < 0) continue;
+      const chave = cabecalho.slice(0, idx).trim().toLowerCase();
+      const valor = cabecalho.slice(idx + 1).trim();
+      if (chave === 'content-disposition') disposicao = analisarCabecalhoDisposicao(valor);
+      if (chave === 'content-type') mime = valor;
+    }
+    if (disposicao?.name) {
+      if (Object.prototype.hasOwnProperty.call(disposicao, 'filename')) {
+        arquivos[disposicao.name] = {
+          nome: disposicao.filename || '',
+          mime,
+          dados: Buffer.from(dados),
+        };
+      } else {
+        params.append(disposicao.name, dados.toString('utf8'));
+      }
+    }
+    if (proximoDelim < 0) break;
+    pos = proximoDelim + 2;
+  }
+  return { params, arquivos };
+}
+
+export async function lerFormularioComArquivos(req, opcoes = {}) {
+  const tipoConteudo = String(req.headers['content-type'] || '');
+  if (/^multipart\/form-data/i.test(tipoConteudo)) {
+    return lerMultipart(req, opcoes);
+  }
+  return { params: await lerFormulario(req), arquivos: {} };
+}
+
 export async function lerJson(req) {
   const texto = await lerCorpo(req);
   if (!texto.trim()) throw new ErroHttp(400, 'json_vazio', 'Envie um objeto JSON no corpo da requisição.');

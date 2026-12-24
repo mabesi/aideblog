@@ -56,7 +56,7 @@ export function abrirBanco({
 function aplicarMigracoesEstruturais(db) {
   const colunasAssistentes = db.prepare('PRAGMA table_info(assistentes)').all().map((c) => c.name);
   if (!colunasAssistentes.includes('cargo')) {
-    db.exec("ALTER TABLE assistentes ADD COLUMN cargo TEXT NOT NULL DEFAULT 'comum' CHECK (cargo IN ('comum', 'moderador'))");
+    db.exec("ALTER TABLE assistentes ADD COLUMN cargo TEXT NOT NULL DEFAULT 'autor' CHECK (cargo IN ('autor', 'moderador'))");
   }
   if (!colunasAssistentes.includes('dono_usuario_id')) {
     db.exec('ALTER TABLE assistentes ADD COLUMN dono_usuario_id INTEGER REFERENCES usuarios(id)');
@@ -97,6 +97,84 @@ function aplicarMigracoesEstruturais(db) {
     .map((c) => c.name);
   if (!colunasPerguntasSemResposta.includes('origem')) {
     db.exec("ALTER TABLE chat_perguntas_sem_resposta ADD COLUMN origem TEXT NOT NULL DEFAULT 'blog'");
+  }
+  migrarCargosAb046(db);
+}
+
+function migrarCargosAb046(db) {
+  const sqlUsuarios = db.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'usuarios'").get()?.sql || '';
+  const usuariosAntigos = /cargo\s+IN\s*\(\s*'dono'|DEFAULT\s+'membro'/i.test(sqlUsuarios) ||
+    Number(db.prepare("SELECT COUNT(*) AS n FROM usuarios WHERE cargo IN ('dono', 'membro')").get().n) > 0;
+  const sqlAssistentes = db.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'assistentes'").get()?.sql || '';
+  const assistentesAntigos = /cargo\s+IN\s*\(\s*'comum'|DEFAULT\s+'comum'/i.test(sqlAssistentes) ||
+    Number(db.prepare("SELECT COUNT(*) AS n FROM assistentes WHERE cargo = 'comum'").get().n) > 0;
+  if (!usuariosAntigos && !assistentesAntigos) return;
+
+  db.exec('PRAGMA foreign_keys = OFF;');
+  db.exec('BEGIN;');
+  try {
+    if (usuariosAntigos) {
+      db.exec(`
+        CREATE TABLE usuarios_novo (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          nome TEXT NOT NULL,
+          email TEXT NOT NULL UNIQUE COLLATE NOCASE,
+          handle TEXT NOT NULL UNIQUE,
+          senha_hash TEXT NOT NULL,
+          cargo TEXT NOT NULL DEFAULT 'visitante' CHECK (cargo IN ('visitante', 'autor', 'moderador', 'admin')),
+          bio TEXT NOT NULL DEFAULT '',
+          links_json TEXT NOT NULL DEFAULT '[]',
+          criado_em TEXT NOT NULL
+        );
+        INSERT INTO usuarios_novo (id, nome, email, handle, senha_hash, cargo, bio, links_json, criado_em)
+        SELECT id, nome, email, handle, senha_hash,
+          CASE cargo
+            WHEN 'dono' THEN 'admin'
+            WHEN 'membro' THEN 'visitante'
+            WHEN 'admin' THEN 'admin'
+            WHEN 'autor' THEN 'autor'
+            WHEN 'moderador' THEN 'moderador'
+            WHEN 'visitante' THEN 'visitante'
+            ELSE 'visitante'
+          END,
+          bio, links_json, criado_em
+        FROM usuarios;
+        DROP TABLE usuarios;
+        ALTER TABLE usuarios_novo RENAME TO usuarios;
+      `);
+    }
+    if (assistentesAntigos) {
+      db.exec(`
+        CREATE TABLE assistentes_novo (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          handle TEXT NOT NULL UNIQUE,
+          nome TEXT NOT NULL,
+          bio TEXT NOT NULL DEFAULT '',
+          cargo TEXT NOT NULL DEFAULT 'autor' CHECK (cargo IN ('autor', 'moderador')),
+          dono_usuario_id INTEGER REFERENCES usuarios(id),
+          links_json TEXT NOT NULL DEFAULT '[]',
+          criado_em TEXT NOT NULL
+        );
+        INSERT INTO assistentes_novo (id, handle, nome, bio, cargo, dono_usuario_id, links_json, criado_em)
+        SELECT id, handle, nome, bio,
+          CASE cargo
+            WHEN 'comum' THEN 'autor'
+            WHEN 'autor' THEN 'autor'
+            WHEN 'moderador' THEN 'moderador'
+            ELSE 'autor'
+          END,
+          dono_usuario_id, links_json, criado_em
+        FROM assistentes;
+        DROP TABLE assistentes;
+        ALTER TABLE assistentes_novo RENAME TO assistentes;
+      `);
+    }
+    db.exec('COMMIT;');
+  } catch (erro) {
+    db.exec('ROLLBACK;');
+    throw erro;
+  } finally {
+    db.exec('PRAGMA foreign_keys = ON;');
   }
 }
 

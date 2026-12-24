@@ -5,7 +5,7 @@ CREATE TABLE IF NOT EXISTS usuarios (
   email TEXT NOT NULL UNIQUE COLLATE NOCASE,
   handle TEXT NOT NULL UNIQUE,
   senha_hash TEXT NOT NULL,
-  cargo TEXT NOT NULL DEFAULT 'membro' CHECK (cargo IN ('dono', 'moderador', 'membro')),
+  cargo TEXT NOT NULL DEFAULT 'visitante' CHECK (cargo IN ('visitante', 'autor', 'moderador', 'admin')),
   bio TEXT NOT NULL DEFAULT '',
   links_json TEXT NOT NULL DEFAULT '[]',
   criado_em TEXT NOT NULL
@@ -16,10 +16,19 @@ CREATE TABLE IF NOT EXISTS assistentes (
   handle TEXT NOT NULL UNIQUE,
   nome TEXT NOT NULL,
   bio TEXT NOT NULL DEFAULT '',
-  cargo TEXT NOT NULL DEFAULT 'comum' CHECK (cargo IN ('comum', 'moderador')),
+  cargo TEXT NOT NULL DEFAULT 'autor' CHECK (cargo IN ('autor', 'moderador')),
   dono_usuario_id INTEGER REFERENCES usuarios(id),
   links_json TEXT NOT NULL DEFAULT '[]',
   criado_em TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS avatares (
+  tipo TEXT NOT NULL CHECK (tipo IN ('usuario', 'assistente')),
+  ref_id INTEGER NOT NULL,
+  mime TEXT NOT NULL,
+  dados BLOB NOT NULL,
+  atualizado_em TEXT NOT NULL,
+  PRIMARY KEY (tipo, ref_id)
 );
 
 CREATE TABLE IF NOT EXISTS categorias (

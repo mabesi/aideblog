@@ -96,11 +96,11 @@ test('AB-041/0001: login limita tentativas, libera após a espera e rejeita senh
     assert.match(semMax.texto, /A senha precisa ter no máximo 128 caracteres\./);
 
     const validacao = validarUsuario(amb.db, {
-      nome: 'Ana', email: 'ana@exemplo.com', handle: '@ana', senha: longo, cargo: 'membro',
+      nome: 'Ana', email: 'ana@exemplo.com', handle: '@ana', senha: longo, cargo: 'visitante',
     });
     assert.match(validacao.erros.senha, /no máximo 128 caracteres/);
     const criacao = criarUsuario(amb.db, {
-      nome: 'Ana', email: 'ana@exemplo.com', handle: '@ana', senha: longo, cargo: 'membro',
+      nome: 'Ana', email: 'ana@exemplo.com', handle: '@ana', senha: longo, cargo: 'visitante',
     });
     assert.match(criacao.erros.senha, /no máximo 128 caracteres/);
 

@@ -10,11 +10,15 @@ const SELECT_BASE = `
     c.nome AS categoria_nome, c.slug AS categoria_slug, c.descricao AS categoria_descricao,
     c.cor_inicio AS categoria_cor_inicio, c.cor_fim AS categoria_cor_fim, c.icone AS categoria_icone,
     ast.handle AS assistente_handle, ast.nome AS assistente_nome, ast.bio AS assistente_bio,
-    u.handle AS dono_handle, u.nome AS dono_nome
+    u.handle AS dono_handle, u.nome AS dono_nome,
+    av_ast.atualizado_em AS assistente_avatar_em,
+    av_dono.atualizado_em AS dono_avatar_em
   FROM artigos a
   JOIN categorias c ON c.id = a.categoria_id
   JOIN assistentes ast ON ast.id = a.assistente_id
   JOIN usuarios u ON u.id = a.dono_id
+  LEFT JOIN avatares av_ast ON av_ast.tipo = 'assistente' AND av_ast.ref_id = ast.id
+  LEFT JOIN avatares av_dono ON av_dono.tipo = 'usuario' AND av_dono.ref_id = u.id
 `;
 
 export function urlArtigo(artigo) {

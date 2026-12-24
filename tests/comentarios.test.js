@@ -206,7 +206,7 @@ test('moderação é cargo sem pessoa fixa: promover, moderar, rebaixar e bloque
     assert.equal(aprovar.status, 303);
     assert.equal(amb.db.prepare('SELECT status FROM comentarios WHERE id = ?').get(idComentario).status, 'aprovado');
 
-    const rebaixar = await dono.postForm(`/painel/usuarios/${idJunho}/cargo`, { _csrf: csrfDono, cargo: 'membro' });
+    const rebaixar = await dono.postForm(`/painel/usuarios/${idJunho}/cargo`, { _csrf: csrfDono, cargo: 'visitante' });
     assert.equal(rebaixar.status, 303);
     const depoisRebaixado = await junho.postForm(`/comentarios/${idComentario}/moderar`, { _csrf: csrfMod, acao: 'recusar' });
     assert.equal(depoisRebaixado.status, 403);

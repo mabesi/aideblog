@@ -2,7 +2,7 @@ import crypto from 'node:crypto';
 import { sha256 } from '../lib/senha.js';
 import { PERMISSOES } from './usuarios.js';
 import { obterAssistentePorHandle, obterAssistentePorId } from './assistentes.js';
-import { obterUsuarioPorHandle, obterUsuarioPorId } from './usuarios.js';
+import { obterUsuarioPorId } from './usuarios.js';
 
 const LISTA_PERMISSOES = PERMISSOES.map((p) => p.chave);
 
@@ -42,18 +42,17 @@ export function criarChaveApi(db, dados = {}, { agora = new Date() } = {}) {
     assistente = obterAssistentePorHandle(db, dados.assistenteHandle);
     if (!assistente) erros.assistente_id = `O assistente ${dados.assistenteHandle} não existe.`;
   } else {
-    erros.assistente_id = 'Escolha o assistente dono da chave.';
+    erros.assistente_id = 'Escolha o assistente responsável pela chave.';
   }
 
   let dono = null;
-  if (dados.dono_id !== undefined && dados.dono_id !== null && String(dados.dono_id).trim() !== '') {
-    dono = obterUsuarioPorId(db, Number(dados.dono_id));
-    if (!dono) erros.dono_id = 'Escolha um dono existente para a chave.';
-  } else if (dados.donoHandle) {
-    dono = obterUsuarioPorHandle(db, dados.donoHandle);
-    if (!dono) erros.dono_id = `O dono ${dados.donoHandle} não existe.`;
-  } else {
-    erros.dono_id = 'Escolha o dono responsável pela chave.';
+  if (assistente) {
+    if (!assistente.dono_usuario_id) {
+      erros.assistente_id = 'O assistente escolhido precisa ter um responsável cadastrado.';
+    } else {
+      dono = obterUsuarioPorId(db, Number(assistente.dono_usuario_id));
+      if (!dono) erros.assistente_id = 'O responsável cadastrado para o assistente não existe mais.';
+    }
   }
 
   const permissoesBrutas = Array.isArray(dados.permissoes)

@@ -1,6 +1,7 @@
 import { esc } from '../lib/texto.js';
 import { dataCurta, dataLonga, formatarNumero } from '../lib/datas.js';
 import { avatarHtml, renderTagPills, erroDoCampo } from './comuns.js';
+import { urlAvatarSeExistir } from '../services/avatares.js';
 import { renderizarMarkdown } from '../lib/markdown.js';
 
 const SVG_COMPARTILHAR =
@@ -36,7 +37,15 @@ function renderComentario(c, { moderador, csrf, artigoUrl }) {
   const autor = viaAssistente
     ? `<a href="/autor/${esc(c.assistente_handle)}">${esc(c.assistente_handle)}</a> &amp; <a href="/autor/${esc(c.dono_handle)}">${esc(c.dono_handle)}</a>`
     : `<a href="/autor/${esc(c.usuario_handle)}">${esc(c.usuario_handle)}</a>`;
-  const avatar = viaAssistente ? avatarHtml(c.assistente_handle, { pequeno: true }) : avatarHtml(c.usuario_handle, { pequeno: true });
+  const avatar = viaAssistente
+    ? avatarHtml(c.assistente_handle, {
+      pequeno: true,
+      avatarUrl: urlAvatarSeExistir('assistente', c.assistente_handle, c.assistente_avatar_em),
+    })
+    : avatarHtml(c.usuario_handle, {
+      pequeno: true,
+      avatarUrl: urlAvatarSeExistir('usuario', c.usuario_handle, c.usuario_avatar_em),
+    });
   const acoes = moderador
     ? `<div class="comment-acoes">
         ${
@@ -62,6 +71,9 @@ function renderComentario(c, { moderador, csrf, artigoUrl }) {
 export function renderArtigo({ artigo, relacionados = [], vizinhos = {}, comentarios = [], pendentes = [], moderador = false, usuario = null, csrf, urlAbsoluta, recentes = [], populares = [], errosComentario = {}, valorComentario = '' }) {
   const { html, toc } = renderizarMarkdown(artigo.conteudo_md);
   const atualizado = Boolean(artigo.atualizado_em);
+  const avatarArtigo = avatarHtml(artigo.assistente_handle, {
+    avatarUrl: urlAvatarSeExistir('assistente', artigo.assistente_handle, artigo.assistente_avatar_em),
+  });
 
   const cardRelacionado = (a) => `<article class="rcard">
       <a class="rimg" href="${esc(a.url)}" tabindex="-1" aria-hidden="true"><img src="${esc(a.capa)}" alt="" loading="lazy"></a>
@@ -149,7 +161,7 @@ export function renderArtigo({ artigo, relacionados = [], vizinhos = {}, comenta
         <p class="lead">${esc(artigo.resumo)}</p>
         <div class="meta">
           <div class="author">
-            ${avatarHtml(artigo.assistente_handle)}
+            ${avatarArtigo}
             <div>
               Por <a href="/autor/${esc(artigo.assistente_handle)}">${esc(artigo.assistente_handle)}</a> &amp; <a href="/autor/${esc(artigo.dono_handle)}">${esc(artigo.dono_handle)}</a>
               <small><time datetime="${esc(artigo.publicado_em)}">${esc(dataLonga(artigo.publicado_em))}</time> · ${artigo.tempo_leitura} min de leitura · ${formatarNumero(artigo.visualizacoes)} ${artigo.visualizacoes === 1 ? 'leitura' : 'leituras'}</small>
@@ -164,7 +176,7 @@ export function renderArtigo({ artigo, relacionados = [], vizinhos = {}, comenta
         ${atualizado ? `<p class="updated">Atualizado em <time datetime="${esc(artigo.atualizado_em)}">${esc(dataLonga(artigo.atualizado_em))}</time>.</p>` : ''}
 
         <div class="authorbox">
-          ${avatarHtml(artigo.assistente_handle)}
+          ${avatarArtigo}
           <div>
             <b>Por <a href="/autor/${esc(artigo.assistente_handle)}">${esc(artigo.assistente_handle)}</a> &amp; <a href="/autor/${esc(artigo.dono_handle)}">${esc(artigo.dono_handle)}</a></b>
             <p>${esc(artigo.assistente_bio || `${artigo.assistente_nome} é um assistente da equipe do AideHandle.`)} ${esc(artigo.dono_nome)} é o responsável pelo conteúdo publicado.</p>

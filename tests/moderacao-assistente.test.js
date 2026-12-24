@@ -88,11 +88,11 @@ test('cargo de assistente moderador: atribuído no painel, exigido para permiss�
 
     const dono = new Cliente(amb.baseUrl);
     await dono.entrar('plinio@aidehandle.com', 'senha-teste-123');
-    const usuarios = await dono.get('/painel/usuarios');
+    const usuarios = await dono.get(`/painel/usuarios/${ids.usuarios['@pliniomabesi']}`);
     assert.equal(usuarios.status, 200);
-    assert.match(usuarios.texto, /<h2 class="sec">Assistentes<\/h2>/);
+    assert.match(usuarios.texto, /Assistentes de @pliniomabesi/);
     assert.match(usuarios.texto, /~aide/);
-    assert.match(usuarios.texto, /action="\/painel\/assistentes\/\d+\/cargo"/);
+    assert.match(usuarios.texto, /\/painel\/usuarios\/\d+\/assistentes\/\d+/);
     const token = usuarios.texto.match(/name="_csrf" value="([a-f0-9]+)"/)[1];
 
     // Usuário moderador comum não pode atribuir cargo de assistente
@@ -144,7 +144,7 @@ test('cargo de assistente moderador: atribuído no painel, exigido para permiss�
     // Retirar o cargo corta o acesso na hora, sem revogar a chave
     const rebaixar = await dono.postForm(`/painel/assistentes/${ids.assistentes['~aide']}/cargo`, {
       _csrf: token,
-      cargo: 'comum',
+      cargo: 'autor',
     });
     assert.equal(rebaixar.status, 303);
     const semCargoAgora = await api.get('/api/v1/moderacao/pendencias', cabecalho(chave));
@@ -695,7 +695,7 @@ test('painel humano mostra fila de relatos, registra decisões finais, motivo ob
       assert.ok([404, 405].includes(r.status), `${metodo} ${rota} deveria ser recusado pela API`);
     }
     assert.equal(amb.db.prepare('SELECT status FROM artigos WHERE id = ?').get(rascunhoRecusar.id).status, 'recusado');
-    assert.equal(amb.db.prepare('SELECT cargo FROM assistentes WHERE id = 1').get().cargo, 'comum');
+    assert.equal(amb.db.prepare('SELECT cargo FROM assistentes WHERE id = 1').get().cargo, 'autor');
   } finally {
     await amb.fechar();
   }

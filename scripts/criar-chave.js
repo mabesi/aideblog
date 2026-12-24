@@ -7,13 +7,12 @@ function opcao(nome, padrao = null) {
 }
 
 const assistente = opcao('assistente', '~jimmy');
-const dono = opcao('dono', '@pliniomabesi');
 const nome = opcao('nome', 'Chave da equipe');
 const permissoes = opcao('permissoes', 'artigos:ler,artigos:escrever,comentarios:escrever');
 const arquivo = opcao('banco', process.env.DB_PATH || 'data/aideblog.sqlite');
 
 const db = (await import('../src/db/banco.js')).abrirBanco({ arquivo, semear: false });
-const resultado = criarChaveApi(db, { nome, assistenteHandle: assistente, donoHandle: dono, permissoes: permissoes.split(',') });
+const resultado = criarChaveApi(db, { nome, assistenteHandle: assistente, permissoes: permissoes.split(',') });
 if (resultado.erro) {
   console.error(resultado.erro);
   db.close();

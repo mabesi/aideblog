@@ -39,13 +39,13 @@ if (existente) {
     nome.trim(),
     handleFinal,
     gerarHashSenha(senha),
-    'dono',
+    'admin',
     existente.id,
   );
   console.log(`Conta do dono atualizada: ${email} (${handleFinal})`);
 } else {
   db.prepare(
-    "INSERT INTO usuarios (nome, email, handle, senha_hash, cargo, criado_em) VALUES (?, ?, ?, ?, 'dono', ?)",
+    "INSERT INTO usuarios (nome, email, handle, senha_hash, cargo, criado_em) VALUES (?, ?, ?, ?, 'admin', ?)",
   ).run(nome.trim(), String(email).trim().toLowerCase(), handleFinal, gerarHashSenha(senha), new Date().toISOString());
   console.log(`Conta do dono criada: ${email} (${handleFinal})`);
 }

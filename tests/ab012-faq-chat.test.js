@@ -106,9 +106,10 @@ test('painel FAQ: dono gerencia grupos, perguntas, ordem e publicação; públic
     const painel = await dono.get('/painel/faq');
     assert.equal(painel.status, 200);
     assert.match(painel.texto, /Gerencie grupos, perguntas, respostas, ordem e publicação/);
-    assert.match(painel.texto, /Grupo #1/);
-    assert.match(painel.texto, /O blog/);
-    assert.match(painel.texto, /O que é o AideHandle\?/);
+    assert.match(painel.texto, /Perguntas do FAQ/);
+    assert.match(painel.texto, /Grupos do FAQ/);
+    assert.match(painel.texto, /O que é IA\?/);
+    assert.match(painel.texto, /href="\/painel\/faq\/perguntas\/1">Editar/);
     assert.match(painel.texto, /href="\/painel\/faq"/);
     const csrf = painel.texto.match(/name="_csrf" value="([a-f0-9]+)"/)[1];
 

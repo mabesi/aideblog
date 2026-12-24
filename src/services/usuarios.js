@@ -1,10 +1,11 @@
 import {
   gerarHashSenha, verificarSenha, verificarSenhaAsync, executarScryptFalso, executarScryptFalsoAsync, LIMITE_SENHA,
 } from '../lib/senha.js';
+import { validarPerfilAutor } from './perfis.js';
 
 export { LIMITE_SENHA };
 
-export const CARGOS = ['dono', 'moderador', 'membro'];
+export const CARGOS = ['visitante', 'autor', 'moderador', 'admin'];
 export const PERMISSOES = [
   { chave: 'artigos:ler', nome: 'Ler artigos' },
   { chave: 'artigos:escrever', nome: 'Escrever e editar artigos' },
@@ -14,7 +15,14 @@ export const PERMISSOES = [
 
 export function listarUsuarios(db) {
   return db
-    .prepare('SELECT id, nome, email, handle, cargo, criado_em FROM usuarios ORDER BY id ASC')
+    .prepare(
+      `SELECT u.id, u.nome, u.email, u.handle, u.cargo, u.criado_em,
+              av.atualizado_em AS avatar_em,
+              (SELECT COUNT(*) FROM assistentes a WHERE a.dono_usuario_id = u.id) AS total_assistentes
+       FROM usuarios u
+       LEFT JOIN avatares av ON av.tipo = 'usuario' AND av.ref_id = u.id
+       ORDER BY u.id ASC`,
+    )
     .all();
 }
 
@@ -41,7 +49,7 @@ export function validarUsuario(db, dados = {}, { idAtual = null, exigirSenha = t
   const nome = String(dados.nome ?? '').trim();
   const email = String(dados.email ?? '').trim().toLowerCase();
   const handle = normalizarHandleUsuario(dados.handle);
-  const cargo = String(dados.cargo ?? 'membro').trim().toLowerCase();
+  const cargo = String(dados.cargo ?? 'visitante').trim().toLowerCase();
   const senha = String(dados.senha ?? '');
 
   if (!nome) erros.nome = 'Informe o nome.';
@@ -67,7 +75,7 @@ export function validarUsuario(db, dados = {}, { idAtual = null, exigirSenha = t
   }
 
   if (!CARGOS.includes(cargo)) {
-    erros.cargo = 'Escolha um cargo válido: dono, moderador ou membro.';
+    erros.cargo = 'Escolha um cargo válido: visitante, autor, moderador ou admin.';
   }
 
   if (exigirSenha) {
@@ -133,27 +141,92 @@ export async function autenticarUsuarioAsync(db, email, senha) {
   return usuario;
 }
 
-export function contarDonos(db) {
-  return Number(db.prepare("SELECT COUNT(*) AS n FROM usuarios WHERE cargo = 'dono'").get().n);
+export function contarAdmins(db) {
+  return Number(db.prepare("SELECT COUNT(*) AS n FROM usuarios WHERE cargo = 'admin'").get().n);
 }
+
+export const contarDonos = contarAdmins;
 
 export function alterarCargoUsuario(db, id, cargo, { agora = new Date() } = {}) {
   const usuario = obterUsuarioPorId(db, id);
   if (!usuario) return { usuario: null, erro: 'Usuário não encontrado.' };
-  if (!CARGOS.includes(cargo)) {
-    return { usuario: null, erro: 'Escolha um cargo válido: dono, moderador ou membro.' };
+  const cargoFinal = String(cargo ?? '').trim().toLowerCase();
+  if (!CARGOS.includes(cargoFinal)) {
+    return { usuario: null, erro: 'Escolha um cargo válido: visitante, autor, moderador ou admin.' };
   }
-  if (usuario.cargo === 'dono' && cargo !== 'dono' && contarDonos(db) <= 1) {
-    return { usuario: null, erro: 'O blog precisa continuar com pelo menos um dono.' };
+  if (usuario.cargo === 'admin' && cargoFinal !== 'admin' && contarAdmins(db) <= 1) {
+    return { usuario: null, erro: 'O blog precisa continuar com pelo menos um admin.' };
   }
-  db.prepare('UPDATE usuarios SET cargo = ? WHERE id = ?').run(cargo, id);
+  db.prepare('UPDATE usuarios SET cargo = ? WHERE id = ?').run(cargoFinal, id);
   return { usuario: obterUsuarioPorId(db, id), erro: null };
 }
 
-export function podeModerar(usuario) {
-  return Boolean(usuario && (usuario.cargo === 'dono' || usuario.cargo === 'moderador'));
+export function atualizarUsuario(db, id, dados = {}, { agora = new Date() } = {}) {
+  const atual = obterUsuarioPorId(db, id);
+  if (!atual) return { usuario: null, erros: { _geral: 'Usuário não encontrado.' }, valores: {} };
+  const mesclado = {
+    nome: dados.nome !== undefined ? dados.nome : atual.nome,
+    email: dados.email !== undefined ? dados.email : atual.email,
+    handle: dados.handle !== undefined ? dados.handle : atual.handle,
+    cargo: dados.cargo !== undefined ? dados.cargo : atual.cargo,
+    senha: dados.senha ?? '',
+    bio: dados.bio !== undefined ? dados.bio : atual.bio,
+    links: dados.links !== undefined ? dados.links : atual.links_json,
+  };
+  const { valores, erros } = validarUsuario(db, mesclado, { idAtual: atual.id, exigirSenha: false });
+  const perfil = validarPerfilAutor({ bio: mesclado.bio, links: mesclado.links });
+  Object.assign(erros, perfil.erros);
+  if (atual.cargo === 'admin' && valores.cargo !== 'admin' && contarAdmins(db) <= 1) {
+    erros.cargo = 'O blog precisa continuar com pelo menos um admin.';
+  }
+  if (Object.keys(erros).length > 0) return { usuario: atual, erros, valores: mesclado };
+
+  const senhaHash = valores.senha ? gerarHashSenha(valores.senha) : atual.senha_hash;
+  db.prepare(
+    `UPDATE usuarios SET nome = ?, email = ?, handle = ?, cargo = ?, bio = ?, links_json = ?, senha_hash = ? WHERE id = ?`,
+  ).run(
+    valores.nome,
+    valores.email,
+    valores.handle,
+    valores.cargo,
+    perfil.valores.bio,
+    JSON.stringify(perfil.valores.links),
+    senhaHash,
+    atual.id,
+  );
+  return { usuario: obterUsuarioPorId(db, atual.id), erros: {}, valores: mesclado };
 }
 
-export function ehDono(usuario) {
-  return Boolean(usuario && usuario.cargo === 'dono');
+export async function alterarSenhaUsuario(db, id, dados = {}) {
+  const usuario = obterUsuarioPorId(db, id);
+  if (!usuario) return { ok: false, erros: { _geral: 'Usuário não encontrado.' } };
+  const atual = String(dados.senhaAtual ?? dados.senha_atual ?? '');
+  const nova = String(dados.novaSenha ?? dados.nova_senha ?? dados.senha_nova ?? '');
+  const confirmar = String(dados.confirmarSenha ?? dados.confirmar_senha ?? dados.senha_confirma ?? '');
+  const erros = {};
+  if (!atual) erros.senha_atual = 'Informe sua senha atual.';
+  if (!nova) erros.nova_senha = 'Informe a nova senha.';
+  else if (nova.length < 8) erros.nova_senha = 'A nova senha precisa ter pelo menos 8 caracteres.';
+  else if (nova.length > LIMITE_SENHA) erros.nova_senha = `A nova senha precisa ter no máximo ${LIMITE_SENHA} caracteres.`;
+  if (!confirmar) erros.confirmar_senha = 'Confirme a nova senha.';
+  else if (nova && confirmar !== nova) erros.confirmar_senha = 'A confirmação não confere com a nova senha.';
+  if (atual) {
+    if (atual.length > LIMITE_SENHA) erros.senha_atual = 'A senha atual está incorreta.';
+    else if (!(await verificarSenhaAsync(atual, usuario.senha_hash))) {
+      erros.senha_atual = 'A senha atual está incorreta.';
+    }
+  }
+  if (Object.keys(erros).length > 0) return { ok: false, erros };
+  db.prepare('UPDATE usuarios SET senha_hash = ? WHERE id = ?').run(gerarHashSenha(nova), usuario.id);
+  return { ok: true, erros: {} };
 }
+
+export function podeModerar(usuario) {
+  return Boolean(usuario && (usuario.cargo === 'admin' || usuario.cargo === 'moderador'));
+}
+
+export function ehAdmin(usuario) {
+  return Boolean(usuario && usuario.cargo === 'admin');
+}
+
+export const ehDono = ehAdmin;

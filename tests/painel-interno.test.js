@@ -49,7 +49,7 @@ test('moderador e membro veem painel interno de acordo com o cargo, sem ações 
     await membro.entrar('junho@aidehandle.com', 'senha-junho-123');
     const painelMembro = await membro.get('/painel');
     assert.equal(painelMembro.status, 200);
-    assert.match(painelMembro.texto, /Seu cargo é membro/);
+    assert.match(painelMembro.texto, /Seu cargo é visitante/);
     assert.match(painelMembro.texto, /passa por moderação/);
     const artigosNegado = await membro.get('/painel/artigos');
     assert.equal(artigosNegado.status, 403);
@@ -68,7 +68,7 @@ test('painel de usuários lista, valida criação campo a campo, cria e altera c
     for (const handle of ['@pliniomabesi', '@leandra', '@junho']) {
       assert.match(lista.texto, new RegExp(handle));
     }
-    for (const cargo of ['dono', 'moderador', 'membro']) {
+    for (const cargo of ['admin', 'moderador', 'visitante']) {
       assert.match(lista.texto, new RegExp(`>${cargo}<`));
     }
     const token = lista.texto.match(/name="_csrf" value="([a-f0-9]+)"/)[1];
@@ -89,7 +89,7 @@ test('painel de usuários lista, valida criação campo a campo, cria e altera c
     assert.match(curto.texto, /pelo menos 8 caracteres/);
 
     const duplicado = await dono.postForm('/painel/usuarios', {
-      _csrf: token, nome: 'Outro', email: 'plinio@aidehandle.com', handle: '@leandra', senha: '12345678', cargo: 'membro',
+      _csrf: token, nome: 'Outro', email: 'plinio@aidehandle.com', handle: '@leandra', senha: '12345678', cargo: 'visitante',
     });
     assert.equal(duplicado.status, 422);
     assert.match(duplicado.texto, /Já existe uma conta com este e-mail\./);
@@ -109,16 +109,16 @@ test('painel de usuários lista, valida criação campo a campo, cria e altera c
     assert.match(loginAna.localizacao, /^\/painel/);
 
     const idAna = Number(amb.db.prepare("SELECT id FROM usuarios WHERE handle = '@ana'").get().id);
-    const cargoNovo = await dono.postForm(`/painel/usuarios/${idAna}/cargo`, { _csrf: token, cargo: 'membro' });
+    const cargoNovo = await dono.postForm(`/painel/usuarios/${idAna}/cargo`, { _csrf: token, cargo: 'autor' });
     assert.equal(cargoNovo.status, 303);
-    assert.equal(amb.db.prepare('SELECT cargo FROM usuarios WHERE id = ?').get(idAna).cargo, 'membro');
+    assert.equal(amb.db.prepare('SELECT cargo FROM usuarios WHERE id = ?').get(idAna).cargo, 'autor');
 
     const idDono = Number(amb.db.prepare("SELECT id FROM usuarios WHERE handle = '@pliniomabesi'").get().id);
-    const rebaixarUnico = await dono.postForm(`/painel/usuarios/${idDono}/cargo`, { _csrf: token, cargo: 'membro' });
+    const rebaixarUnico = await dono.postForm(`/painel/usuarios/${idDono}/cargo`, { _csrf: token, cargo: 'autor' });
     assert.equal(rebaixarUnico.status, 303);
     const feedback = await dono.get('/painel/usuarios');
-    assert.match(feedback.texto, /O blog precisa continuar com pelo menos um dono\./);
-    assert.equal(amb.db.prepare('SELECT cargo FROM usuarios WHERE id = ?').get(idDono).cargo, 'dono');
+    assert.match(feedback.texto, /O blog precisa continuar com pelo menos um admin\./);
+    assert.equal(amb.db.prepare('SELECT cargo FROM usuarios WHERE id = ?').get(idDono).cargo, 'admin');
   } finally {
     await amb.fechar();
   }

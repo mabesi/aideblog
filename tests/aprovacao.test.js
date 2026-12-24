@@ -308,8 +308,8 @@ test('painel cria chave de API, mostra a chave uma vez, valida erros e revoga', 
     const vazio = await dono.postForm('/painel/chaves', { _csrf: token });
     assert.equal(vazio.status, 422);
     assert.match(vazio.texto, /Informe um nome para a chave\./);
-    assert.match(vazio.texto, /Escolha o assistente dono da chave\./);
-    assert.match(vazio.texto, /Escolha o dono responsável pela chave\./);
+    assert.match(vazio.texto, /Escolha o assistente responsável pela chave\./);
+    assert.doesNotMatch(vazio.texto, /Escolha o dono responsável pela chave\./);
     assert.match(vazio.texto, /Escolha pelo menos uma permissão para a chave\./);
 
     const criacao = await dono.postForm('/painel/chaves', [

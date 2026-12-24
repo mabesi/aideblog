@@ -2,7 +2,7 @@ import { obterAssistentePorId } from './assistentes.js';
 
 const TIPOS_ALVO = ['artigo', 'comentario'];
 const SUGESTOES = ['aprovar', 'recusar', 'editar'];
-const CARGOS_ASSISTENTE = ['comum', 'moderador'];
+const CARGOS_ASSISTENTE = ['autor', 'moderador'];
 const SEM_EXPIRACAO_ISO = '9999-12-31T23:59:59.999Z';
 
 function iso(agora) {
@@ -716,7 +716,7 @@ export function listarRegistroModeracao(db, { limite = 100 } = {}) {
 export function alterarCargoAssistente(db, id, cargo, { atorUsuarioId = null, agora = new Date() } = {}) {
   const cargoFinal = String(cargo ?? '').trim().toLowerCase();
   if (!CARGOS_ASSISTENTE.includes(cargoFinal)) {
-    return { ok: false, erro: 'Escolha um cargo válido para o assistente: comum ou moderador.' };
+    return { ok: false, erro: 'Escolha um cargo válido para o assistente: autor ou moderador.' };
   }
   const assistente = obterAssistentePorId(db, Number(id));
   if (!assistente) return { ok: false, erro: 'Assistente não encontrado.' };

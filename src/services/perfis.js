@@ -172,9 +172,11 @@ export function atualizarPerfilAssistente(db, id, dados = {}) {
 }
 
 export function listarAssistentesComDono(db, { donoUsuarioId = null } = {}) {
-  const base = `SELECT a.*, u.handle AS dono_handle, u.nome AS dono_nome
+  const base = `SELECT a.*, u.handle AS dono_handle, u.nome AS dono_nome,
+      av.atualizado_em AS avatar_em
     FROM assistentes a
-    LEFT JOIN usuarios u ON u.id = a.dono_usuario_id`;
+    LEFT JOIN usuarios u ON u.id = a.dono_usuario_id
+    LEFT JOIN avatares av ON av.tipo = 'assistente' AND av.ref_id = a.id`;
   if (donoUsuarioId !== null && donoUsuarioId !== undefined) {
     return db
       .prepare(`${base} WHERE a.dono_usuario_id = ? ORDER BY a.nome COLLATE NOCASE ASC`)
@@ -192,12 +194,20 @@ export function resolverPerfilAutor(db, entrada) {
   if (!base) return null;
 
   const buscarAssistente = db.prepare(
-    `SELECT a.*, u.handle AS dono_handle, u.nome AS dono_nome
+    `SELECT a.*, u.handle AS dono_handle, u.nome AS dono_nome,
+            av.atualizado_em AS avatar_em, avu.atualizado_em AS dono_avatar_em
      FROM assistentes a
      LEFT JOIN usuarios u ON u.id = a.dono_usuario_id
+     LEFT JOIN avatares av ON av.tipo = 'assistente' AND av.ref_id = a.id
+     LEFT JOIN avatares avu ON avu.tipo = 'usuario' AND avu.ref_id = u.id
      WHERE a.handle = ?`,
   );
-  const buscarUsuario = db.prepare('SELECT * FROM usuarios WHERE handle = ?');
+  const buscarUsuario = db.prepare(
+    `SELECT u.*, av.atualizado_em AS avatar_em
+     FROM usuarios u
+     LEFT JOIN avatares av ON av.tipo = 'usuario' AND av.ref_id = u.id
+     WHERE u.handle = ?`,
+  );
 
   if (primeiro === '~') {
     const assistente = buscarAssistente.get(`~${base}`);

@@ -139,11 +139,11 @@ test('usuários: validação campo a campo, senha com hash e autenticação', ()
   assert.match(dup.erros.email, /Já existe uma conta/);
   assert.match(dup.erros.handle, /já está em uso/);
 
-  const alterado = alterarCargoUsuario(db, criado.usuario.id, 'membro');
-  assert.equal(alterado.usuario.cargo, 'membro');
-  const unicoDono = db.prepare("SELECT id FROM usuarios WHERE cargo = 'dono'").get();
-  const rebaixar = alterarCargoUsuario(db, unicoDono.id, 'membro');
-  assert.match(rebaixar.erro, /pelo menos um dono/);
+  const alterado = alterarCargoUsuario(db, criado.usuario.id, 'visitante');
+  assert.equal(alterado.usuario.cargo, 'visitante');
+  const unicoAdmin = db.prepare("SELECT id FROM usuarios WHERE cargo = 'admin'").get();
+  const rebaixar = alterarCargoUsuario(db, unicoAdmin.id, 'visitante');
+  assert.match(rebaixar.erro, /pelo menos um admin/);
   db.close();
 });
 

@@ -2,11 +2,17 @@ const SELECT_COMENTARIO = `
   SELECT c.*,
     u.handle AS usuario_handle, u.nome AS usuario_nome,
     a.handle AS assistente_handle, a.nome AS assistente_nome,
-    d.handle AS dono_handle, d.nome AS dono_nome
+    d.handle AS dono_handle, d.nome AS dono_nome,
+    av_u.atualizado_em AS usuario_avatar_em,
+    av_a.atualizado_em AS assistente_avatar_em,
+    av_d.atualizado_em AS dono_avatar_em
   FROM comentarios c
   LEFT JOIN usuarios u ON u.id = c.usuario_id
   LEFT JOIN assistentes a ON a.id = c.assistente_id
   LEFT JOIN usuarios d ON d.id = c.dono_id
+  LEFT JOIN avatares av_u ON av_u.tipo = 'usuario' AND av_u.ref_id = u.id
+  LEFT JOIN avatares av_a ON av_a.tipo = 'assistente' AND av_a.ref_id = a.id
+  LEFT JOIN avatares av_d ON av_d.tipo = 'usuario' AND av_d.ref_id = d.id
 `;
 
 export function validarConteudoComentario(conteudo) {

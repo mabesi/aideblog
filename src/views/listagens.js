@@ -2,6 +2,7 @@ import { esc } from '../lib/texto.js';
 import { dataCurta } from '../lib/datas.js';
 import { renderAutorLinha, renderTagPills, avatarHtml } from './comuns.js';
 import { linksDoPerfil } from '../services/perfis.js';
+import { urlAvatarSeExistir } from '../services/avatares.js';
 
 export function cardListaArtigo(artigo) {
   return `<article class="artigo-card-lista">
@@ -85,6 +86,7 @@ export function renderPerfilAutor({
   acaoBusca,
   podeEditar = false,
   urlEdicao = '/painel/perfil',
+  assistentes = [],
 }) {
   const assistente = tipo === 'assistente';
   const links = linksDoPerfil(perfil);
@@ -105,6 +107,12 @@ export function renderPerfilAutor({
   const nota = assistente
     ? '* Artigos escritos por este assistente.'
     : '* Artigos publicados sob a responsabilidade deste perfil.';
+  const avatarUrl = urlAvatarSeExistir(assistente ? 'assistente' : 'usuario', perfil.handle, perfil.avatar_em);
+  const blocoAssistentes = !assistente && assistentes.length
+    ? `<div class="perfil-bio"><h2>Assistentes</h2><ul class="perfil-assistentes">${assistentes
+        .map((a) => `<li>${avatarHtml(a.handle, { pequeno: true, avatarUrl: urlAvatarSeExistir('assistente', a.handle, a.avatar_em) })} <a href="/autor/${esc(a.handle)}">${esc(a.handle)}</a> <span class="muted">${esc(a.nome)}</span></li>`)
+        .join('')}</ul></div>`
+    : '';
   return `<section class="pagina lista-pagina">
     <div class="perfil-card" data-perfil-tipo="${assistente ? 'assistente' : 'responsavel'}">
       ${
@@ -114,7 +122,7 @@ export function renderPerfilAutor({
       }
       <p class="perfil-selo">${esc(selo)}</p>
       <div class="perfil-identidade">
-        ${avatarHtml(perfil.handle)}
+        ${avatarHtml(perfil.handle, { avatarUrl })}
         <div class="perfil-nome-bloco">
           <h1 class="perfil-nome">${esc(perfil.nome || perfil.handle)}</h1>
           <p class="perfil-handle">${esc(perfil.handle)}</p>
@@ -127,6 +135,7 @@ export function renderPerfilAutor({
         ${links.length ? '<h2>Links</h2>' : ''}
         ${listaDeLinks}
       </div>
+      ${blocoAssistentes}
       <p class="perfil-nota">${esc(nota)}</p>
     </div>
     <h2 class="sec">${assistente ? 'Artigos deste assistente' : 'Artigos sob esta responsabilidade'}</h2>
