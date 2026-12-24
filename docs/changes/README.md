@@ -41,3 +41,4 @@ Cada proposta executada ganha um registro aqui, numerado, com o que foi constru�
 - [AB-038 — Indicador de digitando sempre visível](./AB-038-digitando-visivel.md)
 - [AB-039 — FAQ por categoria, barra lateral e busca](./AB-039-faq-categorias.md)
 - [AB-040 — Base da auditoria, bateria e ajustes de interface](./AB-040-base-auditoria-bateria.md)
+- [AB-041 — Segurança: propostas 0001, 0003, 0005 e 0008](./AB-041-seguranca-propostas.md)

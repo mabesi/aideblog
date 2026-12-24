@@ -37,6 +37,8 @@ npm test
 
 Configuração por variáveis de ambiente; os nomes estão no código e nos registros em `docs/changes/`. Nenhum segredo fica no repositório.
 
+O checklist de ambiente e publicação fica em [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) e os nomes das variáveis (sem valores) estão em [.env.example](.env.example). No primeiro boot, a senha inicial do dono é gravada em arquivo com permissão `0600` (ou informada por `DONO_SENHA`) e nunca aparece no stdout.
+
 ## Organização
 
 - `src/` — aplicação.

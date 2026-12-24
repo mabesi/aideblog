@@ -1,6 +1,6 @@
 # 0008 — Secret handling and deployment hygiene
 
-**Status:** Proposed, not applied. Owner approval required before any code or deployment change.  
+**Status:** Implemented in AB-041 (2026-12-23).
 **Severity:** Medium for the first-boot password printed to stdout; Low for environment documentation/operational hygiene.  
 **Theme:** Generated owner credentials written to logs, secret-output scripts, missing production environment checklist, and verification of secret/dependency hygiene.
 

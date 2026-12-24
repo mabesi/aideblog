@@ -20,7 +20,6 @@ export async function criarAmbienteTeste({ agoraInicial = AGORA_BASE, semear = t
     host: '127.0.0.1',
     arquivoBanco: ':memory:',
     siteUrl: '',
-    cookieSeguro: false,
   };
   const app = criarApp({ db, config, agora: () => new Date(agoraAtual) });
   const servidor = http.createServer((req, res) => {

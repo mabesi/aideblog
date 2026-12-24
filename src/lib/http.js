@@ -1,3 +1,4 @@
+import net from 'node:net';
 import { parseCookie } from './texto.js';
 import { gerarToken } from './senha.js';
 
@@ -118,9 +119,10 @@ export function cabecalhosSeguranca(res) {
   res.setHeader('X-Frame-Options', 'DENY');
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
   res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+  res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
   res.setHeader(
     'Content-Security-Policy',
-    "default-src 'self'; img-src 'self' data: https:; style-src 'self' 'unsafe-inline'; script-src 'self'; font-src 'self' data:; connect-src 'self'; frame-src https://www.youtube-nocookie.com https://player.vimeo.com; base-uri 'self'; form-action 'self'; frame-ancestors 'none'",
+    "default-src 'self'; img-src 'self' data: https:; style-src 'self' 'unsafe-inline'; script-src 'self'; object-src 'none'; font-src 'self' data:; connect-src 'self'; frame-src https://www.youtube-nocookie.com https://player.vimeo.com; base-uri 'self'; form-action 'self'; frame-ancestors 'none'",
   );
 }
 
@@ -179,6 +181,27 @@ export function urlBase(req, config) {
   const proto = String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim() || 'http';
   const host = req.headers.host || `localhost:${config.porta}`;
   return `${proto}://${host}`;
+}
+
+function normalizarIp(valor) {
+  const bruto = String(valor || '').trim();
+  if (!bruto) return '';
+  let texto = bruto;
+  if (texto.startsWith('[')) {
+    const m = texto.match(/^\[([^\]]+)\](?::\d+)?$/);
+    if (m) texto = m[1];
+  } else if (/^\d{1,3}(?:\.\d{1,3}){3}:\d+$/.test(texto)) {
+    texto = texto.slice(0, texto.lastIndexOf(':'));
+  }
+  if (texto.toLowerCase().startsWith('::ffff:')) texto = texto.slice(7);
+  return net.isIP(texto) ? texto : '';
+}
+
+export function ipDoCliente(req, config = {}) {
+  const direto = normalizarIp(req?.socket?.remoteAddress || req?.connection?.remoteAddress || '');
+  if (!config?.trustProxy) return direto || 'desconhecido';
+  const encaminhado = String(req?.headers?.['x-forwarded-for'] || '').split(',')[0].trim();
+  return normalizarIp(encaminhado) || direto || 'desconhecido';
 }
 
 export function urlAbsoluta(req, config, caminho) {

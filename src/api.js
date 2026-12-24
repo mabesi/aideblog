@@ -113,7 +113,10 @@ async function aceitarMarkdown(ctx, artigo) {
   if (formato === 'markdown' || formato === 'md' || aceita.includes('text/markdown')) {
     ctx.res.setHeader('X-Conteudo-Formato', 'text/markdown');
     ctx.res.setHeader('Content-Disposition', `inline; filename="artigo-${artigo.id}.md"`);
-    enviarTexto(ctx.res, 200, artigo.conteudo_md, 'text/markdown; charset=utf-8');
+    enviarTexto(ctx.res, 200, artigo.conteudo_md, 'text/markdown; charset=utf-8', {
+      'Cache-Control': 'no-store',
+      Vary: 'Accept',
+    });
     return true;
   }
   return false;

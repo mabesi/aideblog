@@ -1,6 +1,6 @@
 # 0003 — Chat rate limit bypass and abuse controls
 
-**Status:** Proposed, not applied. Owner approval required before any code change.  
+**Status:** Implemented in AB-041 (2026-12-23).
 **Severity:** Medium/High (external model spend and availability); Low for log growth.  
 **Theme:** The public chat limit is keyed to a cookie-derived CSRF token, so it can be bypassed by cycling cookies; expensive work happens before the limit check.
 

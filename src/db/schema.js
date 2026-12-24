@@ -217,6 +217,7 @@ CREATE TABLE IF NOT EXISTS chat_logs (
 );
 
 CREATE INDEX IF NOT EXISTS idx_chat_logs_visitante ON chat_logs (visitante_hash, criado_em);
+CREATE INDEX IF NOT EXISTS idx_chat_logs_criado ON chat_logs (criado_em);
 
 CREATE TABLE IF NOT EXISTS chat_sinonimos (
   id INTEGER PRIMARY KEY AUTOINCREMENT,

@@ -432,17 +432,18 @@ test('chat responde direto da base sem chamar o modelo, chama quando precisa, tr
 
     // Limite interno por visitante (5 válidas: 1 direta + 4 modelo)
     modelo.estado.modo = 'ok';
-    const limite = await c.postJson('/chat', { _csrf: token, mensagem: 'O que é o AideHandle?' });
+    const limite = await c.postJson('/chat', { _csrf: token, mensagem: 'Outra pergunta nova sobre robótica lunar' });
     assert.equal(limite.status, 429);
     assert.equal(limite.json.erro.codigo, 'limite_chat');
     assert.match(limite.json.erro.mensagem, /muitas perguntas em pouco tempo/);
     assert.match(limite.json.erro.mensagem, /Limite: 5 perguntas a cada 10 minutos/);
 
-    // Outro visitante não herda o limite
+    // Cookie novo no mesmo IP não zera o limite; resposta direta da base continua funcionando
     const outro = new Cliente(amb.baseUrl);
     const tokenOutro = await tokenChat(outro);
     const respostaOutro = await outro.postJson('/chat', { _csrf: tokenOutro, mensagem: 'O que é o AideHandle?' });
     assert.equal(respostaOutro.status, 200);
+    assert.equal(respostaOutro.json.fonte, 'direct');
 
     // Registros mínimos sem conteúdo nem segredo
     const logs = amb.db.prepare('SELECT * FROM chat_logs ORDER BY id ASC').all();

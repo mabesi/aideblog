@@ -1,6 +1,6 @@
 # 0001 — Authentication abuse protection and password limits
 
-**Status:** Proposed, not applied. Owner approval required before any code change.  
+**Status:** Implemented in AB-041 (2026-12-23).
 **Severity:** High if the login endpoint is exposed to the untrusted internet; Medium on a restricted network.  
 **Theme:** Login brute force, account enumeration timing, synchronous password hashing and unlimited password input.
 

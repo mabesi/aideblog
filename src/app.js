@@ -4,12 +4,12 @@ import {
   ErroHttp, lerFormulario, lerJson, lerCorpo, cookiesDaRequisicao, adicionarCookie, limparCookie,
   garantirCsrf, csrfValido, definirFlash, lerFlash, enviarHtml, enviarJson, enviarXml, enviarTexto,
   enviarArquivo, cabecalhosSeguranca,
-  redirecionar, urlAbsoluta, caminhoSeguroLocal, COOKIE_CSRF, COOKIE_FLASH,
+  redirecionar, urlAbsoluta, caminhoSeguroLocal, ipDoCliente, COOKIE_CSRF, COOKIE_FLASH,
 } from './lib/http.js';
 import { esc } from './lib/texto.js';
 import { parseDataEntrada, mesAnoRotulo, agoraIso } from './lib/datas.js';
 import { criarSessao, obterSessao, destruirSessao, COOKIE_SESSAO, DURACAO_SESSAO_MS } from './services/sessoes.js';
-import { autenticarUsuario, obterUsuarioPorId, ehDono, podeModerar, listarUsuarios, criarUsuario, alterarCargoUsuario } from './services/usuarios.js';
+import { autenticarUsuarioAsync, obterUsuarioPorId, ehDono, podeModerar, listarUsuarios, criarUsuario, alterarCargoUsuario } from './services/usuarios.js';
 import {
   listarCategorias, listarCategoriasPorPopularidade, obterCategoriaPorSlug,
   criarCategoria, atualizarCategoria, excluirCategoria,
@@ -58,7 +58,8 @@ import {
   excluirPerguntasSemRespostaChat, limparPerguntasSemRespostaChat,
   parsearIdsPerguntasSemResposta,
 } from './services/perguntasSemResposta.js';
-import { sha256 } from './lib/senha.js';
+import { sha256, LIMITE_SENHA } from './lib/senha.js';
+import { verificarBloqueioLogin, registrarFalhaLogin, limparFalhasLogin } from './services/loginLimite.js';
 import { extrairVideosDoMarkdown } from './lib/video.js';
 import { svgCapaCategoria } from './views/capas.js';
 import {
@@ -102,11 +103,11 @@ function montarCtx(db, config, req, res, agoraFn) {
     caminho = url.pathname;
   }
   const sessao = obterSessao(db, cookies[COOKIE_SESSAO], agora());
-  const csrf = sessao ? sessao.csrf : garantirCsrf(req, res, config);
-  const flash = lerFlash(req);
-  if (flash) limparCookie(res, COOKIE_FLASH, { seguro: config.cookieSeguro });
   const configComRedes = { ...config, redes: obterRedesSociais(db, config) };
-  return {
+  let csrfCache = sessao ? sessao.csrf : null;
+  let flashCarregado = false;
+  let flashCache = null;
+  const ctx = {
     db,
     config: configComRedes,
     req,
@@ -117,10 +118,21 @@ function montarCtx(db, config, req, res, agoraFn) {
     cookies,
     sessao,
     usuario: sessao ? sessao.usuario : null,
-    csrf,
-    flash,
     agora,
+    get csrf() {
+      if (csrfCache === null) csrfCache = garantirCsrf(req, res, configComRedes);
+      return csrfCache;
+    },
+    get flash() {
+      if (!flashCarregado) {
+        flashCarregado = true;
+        flashCache = lerFlash(req);
+        if (flashCache) limparCookie(res, COOKIE_FLASH, { seguro: configComRedes.cookieSeguro });
+      }
+      return flashCache;
+    },
   };
+  return ctx;
 }
 
 function html(ctx, status, corpoLayout) {
@@ -677,7 +689,7 @@ function responderFaqJson(ctx, { sitePadrao = 'aidehandle' } = {}) {
   const naoModificado = tags.some((tag) => tag === '*' || tag.replace(/^W\//, '') === etag);
   cabecalhosSeguranca(ctx.res);
   if (naoModificado) {
-    ctx.res.writeHead(304, { ETag: etag, 'Cache-Control': cache });
+    ctx.res.writeHead(304, { ETag: etag, 'Cache-Control': cache, Vary: 'Accept' });
     ctx.res.end();
     return;
   }
@@ -685,6 +697,7 @@ function responderFaqJson(ctx, { sitePadrao = 'aidehandle' } = {}) {
     'Content-Type': 'application/json; charset=utf-8',
     ETag: etag,
     'Cache-Control': cache,
+    Vary: 'Accept',
   });
   ctx.res.end(texto);
 }
@@ -780,7 +793,9 @@ async function rotaChatPost(ctx) {
     });
     return;
   }
-  const visitanteHash = sha256(`chat:${ctx.csrf}`);
+  const ipVisitante = ipDoCliente(ctx.req, ctx.config);
+  const identidadeVisitante = ctx.usuario ? `usuario:${ctx.usuario.id}` : 'anonimo';
+  const visitanteHash = sha256(`chat:${identidadeVisitante}:${ipVisitante}`);
   const resultado = await gerarRespostaChat({
     db: ctx.db,
     config: ctx.config,
@@ -1079,6 +1094,15 @@ function rotaEntrarGet(ctx, { status = 200, valores = {}, erros = {}, proximo = 
   });
 }
 
+function formatarEsperaLogin(segundos) {
+  const total = Math.max(1, Math.ceil(Number(segundos) || 0));
+  const minutos = Math.floor(total / 60);
+  const restantes = total % 60;
+  if (minutos > 0 && restantes > 0) return `${minutos} min e ${restantes} s`;
+  if (minutos > 0) return `${minutos} min`;
+  return `${restantes} s`;
+}
+
 async function rotaEntrarPost(ctx) {
   const params = await lerFormulario(ctx.req);
   if (!exigirCsrf(ctx, params)) return;
@@ -1088,12 +1112,34 @@ async function rotaEntrarPost(ctx) {
   const erros = {};
   if (!email) erros.email = 'Informe o e-mail.';
   if (!senha) erros.senha = 'Informe a senha.';
+  else if (senha.length > LIMITE_SENHA) {
+    erros.senha = `A senha precisa ter no máximo ${LIMITE_SENHA} caracteres.`;
+  }
   if (Object.keys(erros).length > 0) {
     rotaEntrarGet(ctx, { status: 422, valores: { email }, erros, proximo });
     return;
   }
-  const usuario = autenticarUsuario(ctx.db, email, senha);
+  const agora = ctx.agora();
+  const ip = ipDoCliente(ctx.req, ctx.config);
+  const bloqueio = verificarBloqueioLogin(ctx.db, { email, ip, agora, config: ctx.config });
+  if (bloqueio.bloqueado) {
+    ctx.res.setHeader('Retry-After', String(bloqueio.esperaSegundos));
+    rotaEntrarGet(ctx, {
+      status: 429,
+      valores: { email },
+      erros: {
+        _geral: `Muitas tentativas de login. Tente novamente em ${formatarEsperaLogin(bloqueio.esperaSegundos)}.`,
+      },
+      proximo,
+    });
+    return;
+  }
+  const usuario = await autenticarUsuarioAsync(ctx.db, email, senha);
   if (!usuario) {
+    const falha = registrarFalhaLogin(ctx.db, { email, ip, agora, config: ctx.config });
+    if (falha.atrasoMs > 0) {
+      await new Promise((resolve) => setTimeout(resolve, falha.atrasoMs));
+    }
     rotaEntrarGet(ctx, {
       status: 422,
       valores: { email },
@@ -1102,6 +1148,7 @@ async function rotaEntrarPost(ctx) {
     });
     return;
   }
+  limparFalhasLogin(ctx.db, { email, ip });
   const sessao = criarSessao(ctx.db, usuario.id, ctx.agora());
   adicionarCookie(ctx.res, COOKIE_SESSAO, sessao.token, {
     maxAge: DURACAO_SESSAO_MS / 1000,

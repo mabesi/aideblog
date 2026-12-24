@@ -263,7 +263,7 @@ test('AB-025: pergunta com fallback conta uma vez no limite interno do visitante
     const primeira = await c.postJson('/chat', { _csrf: token, mensagem: 'Quero um resumo criativo sobre robótica espacial' });
     assert.equal(primeira.status, 200);
     assert.equal(primeira.json.resposta, 'Resposta de teste do assistente.');
-    const segunda = await c.postJson('/chat', { _csrf: token, mensagem: 'O que é o AideHandle?' });
+    const segunda = await c.postJson('/chat', { _csrf: token, mensagem: 'Outra pergunta nova sobre robótica lunar' });
     assert.equal(segunda.status, 429);
     assert.equal(segunda.json.erro.codigo, 'limite_chat');
     const logs = amb.db.prepare('SELECT resultado FROM chat_logs ORDER BY id ASC').all().map((l) => l.resultado);

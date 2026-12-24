@@ -1,20 +1,45 @@
+import fs from 'node:fs';
 import http from 'node:http';
+import os from 'node:os';
+import path from 'node:path';
 import { carregarConfig } from './config.js';
 import { abrirBanco, fecharBanco } from './db/banco.js';
 import { criarApp } from './app.js';
 import { publicarAgendados } from './services/artigos.js';
 import { processarBloqueiosExpirados } from './services/moderacao.js';
+import { limparSessoesExpiradas } from './services/sessoes.js';
 
 const config = carregarConfig();
-const db = abrirBanco({ arquivo: config.arquivoBanco });
+const db = abrirBanco({
+  arquivo: config.arquivoBanco,
+  senhaDono: process.env.DONO_SENHA || undefined,
+});
 const manipulador = criarApp({ db, config });
+limparSessoesExpiradas(db, new Date());
 
-if (db.infoSeed && db.infoSeed.senhaDonoGerada) {
-  console.log('Banco criado com a conta do dono:');
-  console.log(`  e-mail: ${db.infoSeed.emailDono}`);
-  console.log(`  senha:  ${db.infoSeed.senhaDonoGerada}`);
-  console.log('Guarde esta senha; ela não será mostrada de novo.');
+function registrarSenhaInicialDono() {
+  if (!db.infoSeed || !db.infoSeed.senhaDonoGerada) return;
+  const diretorioPadrao = config.arquivoBanco === ':memory:'
+    ? os.tmpdir()
+    : path.dirname(config.arquivoBanco);
+  const arquivoSenha = process.env.DONO_SENHA_ARQUIVO
+    || path.join(diretorioPadrao, 'dono-senha-inicial.txt');
+  fs.mkdirSync(path.dirname(arquivoSenha), { recursive: true });
+  fs.writeFileSync(arquivoSenha, `${db.infoSeed.senhaDonoGerada}\n`, {
+    encoding: 'utf8',
+    mode: 0o600,
+    flag: 'w',
+  });
+  try {
+    fs.chmodSync(arquivoSenha, 0o600);
+  } catch {
+    // Mantém a gravação já protegida pelo mode em sistemas que ignoram chmod.
+  }
+  console.log(`Conta do dono criada: ${db.infoSeed.emailDono}`);
+  console.log(`Senha inicial gravada em ${arquivoSenha} (permissão 600). Leia, guarde em local seguro e remova o arquivo.`);
 }
+
+registrarSenhaInicialDono();
 
 const servidor = http.createServer((req, res) => {
   manipulador(req, res).catch((erro) => {
@@ -28,6 +53,7 @@ const temporizador = setInterval(() => {
   try {
     processarBloqueiosExpirados(db, new Date());
     publicarAgendados(db, new Date());
+    limparSessoesExpiradas(db, new Date());
   } catch (erro) {
     console.error('Falha ao publicar artigos agendados:', erro);
   }

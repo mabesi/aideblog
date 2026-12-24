@@ -51,6 +51,7 @@ const ROTULOS_URLS_BASE_CHAT = Object.freeze({
 const CONTATO_CHAT = Object.freeze({ name: 'página de Contato', address: '/contato' });
 export const RESPOSTA_SEM_BASE_CHAT = 'Desculpe, infelizmente ainda não tenho essa informação.';
 const LIMITE_HISTORICO_CHAT = 8;
+const LIMITE_TOPICOS_BRUTOS_CHAT = 64;
 const REFERENCIA_ORIGEM_CHAT =
   /\b(?:base|bases|faq|faqs|fonte|fontes|source|sources|modelo|modelos|model|models|provedor|provedores|provider|providers|quota|quotas|cota|cotas|ragmotor|slug|slugs|origem|origens)\b|perguntas frequentes|segundo a base|de acordo com a base|na base|a base (?:diz|indica|informa|afirma)|c[oó]digo interno|identificador interno|qa:faq|faq-\d+|chunk-[a-z0-9-]+|\b(?:[a-z0-9]+-){2,}[a-z0-9]+\b/i;
 const RASTRO_RACIOCINIO_CHAT =
@@ -132,7 +133,10 @@ export function sanitizarContextoChat(contextoPuro) {
         ? contextoPuro
         : [];
   const historico = [];
-  for (const item of listaBruta.slice(-LIMITE_HISTORICO_CHAT)) {
+  const historicoRecente = listaBruta.length > LIMITE_HISTORICO_CHAT
+    ? listaBruta.slice(listaBruta.length - LIMITE_HISTORICO_CHAT)
+    : listaBruta;
+  for (const item of historicoRecente) {
     if (!item || typeof item !== 'object') continue;
     const pergunta = String(item.pergunta ?? item.question ?? item.mensagem ?? '').trim().slice(0, 500);
     const resposta = String(item.resposta ?? item.answer ?? item.resposta_assistente ?? '').trim().slice(0, 1200);
@@ -152,11 +156,14 @@ export function sanitizarContextoChat(contextoPuro) {
   const tema = limparTema(resumoBruto.tema ?? resumoBruto.topic ?? contexto.tema ?? '');
   const temaAnterior = limparTema(resumoBruto.tema_anterior ?? resumoBruto.previous_topic ?? '');
   const validarTema = (valor) => (/^[\p{L}\p{N} .,_-]+$/u.test(valor) ? valor : '');
-  const topicosBrutos = Array.isArray(resumoBruto.topicos_sugeridos)
+  const topicosBrutosOriginais = Array.isArray(resumoBruto.topicos_sugeridos)
     ? resumoBruto.topicos_sugeridos
     : Array.isArray(resumoBruto.topicos)
       ? resumoBruto.topicos
       : [];
+  const topicosBrutos = topicosBrutosOriginais.length > LIMITE_TOPICOS_BRUTOS_CHAT
+    ? topicosBrutosOriginais.slice(topicosBrutosOriginais.length - LIMITE_TOPICOS_BRUTOS_CHAT)
+    : topicosBrutosOriginais;
   const topicosSugeridos = [...new Set(
     topicosBrutos
       .map((item) => limparTema(item).slice(0, 80))
@@ -1104,6 +1111,30 @@ function erroMotorParaFalhaChat(erro) {
   );
 }
 
+export function limparLogsChatAntigos(db, {
+  agora = new Date(), retencaoDias = 30, janelaMinutos = 10, maximoRegistros = 5000,
+} = {}) {
+  const agoraMs = (agora instanceof Date ? agora : new Date(agora)).getTime();
+  const dias = Math.max(1, Number(retencaoDias) || 30);
+  const janela = Math.max(1, Number(janelaMinutos) || 10);
+  const corteMs = Math.min(agoraMs - dias * 86400000, agoraMs - janela * 60000);
+  const porTempo = db
+    .prepare('DELETE FROM chat_logs WHERE criado_em < ?')
+    .run(new Date(corteMs).toISOString());
+  let removidos = Number(porTempo.changes || 0);
+  const limite = Math.max(1, Number(maximoRegistros) || 5000);
+  const excedente = db
+    .prepare('SELECT id FROM chat_logs ORDER BY id DESC LIMIT 1 OFFSET ?')
+    .get(limite);
+  if (excedente?.id) {
+    const porQuantidade = db
+      .prepare('DELETE FROM chat_logs WHERE id <= ?')
+      .run(excedente.id);
+    removidos += Number(porQuantidade.changes || 0);
+  }
+  return removidos;
+}
+
 function registrarLog(db, { visitanteHash, resultado, trechos = 0, duracaoMs = 0, agora = new Date() }) {
   db.prepare(
     `INSERT INTO chat_logs (visitante_hash, criado_em, resultado, trechos_usados, duracao_ms)
@@ -1228,43 +1259,24 @@ export async function gerarRespostaChat({
   if (Object.keys(erros).length > 0) {
     return falhaChat(422, 'dados_invalidos', 'Não foi possível enviar a pergunta. Corrija os campos indicados.', erros);
   }
+  const janelaMinutos = Math.max(1, Number(config.chatJanelaMinutos) || 10);
+  const limite = Math.max(1, Number(config.chatLimitePorVisitante) || 8);
+  limparLogsChatAntigos(db, {
+    agora,
+    retencaoDias: config.chatRetencaoLogsDias,
+    janelaMinutos,
+  });
+
+  const janelaInicio = new Date(agora.getTime() - janelaMinutos * 60000).toISOString();
+  const usados = contarUsoNaJanela(db, visitanteHash, janelaInicio);
   const contextoSanitizado = sanitizarContextoChat(contextoPuro);
   const dialogo = resolverDialogoChat(texto, contextoSanitizado);
   const textoParaMotor = dialogo?.pergunta || texto;
-
-  const janelaMinutos = Math.max(1, Number(config.chatJanelaMinutos) || 10);
-  const janelaInicio = new Date(agora.getTime() - janelaMinutos * 60000).toISOString();
-  const usados = contarUsoNaJanela(db, visitanteHash, janelaInicio);
-  const limite = Math.max(1, Number(config.chatLimitePorVisitante) || 8);
-  if (usados >= limite) {
-    const esperaSegundos = calcularEsperaSegundos(
-      db,
-      visitanteHash,
-      janelaInicio,
-      usados,
-      limite,
-      janelaMinutos,
-      agora,
-    );
-    registrarLog(db, { visitanteHash, resultado: 'limite', agora });
-    return falhaChat(
-      429,
-      'limite_chat',
-      `Você enviou muitas perguntas em pouco tempo. Limite: ${limite} ${limite === 1 ? 'pergunta' : 'perguntas'} a cada ${janelaMinutos} ${janelaMinutos === 1 ? 'minuto' : 'minutos'}. Espere ${formatarTempoEsperaChat(esperaSegundos)} para perguntar de novo.`,
-      null,
-      { espera_segundos: esperaSegundos, limite, janela_minutos: janelaMinutos },
-    );
-  }
-
   const inicio = Date.now();
   const agoraMs = (agora instanceof Date ? agora : new Date(agora)).getTime();
-  const entrada = obterMotorChat({ db, config, agora, fetchImpl });
   const contextoMotor = montarContextoMotorChat(contextoSanitizado);
-  const motores = entrada.motores?.length
-    ? entrada.motores
-    : [{ indice: 1, grupo: 1, posicaoGrupo: 1, chaveCandidato: '1|||', motor: entrada.motor, avisosVistos: new Set() }];
-  const temRespostaDialogo = Boolean(dialogo?.resposta);
-  let resultado = temRespostaDialogo
+  let entrada = null;
+  let resultado = dialogo?.resposta
     ? {
         ok: true,
         semResposta: false,
@@ -1275,184 +1287,19 @@ export async function gerarRespostaChat({
         evidence: { hasEvidence: true, strength: 'strong' },
       }
     : null;
-  let menorEsperaQuota = null;
-  let teveQuota = false;
-  let erroInterno = false;
-  const cooldownsAtivos = [];
 
-  // Cooldown vencido é removido já na leitura, sem depender de reinício.
-  const gruposComEsperaVencida = new Set();
-  for (const [grupo, cooldown] of [...entrada.grupoCooldowns.entries()]) {
-    if (!cooldownAtivo(cooldown, agoraMs)) {
-      entrada.grupoCooldowns.delete(grupo);
-      gruposComEsperaVencida.add(grupo);
-    }
-  }
-  const planos = motores.map((registro) => {
-    const cooldownCandidato = entrada.cooldowns.get(registro.chaveCandidato) || null;
-    let candidatoVencido = false;
-    if (cooldownCandidato && !cooldownAtivo(cooldownCandidato, agoraMs)) {
-      entrada.cooldowns.delete(registro.chaveCandidato);
-      candidatoVencido = true;
-    }
-    const candidatoRestante = cooldownAtivo(cooldownCandidato, agoraMs) ? cooldownCandidato : null;
-    const grupoRestante = cooldownAtivo(entrada.grupoCooldowns.get(registro.grupo), agoraMs)
-      ? entrada.grupoCooldowns.get(registro.grupo)
-      : null;
-    const detalhesAtivos = [grupoRestante, candidatoRestante].filter(Boolean);
-    const bloqueadoAte = detalhesAtivos.length > 0
-      ? Math.max(...detalhesAtivos.map((item) => item.bloqueadoAte))
-      : 0;
-    const ativo = bloqueadoAte > agoraMs;
-    return {
-      registro,
-      ativo,
-      bloqueadoAte,
-      detalhesAtivos,
-      vencidoNaLeitura: gruposComEsperaVencida.has(registro.grupo) || candidatoVencido,
-      rechecavel: false,
-    };
-  });
-  const temCandidatoDisponivel = planos.some((plano) => !plano.ativo);
-  if (!temCandidatoDisponivel) {
-    for (const plano of planos) {
-      if (plano.ativo && plano.bloqueadoAte - agoraMs <= 30000) {
-        plano.rechecavel = true;
-      }
-    }
-  }
-
-  const gruposBloqueadosNestaExecucao = new Set();
-  for (const plano of planos) {
-    if (temRespostaDialogo) break;
-    const registro = plano.registro;
-    if (gruposBloqueadosNestaExecucao.has(registro.grupo)) {
-      console.info(
-        `Chat: grupo ${registro.grupo} modelo ${registro.posicaoGrupo} - espera_ativa.`,
-      );
-      const cooldownGrupo = entrada.grupoCooldowns.get(registro.grupo);
-      if (cooldownGrupo) cooldownsAtivos.push(detalheCooldownAtivo(cooldownGrupo, agoraMs));
-      continue;
-    }
-    if (plano.ativo && !plano.rechecavel) {
-      console.info(
-        `Chat: grupo ${registro.grupo} modelo ${registro.posicaoGrupo} - espera_ativa.`,
-      );
-      const maisLongo = plano.detalhesAtivos.reduce((a, b) =>
-        !a || (b && b.bloqueadoAte >= a.bloqueadoAte) ? b : a,
-      null);
-      if (maisLongo) cooldownsAtivos.push(detalheCooldownAtivo(maisLongo, agoraMs));
-      continue;
-    }
-    const tentativaRechecada = plano.vencidoNaLeitura || plano.rechecavel;
-    if (tentativaRechecada) {
-      console.info(
-        `Chat: grupo ${registro.grupo} modelo ${registro.posicaoGrupo} - espera_vencida_rechecada.`,
-      );
-    }
-    if (registro.captura) registro.captura.texto = '';
-    try {
-      const bruto = await registro.motor.ask(textoParaMotor, { context: contextoMotor });
-      if (!bruto || typeof bruto !== 'object') {
-        throw new TypeError('Resposta interna inválida do motor.');
-      }
-      resultado = bruto;
-      const brutoModelo = registro.captura?.texto || '';
-      if (
-        resultado.ok &&
-        resultado.source === 'model' &&
-        brutoModelo &&
-        contemReferenciaOrigemChat(brutoModelo)
-      ) {
-        resultado = {
-          ok: true,
-          semResposta: true,
-          text: '',
-          links: [],
-          options: [],
-          topics: [],
-          nearbyQuestions: [],
-          source: 'none',
-          items: [],
-          evidence: { hasEvidence: false, strength: 'none' },
-        };
-      }
-    } catch (erro) {
-      erroInterno = true;
-      console.error(
-        `Chat: erro interno no grupo ${registro.grupo} modelo ${registro.posicaoGrupo}:`,
-        erro?.name || 'erro',
-      );
-      resultado = { ok: false, error: { type: 'temporary' } };
-      break;
-    }
-    registrarAvisosMotor(resultado, registro);
-    const semRespostaComEvidencia = Boolean(
-      resultado.ok && resultado.semResposta && resultadoTemEvidenciaChat(resultado.evidence),
+  if (usados >= limite) {
+    const esperaSegundos = calcularEsperaSegundos(
+      db,
+      visitanteHash,
+      janelaInicio,
+      usados,
+      limite,
+      janelaMinutos,
+      agora,
     );
-    registrarTentativaChat(registro, resultado, { semRespostaComEvidencia });
-    if (resultado.ok) {
-      entrada.cooldowns.delete(registro.chaveCandidato);
-      entrada.grupoCooldowns.delete(registro.grupo);
-      if (tentativaRechecada) {
-        console.info(
-          `Chat: grupo ${registro.grupo} modelo ${registro.posicaoGrupo} - sucesso_pos_rechecagem.`,
-        );
-      }
-      if (!semRespostaComEvidencia) break;
-      continue;
-    }
-    const erro = resultado.error || { type: 'temporary' };
-    const tipo = erro.type || 'temporary';
-    const retryAfter = retryAfterSegundosErro(erro);
-    if (tipo === 'quota') {
-      teveQuota = true;
-      if (retryAfter !== null) {
-        menorEsperaQuota = menorEsperaQuota === null ? retryAfter : Math.min(menorEsperaQuota, retryAfter);
-      }
-      const cooldownMs = retryAfter !== null
-        ? retryAfter * 1000
-        : COOLDOWN_CHAT.quotaSemEsperaMs;
-      const dadosCooldown = {
-        bloqueadoAte: agoraMs + cooldownMs,
-        tipo: 'quota',
-        retryAfterSegundos: retryAfter,
-      };
-      if (erroEhQuotaDeContaOuProvedor(erro.message)) {
-        entrada.grupoCooldowns.set(registro.grupo, dadosCooldown);
-        gruposBloqueadosNestaExecucao.add(registro.grupo);
-      } else {
-        entrada.cooldowns.set(registro.chaveCandidato, dadosCooldown);
-      }
-      continue;
-    }
-    if (erroEhModeloIndisponivel(erro.message)) {
-      entrada.cooldowns.set(registro.chaveCandidato, {
-        bloqueadoAte: agoraMs + COOLDOWN_CHAT.modeloIndisponivelMs,
-        tipo: tipo === 'configuration' ? 'configuration' : 'temporary',
-        retryAfterSegundos: null,
-      });
-      continue;
-    }
-    if (tipo === 'configuration') {
-      entrada.grupoCooldowns.set(registro.grupo, {
-        bloqueadoAte: agoraMs + COOLDOWN_CHAT.grupoMs,
-        tipo: 'configuration',
-        retryAfterSegundos: null,
-      });
-      gruposBloqueadosNestaExecucao.add(registro.grupo);
-      continue;
-    }
-    entrada.cooldowns.set(registro.chaveCandidato, {
-      bloqueadoAte: agoraMs + COOLDOWN_CHAT.temporarioMs,
-      tipo: 'temporary',
-      retryAfterSegundos: null,
-    });
-  }
-  if (erroInterno) {
-    resultado = { ok: false, error: { type: 'temporary' } };
-  } else if (!resultado) {
-    if (entrada.observador?.motor) {
+    if (!resultado) {
+      entrada = obterMotorChat({ db, config, agora, fetchImpl });
       try {
         const brutoDireto = await entrada.observador.motor.ask(textoParaMotor, { context: contextoMotor });
         if (brutoDireto?.ok && brutoDireto.source === 'direct') {
@@ -1460,40 +1307,247 @@ export async function gerarRespostaChat({
           resultado = brutoDireto;
         }
       } catch {
-        // Sem candidato disponível: o erro padronizado de indisponibilidade assume.
+        // Sem resposta direta da base: aplica o limite normal.
       }
     }
+    if (!resultado) {
+      registrarLog(db, { visitanteHash, resultado: 'limite', agora });
+      return falhaChat(
+        429,
+        'limite_chat',
+        `Você enviou muitas perguntas em pouco tempo. Limite: ${limite} ${limite === 1 ? 'pergunta' : 'perguntas'} a cada ${janelaMinutos} ${janelaMinutos === 1 ? 'minuto' : 'minutos'}. Espere ${formatarTempoEsperaChat(esperaSegundos)} para perguntar de novo.`,
+        null,
+        { espera_segundos: esperaSegundos, limite, janela_minutos: janelaMinutos },
+      );
+    }
   }
-  if (erroInterno) {
-    resultado = { ok: false, error: { type: 'temporary' } };
-  } else if (!resultado) {
-    const ativosQuota = cooldownsAtivos.filter((item) => item.tipo === 'quota');
-    if (ativosQuota.length > 0) {
-      const esperas = ativosQuota
-        .map((item) => item.retryAfterSegundos)
-        .filter((valor) => valor !== null && Number.isFinite(Number(valor)))
-        .map((valor) => Math.max(1, Math.ceil(Number(valor))));
-      const espera = esperas.length > 0 ? Math.min(...esperas) : null;
+
+  if (!resultado) {
+    entrada = entrada || obterMotorChat({ db, config, agora, fetchImpl });
+    const motores = entrada.motores?.length
+      ? entrada.motores
+      : [{ indice: 1, grupo: 1, posicaoGrupo: 1, chaveCandidato: '1|||', motor: entrada.motor, avisosVistos: new Set() }];
+    const temRespostaDialogo = Boolean(dialogo?.resposta);
+    let menorEsperaQuota = null;
+    let teveQuota = false;
+    let erroInterno = false;
+    const cooldownsAtivos = [];
+
+    // Cooldown vencido é removido já na leitura, sem depender de reinício.
+    const gruposComEsperaVencida = new Set();
+    for (const [grupo, cooldown] of [...entrada.grupoCooldowns.entries()]) {
+      if (!cooldownAtivo(cooldown, agoraMs)) {
+        entrada.grupoCooldowns.delete(grupo);
+        gruposComEsperaVencida.add(grupo);
+      }
+    }
+    const planos = motores.map((registro) => {
+      const cooldownCandidato = entrada.cooldowns.get(registro.chaveCandidato) || null;
+      let candidatoVencido = false;
+      if (cooldownCandidato && !cooldownAtivo(cooldownCandidato, agoraMs)) {
+        entrada.cooldowns.delete(registro.chaveCandidato);
+        candidatoVencido = true;
+      }
+      const candidatoRestante = cooldownAtivo(cooldownCandidato, agoraMs) ? cooldownCandidato : null;
+      const grupoRestante = cooldownAtivo(entrada.grupoCooldowns.get(registro.grupo), agoraMs)
+        ? entrada.grupoCooldowns.get(registro.grupo)
+        : null;
+      const detalhesAtivos = [grupoRestante, candidatoRestante].filter(Boolean);
+      const bloqueadoAte = detalhesAtivos.length > 0
+        ? Math.max(...detalhesAtivos.map((item) => item.bloqueadoAte))
+        : 0;
+      const ativo = bloqueadoAte > agoraMs;
+      return {
+        registro,
+        ativo,
+        bloqueadoAte,
+        detalhesAtivos,
+        vencidoNaLeitura: gruposComEsperaVencida.has(registro.grupo) || candidatoVencido,
+        rechecavel: false,
+      };
+    });
+    const temCandidatoDisponivel = planos.some((plano) => !plano.ativo);
+    if (!temCandidatoDisponivel) {
+      for (const plano of planos) {
+        if (plano.ativo && plano.bloqueadoAte - agoraMs <= 30000) {
+          plano.rechecavel = true;
+        }
+      }
+    }
+
+    const gruposBloqueadosNestaExecucao = new Set();
+    for (const plano of planos) {
+      if (temRespostaDialogo) break;
+      const registro = plano.registro;
+      if (gruposBloqueadosNestaExecucao.has(registro.grupo)) {
+        console.info(
+          `Chat: grupo ${registro.grupo} modelo ${registro.posicaoGrupo} - espera_ativa.`,
+        );
+        const cooldownGrupo = entrada.grupoCooldowns.get(registro.grupo);
+        if (cooldownGrupo) cooldownsAtivos.push(detalheCooldownAtivo(cooldownGrupo, agoraMs));
+        continue;
+      }
+      if (plano.ativo && !plano.rechecavel) {
+        console.info(
+          `Chat: grupo ${registro.grupo} modelo ${registro.posicaoGrupo} - espera_ativa.`,
+        );
+        const maisLongo = plano.detalhesAtivos.reduce((a, b) =>
+          !a || (b && b.bloqueadoAte >= a.bloqueadoAte) ? b : a,
+        null);
+        if (maisLongo) cooldownsAtivos.push(detalheCooldownAtivo(maisLongo, agoraMs));
+        continue;
+      }
+      const tentativaRechecada = plano.vencidoNaLeitura || plano.rechecavel;
+      if (tentativaRechecada) {
+        console.info(
+          `Chat: grupo ${registro.grupo} modelo ${registro.posicaoGrupo} - espera_vencida_rechecada.`,
+        );
+      }
+      if (registro.captura) registro.captura.texto = '';
+      try {
+        const bruto = await registro.motor.ask(textoParaMotor, { context: contextoMotor });
+        if (!bruto || typeof bruto !== 'object') {
+          throw new TypeError('Resposta interna inválida do motor.');
+        }
+        resultado = bruto;
+        const brutoModelo = registro.captura?.texto || '';
+        if (
+          resultado.ok &&
+          resultado.source === 'model' &&
+          brutoModelo &&
+          contemReferenciaOrigemChat(brutoModelo)
+        ) {
+          resultado = {
+            ok: true,
+            semResposta: true,
+            text: '',
+            links: [],
+            options: [],
+            topics: [],
+            nearbyQuestions: [],
+            source: 'none',
+            items: [],
+            evidence: { hasEvidence: false, strength: 'none' },
+          };
+        }
+      } catch (erro) {
+        erroInterno = true;
+        console.error(
+          `Chat: erro interno no grupo ${registro.grupo} modelo ${registro.posicaoGrupo}:`,
+          erro?.name || 'erro',
+        );
+        resultado = { ok: false, error: { type: 'temporary' } };
+        break;
+      }
+      registrarAvisosMotor(resultado, registro);
+      const semRespostaComEvidencia = Boolean(
+        resultado.ok && resultado.semResposta && resultadoTemEvidenciaChat(resultado.evidence),
+      );
+      registrarTentativaChat(registro, resultado, { semRespostaComEvidencia });
+      if (resultado.ok) {
+        entrada.cooldowns.delete(registro.chaveCandidato);
+        entrada.grupoCooldowns.delete(registro.grupo);
+        if (tentativaRechecada) {
+          console.info(
+            `Chat: grupo ${registro.grupo} modelo ${registro.posicaoGrupo} - sucesso_pos_rechecagem.`,
+          );
+        }
+        if (!semRespostaComEvidencia) break;
+        continue;
+      }
+      const erro = resultado.error || { type: 'temporary' };
+      const tipo = erro.type || 'temporary';
+      const retryAfter = retryAfterSegundosErro(erro);
+      if (tipo === 'quota') {
+        teveQuota = true;
+        if (retryAfter !== null) {
+          menorEsperaQuota = menorEsperaQuota === null ? retryAfter : Math.min(menorEsperaQuota, retryAfter);
+        }
+        const cooldownMs = retryAfter !== null
+          ? retryAfter * 1000
+          : COOLDOWN_CHAT.quotaSemEsperaMs;
+        const dadosCooldown = {
+          bloqueadoAte: agoraMs + cooldownMs,
+          tipo: 'quota',
+          retryAfterSegundos: retryAfter,
+        };
+        if (erroEhQuotaDeContaOuProvedor(erro.message)) {
+          entrada.grupoCooldowns.set(registro.grupo, dadosCooldown);
+          gruposBloqueadosNestaExecucao.add(registro.grupo);
+        } else {
+          entrada.cooldowns.set(registro.chaveCandidato, dadosCooldown);
+        }
+        continue;
+      }
+      if (erroEhModeloIndisponivel(erro.message)) {
+        entrada.cooldowns.set(registro.chaveCandidato, {
+          bloqueadoAte: agoraMs + COOLDOWN_CHAT.modeloIndisponivelMs,
+          tipo: tipo === 'configuration' ? 'configuration' : 'temporary',
+          retryAfterSegundos: null,
+        });
+        continue;
+      }
+      if (tipo === 'configuration') {
+        entrada.grupoCooldowns.set(registro.grupo, {
+          bloqueadoAte: agoraMs + COOLDOWN_CHAT.grupoMs,
+          tipo: 'configuration',
+          retryAfterSegundos: null,
+        });
+        gruposBloqueadosNestaExecucao.add(registro.grupo);
+        continue;
+      }
+      entrada.cooldowns.set(registro.chaveCandidato, {
+        bloqueadoAte: agoraMs + COOLDOWN_CHAT.temporarioMs,
+        tipo: 'temporary',
+        retryAfterSegundos: null,
+      });
+    }
+    if (erroInterno) {
+      resultado = { ok: false, error: { type: 'temporary' } };
+    } else if (!resultado) {
+      if (entrada.observador?.motor) {
+        try {
+          const brutoDireto = await entrada.observador.motor.ask(textoParaMotor, { context: contextoMotor });
+          if (brutoDireto?.ok && brutoDireto.source === 'direct') {
+            registrarAvisosMotor(brutoDireto, entrada.observador);
+            resultado = brutoDireto;
+          }
+        } catch {
+          // Sem candidato disponível: o erro padronizado de indisponibilidade assume.
+        }
+      }
+    }
+    if (erroInterno) {
+      resultado = { ok: false, error: { type: 'temporary' } };
+    } else if (!resultado) {
+      const ativosQuota = cooldownsAtivos.filter((item) => item.tipo === 'quota');
+      if (ativosQuota.length > 0) {
+        const esperas = ativosQuota
+          .map((item) => item.retryAfterSegundos)
+          .filter((valor) => valor !== null && Number.isFinite(Number(valor)))
+          .map((valor) => Math.max(1, Math.ceil(Number(valor))));
+        const espera = esperas.length > 0 ? Math.min(...esperas) : null;
+        resultado = {
+          ok: false,
+          error: {
+            type: 'quota',
+            ...(espera !== null ? { retryAfterSeconds: espera } : {}),
+          },
+        };
+      } else if (cooldownsAtivos.some((item) => item.tipo === 'configuration')) {
+        resultado = { ok: false, error: { type: 'configuration' } };
+      } else {
+        resultado = { ok: false, error: { type: 'temporary' } };
+      }
+    } else if (!resultado.ok && teveQuota) {
       resultado = {
-        ok: false,
+        ...resultado,
         error: {
           type: 'quota',
-          ...(espera !== null ? { retryAfterSeconds: espera } : {}),
+          ...(menorEsperaQuota !== null ? { retryAfterSeconds: menorEsperaQuota } : {}),
         },
       };
-    } else if (cooldownsAtivos.some((item) => item.tipo === 'configuration')) {
-      resultado = { ok: false, error: { type: 'configuration' } };
-    } else {
-      resultado = { ok: false, error: { type: 'temporary' } };
     }
-  } else if (!resultado.ok && teveQuota) {
-    resultado = {
-      ...resultado,
-      error: {
-        type: 'quota',
-        ...(menorEsperaQuota !== null ? { retryAfterSeconds: menorEsperaQuota } : {}),
-      },
-    };
   }
   if (resultado.ok && !resultado.semResposta) {
     const textoComLinks = [
@@ -1566,7 +1620,7 @@ export async function gerarRespostaChat({
       agora,
     });
     const memoria = memoriaSugestoesChat(contextoSanitizado);
-    const semResposta = montarSaidaSemRespostaChat(resultado, texto, entrada.topicosQa, memoria);
+    const semResposta = montarSaidaSemRespostaChat(resultado, texto, entrada?.topicosQa || [], memoria);
     contextoResumo.topicos_sugeridos = [...new Set([
       ...contextoResumo.topicos_sugeridos,
       ...semResposta.topicosSugeridos,
@@ -1611,7 +1665,7 @@ export async function gerarRespostaChat({
       options: [],
       topics: [],
       nearbyQuestions: [],
-    }, texto, entrada.topicosQa, memoria);
+    }, texto, entrada?.topicosQa || [], memoria);
     contextoResumo.topicos_sugeridos = [...new Set([
       ...contextoResumo.topicos_sugeridos,
       ...semResposta.topicosSugeridos,

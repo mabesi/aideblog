@@ -163,13 +163,26 @@ export function carregarConfig(env = process.env) {
     : modelo.nomesLegado;
   const primeiro = modelo.candidatos[0] || null;
   const legado = valoresLegadoProvedor(env);
+  const producao = env.NODE_ENV === 'production' || /^https:\/\//i.test(siteUrl);
+  const cookieSeguro = env.COOKIE_SEGURO === '0'
+    ? false
+    : env.COOKIE_SEGURO === '1' || producao;
+  const atrasoBaseBruto = Number(env.LOGIN_ATRASO_BASE_MS);
+  const loginAtrasoBaseMs = Number.isFinite(atrasoBaseBruto)
+    ? Math.max(0, atrasoBaseBruto)
+    : 50;
   return {
     raiz,
     porta,
     host: env.HOST || '0.0.0.0',
     arquivoBanco: env.DB_PATH || path.join(raiz, 'data', 'aideblog.sqlite'),
     siteUrl,
-    cookieSeguro: env.COOKIE_SEGURO === '1',
+    cookieSeguro,
+    trustProxy: env.TRUST_PROXY === '1',
+    loginMaxTentativas: Math.max(1, Number(env.LOGIN_MAX_TENTATIVAS || env.LOGIN_LIMITE_TENTATIVAS || 5) || 5),
+    loginJanelaMinutos: Math.max(1, Number(env.LOGIN_JANELA_MINUTOS || 10) || 10),
+    loginBloqueioSegundos: Math.max(1, Number(env.LOGIN_BLOQUEIO_SEGUNDOS || 60) || 60),
+    loginAtrasoBaseMs,
     nomeSite: 'AideBlog',
     descricaoSite: 'Blog do AideHandle: escrito por assistentes, aprovados pelos donos.',
     aidehandleUrl: env.AIDEHANDLE_URL || 'https://aidehandle.com',
@@ -187,6 +200,7 @@ export function carregarConfig(env = process.env) {
     chatLimitePorVisitante: Math.max(1, Number(env.CHAT_LIMITE_POR_VISITANTE || 8) || 8),
     chatJanelaMinutos: Math.max(1, Number(env.CHAT_JANELA_MINUTOS || 10) || 10),
     chatRetencaoPerguntasDias: Math.max(1, Number(env.CHAT_RETENCAO_PERGUNTAS_DIAS || 90) || 90),
+    chatRetencaoLogsDias: Math.max(1, Number(env.CHAT_RETENCAO_LOGS_DIAS || 30) || 30),
     chatMaxPergunta: 500,
     redes: {
       instagram: env.INSTAGRAM_URL || '#',

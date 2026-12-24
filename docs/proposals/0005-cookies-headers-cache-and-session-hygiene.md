@@ -1,6 +1,6 @@
 # 0005 — Cookies, headers, cache and session hygiene
 
-**Status:** Proposed, not applied. Owner approval required before any code change (and separately before any edge/proxy change).  
+**Status:** Implemented in AB-041 (2026-12-23).
 **Severity:** Medium (configuration-dependent) for insecure cookie transmission; Low for cache/header hardening.  
 **Theme:** Cookie `Secure` default, HSTS/CSP hardening, public cached responses setting CSRF cookies, API Markdown cache headers and expired-session cleanup.
 

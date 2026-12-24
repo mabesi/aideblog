@@ -21,6 +21,10 @@ if (senha.length < 8) {
   console.error('A senha precisa ter pelo menos 8 caracteres.');
   process.exit(1);
 }
+if (senha.length > 128) {
+  console.error('A senha precisa ter no máximo 128 caracteres.');
+  process.exit(1);
+}
 
 const db = abrirBanco({ arquivo, semear: false });
 const { gerarHashSenha } = await import('../src/lib/senha.js');

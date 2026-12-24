@@ -534,7 +534,7 @@ test('chat: resposta direta, prompt com regras de redação, saída limpa, fallb
     assert.doesNotMatch(JSON.stringify(criativa.json), /gsk_teste_segredo_nao_vazar/);
 
     // Terceira pergunta na janela: limite com contador e tempo exato
-    const limite = await c.postJson('/chat', { _csrf: token, mensagem: 'O que é o AideHandle?' });
+    const limite = await c.postJson('/chat', { _csrf: token, mensagem: 'Outra pergunta nova sobre robótica lunar' });
     assert.equal(limite.status, 429);
     assert.equal(limite.json.erro.codigo, 'limite_chat');
     assert.equal(limite.json.erro.espera_segundos, 600);
@@ -546,7 +546,7 @@ test('chat: resposta direta, prompt com regras de redação, saída limpa, fallb
     assert.equal(limite.headers.get('retry-after'), '600');
 
     amb.avancar(2 * 60000);
-    const limite2 = await c.postJson('/chat', { _csrf: token, mensagem: 'O que é o AideHandle?' });
+    const limite2 = await c.postJson('/chat', { _csrf: token, mensagem: 'Outra pergunta nova sobre robótica marciana' });
     assert.equal(limite2.status, 429);
     assert.equal(limite2.json.erro.espera_segundos, 480);
     assert.match(limite2.json.erro.mensagem, /Espere 8 min para perguntar de novo/);

@@ -1,4 +1,8 @@
-import { gerarHashSenha, verificarSenha } from '../lib/senha.js';
+import {
+  gerarHashSenha, verificarSenha, verificarSenhaAsync, executarScryptFalso, executarScryptFalsoAsync, LIMITE_SENHA,
+} from '../lib/senha.js';
+
+export { LIMITE_SENHA };
 
 export const CARGOS = ['dono', 'moderador', 'membro'];
 export const PERMISSOES = [
@@ -69,8 +73,13 @@ export function validarUsuario(db, dados = {}, { idAtual = null, exigirSenha = t
   if (exigirSenha) {
     if (!senha) erros.senha = 'Informe uma senha.';
     else if (senha.length < 8) erros.senha = 'A senha precisa ter pelo menos 8 caracteres.';
+    else if (senha.length > LIMITE_SENHA) {
+      erros.senha = `A senha precisa ter no máximo ${LIMITE_SENHA} caracteres.`;
+    }
   } else if (senha && senha.length < 8) {
     erros.senha = 'A senha precisa ter pelo menos 8 caracteres.';
+  } else if (senha && senha.length > LIMITE_SENHA) {
+    erros.senha = `A senha precisa ter no máximo ${LIMITE_SENHA} caracteres.`;
   }
 
   return { valores: { nome, email, handle, cargo, senha }, erros };
@@ -101,9 +110,26 @@ export function criarUsuario(db, dados, { agora = new Date() } = {}) {
 }
 
 export function autenticarUsuario(db, email, senha) {
+  const texto = String(senha ?? '');
+  if (texto.length > LIMITE_SENHA) return null;
   const usuario = obterUsuarioPorEmail(db, email);
-  if (!usuario) return null;
-  if (!verificarSenha(senha, usuario.senha_hash)) return null;
+  if (!usuario) {
+    executarScryptFalso(texto);
+    return null;
+  }
+  if (!verificarSenha(texto, usuario.senha_hash)) return null;
+  return usuario;
+}
+
+export async function autenticarUsuarioAsync(db, email, senha) {
+  const texto = String(senha ?? '');
+  if (texto.length > LIMITE_SENHA) return null;
+  const usuario = obterUsuarioPorEmail(db, email);
+  if (!usuario) {
+    await executarScryptFalsoAsync(texto);
+    return null;
+  }
+  if (!(await verificarSenhaAsync(texto, usuario.senha_hash))) return null;
   return usuario;
 }
 
