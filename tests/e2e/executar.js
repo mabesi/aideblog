@@ -203,6 +203,62 @@ async function ultimaRespostaChat(page) {
   });
 }
 
+async function medirIndicadorAb038(page) {
+  return page.evaluate(() => {
+    const ind = document.querySelector('.chat-digitando');
+    if (!ind) return { existe: false };
+    const msg = document.getElementById('chat-mensagens');
+    const input = document.getElementById('chat-input');
+    const form = document.getElementById('chat-form');
+    const ponto = ind.querySelector('.chat-digitando-pontos span');
+    const cs = getComputedStyle(ind);
+    const csPonto = getComputedStyle(ponto || ind);
+    const parse = (valor) => {
+      const m = String(valor).match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/);
+      return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
+    };
+    const lum = (rgb) => {
+      const canais = rgb.map((v) => {
+        const c = v / 255;
+        return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+      });
+      return 0.2126 * canais[0] + 0.7152 * canais[1] + 0.0722 * canais[2];
+    };
+    const razao = (a, b) => {
+      const la = lum(a);
+      const lb = lum(b);
+      return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
+    };
+    const cor = parse(cs.color);
+    const fundo = parse(cs.backgroundColor);
+    const r = ind.getBoundingClientRect();
+    const mr = msg.getBoundingClientRect();
+    const ir = input.getBoundingClientRect();
+    const fr = form.getBoundingClientRect();
+    const centro = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+    return {
+      existe: true,
+      texto: ind.innerText.trim(),
+      textContent: ind.textContent.trim(),
+      pontos: ind.querySelectorAll('.chat-digitando-pontos span').length,
+      fontSize: parseFloat(csPonto.fontSize || cs.fontSize),
+      fontWeight: String(csPonto.fontWeight || cs.fontWeight),
+      contraste: cor && fundo ? razao(cor, fundo) : 0,
+      cor: cs.color,
+      fundo: cs.backgroundColor,
+      visivel: r.top >= mr.top - 0.5 && r.bottom <= mr.bottom + 0.5 && r.left >= mr.left - 0.5 && r.right <= mr.right + 0.5,
+      acimaInput: r.bottom <= ir.top + 0.5 && r.bottom <= fr.top + 0.5,
+      centroDentro: Boolean(centro && ind.contains(centro)),
+      largura: r.width,
+      altura: r.height,
+      scrollTop: msg.scrollTop,
+      scrollHeight: msg.scrollHeight,
+      clientHeight: msg.clientHeight,
+      overflow: msg.scrollHeight - msg.clientHeight,
+    };
+  });
+}
+
 async function principal() {
   const executavel = acharChrome();
   assert.ok(executavel, 'Chrome/Chromium não encontrado; defina CHROME_PATH.');
@@ -1484,6 +1540,120 @@ async function principal() {
     assert.equal(typeof contextoDialogoAb037.resumo.mudou_tema, 'boolean');
     assert.ok(Array.isArray(contextoDialogoAb037.resumo.topicos_sugeridos));
     await contextoAb037Dialogo.close();
+
+    // AB-038: pontos maiores, contraste forte e sempre visíveis acima do campo com conversa longa, desktop e celular
+    const contextoAb038 = await navegador.newContext({ viewport: { width: 1366, height: 900 }, locale: 'pt-BR' });
+    const pageAb038 = await contextoAb038.newPage();
+    pageAb038.on('console', (msg) => {
+      if (msg.type() === 'error') errosConsole.push(`${pageAb038.url()} :: ${msg.text()}`);
+    });
+    pageAb038.on('pageerror', (erro) => errosPagina.push(`${pageAb038.url()} :: ${erro.message}`));
+    const filaAb038 = [];
+    await pageAb038.route('**/chat', async (route) => {
+      if (route.request().method() !== 'POST') return route.continue();
+      const proxima = filaAb038.shift();
+      if (!proxima) return route.continue();
+      await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(proxima.dados) });
+    });
+    const preencherConversaLongaAb038 = async (page, quantidade) => {
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      await page.click('#chatbtn');
+      const totalInicial = await page.locator('#chat-mensagens .chat-msg-assistente.chat-parte').count();
+      for (let i = 1; i <= quantidade; i += 1) {
+        filaAb038.push({
+          dados: respostaMockAb029([`Resposta longa ${i} para encher a conversa com bastante texto visível e testar a rolagem do painel do chat.`]),
+        });
+        await page.fill('#chat-input', `Pergunta longa ${i} para encher a conversa?`);
+        await page.click('#chat-form button[type="submit"]');
+        await page.waitForFunction((esperado) => document.querySelectorAll('#chat-mensagens .chat-msg-assistente.chat-parte').length >= esperado, totalInicial + i);
+      }
+    };
+    const parteAb038A = 'Abrir sua loja no AideHandle é gratuito: seu assistente atende clientes, responde dúvidas do catálogo e acompanha pedidos dentro das regras que você definir.';
+    const parteAb038B = 'Para crescer, há recursos pagos para lojistas: loja personalizada, filial e exposição na vitrine. Você gostaria de conhecer os recursos premium para lojistas?';
+
+    await pageAb038.goto(`${amb.baseUrl}/faq`, { waitUntil: 'networkidle' });
+    await preencherConversaLongaAb038(pageAb038, 8);
+    const overflowAntesAb038 = await pageAb038.evaluate(() => {
+      const msg = document.getElementById('chat-mensagens');
+      return msg.scrollHeight - msg.clientHeight;
+    });
+    assert.ok(overflowAntesAb038 > 120, `conversa precisa estar cheia antes do teste AB-038: overflow ${overflowAntesAb038}`);
+    await pageAb038.emulateMedia({ reducedMotion: 'no-preference' });
+    const cardsAntesAb038 = await pageAb038.locator('#chat-mensagens .chat-msg-assistente.chat-parte').count();
+    filaAb038.push({ dados: respostaMockAb029([parteAb038A, parteAb038B]) });
+    await pageAb038.fill('#chat-input', 'Pergunta nova com a conversa cheia?');
+    await pageAb038.click('#chat-form button[type="submit"]');
+    const inicialDarkAb038 = await medirIndicadorAb038(pageAb038);
+    assert.equal(inicialDarkAb038.existe, true);
+    assert.equal(inicialDarkAb038.texto, '...');
+    assert.equal(inicialDarkAb038.textContent, '...');
+    assert.equal(inicialDarkAb038.pontos, 3);
+    assert.ok(inicialDarkAb038.fontSize >= 28, `pontos pequenos no escuro: ${inicialDarkAb038.fontSize}px`);
+    assert.ok(inicialDarkAb038.contraste >= 7, `contraste fraco dos pontos no escuro: ${inicialDarkAb038.contraste}`);
+    assert.equal(inicialDarkAb038.visivel, true, 'pontos iniciais precisam estar dentro da área visível do chat');
+    assert.equal(inicialDarkAb038.acimaInput, true, 'pontos iniciais precisam ficar acima do campo de digitação');
+    assert.equal(inicialDarkAb038.centroDentro, true, 'pontos iniciais precisam estar visíveis no centro do indicador');
+    await pageAb038.waitForFunction((qtd) => document.querySelectorAll('#chat-mensagens .chat-msg-assistente.chat-parte').length > qtd, cardsAntesAb038, { timeout: 6500 });
+    const entreDarkAb038 = await medirIndicadorAb038(pageAb038);
+    assert.equal(entreDarkAb038.existe, true);
+    assert.equal(entreDarkAb038.texto, '...');
+    assert.equal(entreDarkAb038.pontos, 3);
+    assert.ok(entreDarkAb038.fontSize >= 28);
+    assert.ok(entreDarkAb038.contraste >= 7);
+    assert.equal(entreDarkAb038.visivel, true, 'pontos entre mensagens precisam estar visíveis');
+    assert.equal(entreDarkAb038.acimaInput, true, 'pontos entre mensagens precisam ficar acima do campo');
+    assert.equal(entreDarkAb038.centroDentro, true);
+    // Visitante rolando mensagens antigas não é forçado a voltar ao fim
+    await pageAb038.evaluate(() => { document.getElementById('chat-mensagens').scrollTop = 0; });
+    const idRespDarkAb038 = await pageAb038.locator('#chat-mensagens .chat-msg-assistente.chat-parte').last().getAttribute('data-chat-resposta');
+    await pageAb038.waitForFunction(({ id, qtd }) => {
+      const cards = [...document.querySelectorAll(`#chat-mensagens .chat-msg-assistente.chat-parte[data-chat-resposta="${id}"]`)];
+      return cards.length >= 2 && cards.every((card) => card.getAttribute('data-chat-revelando') === 'false');
+    }, { id: idRespDarkAb038, qtd: cardsAntesAb038 }, { timeout: 6500 });
+    assert.ok(await pageAb038.evaluate(() => document.getElementById('chat-mensagens').scrollTop) <= 2, 'rolagem antiga não deve ser forçada ao fim');
+    assert.equal(await pageAb038.locator('.chat-digitando').count(), 0);
+
+    // Celular no tema claro: conversa longa, pontos maiores com contraste forte e visíveis antes e entre mensagens
+    await pageAb038.setViewportSize({ width: 390, height: 844 });
+    await pageAb038.goto(`${amb.baseUrl}/faq`, { waitUntil: 'networkidle' });
+    if ((await pageAb038.evaluate(() => document.documentElement.dataset.tema)) !== 'claro') {
+      await pageAb038.click('#themebtn');
+      await pageAb038.waitForTimeout(120);
+    }
+    assert.equal(await pageAb038.evaluate(() => document.documentElement.dataset.tema), 'claro');
+    await preencherConversaLongaAb038(pageAb038, 8);
+    await pageAb038.emulateMedia({ reducedMotion: 'no-preference' });
+    const cardsAntesMobileAb038 = await pageAb038.locator('#chat-mensagens .chat-msg-assistente.chat-parte').count();
+    filaAb038.push({ dados: respostaMockAb029([parteAb038A, parteAb038B]) });
+    await pageAb038.fill('#chat-input', 'Pergunta nova no celular com conversa cheia?');
+    await pageAb038.click('#chat-form button[type="submit"]');
+    const inicialLightAb038 = await medirIndicadorAb038(pageAb038);
+    assert.equal(inicialLightAb038.existe, true);
+    assert.equal(inicialLightAb038.texto, '...');
+    assert.equal(inicialLightAb038.pontos, 3);
+    assert.ok(inicialLightAb038.fontSize >= 28, `pontos pequenos no claro: ${inicialLightAb038.fontSize}px`);
+    assert.ok(inicialLightAb038.contraste >= 7, `contraste fraco no claro: ${inicialLightAb038.contraste}`);
+    assert.equal(inicialLightAb038.visivel, true, 'pontos iniciais no celular precisam estar visíveis');
+    assert.equal(inicialLightAb038.acimaInput, true, 'pontos iniciais no celular precisam ficar acima do campo');
+    assert.equal(inicialLightAb038.centroDentro, true);
+    await pageAb038.waitForFunction((qtd) => document.querySelectorAll('#chat-mensagens .chat-msg-assistente.chat-parte').length > qtd, cardsAntesMobileAb038, { timeout: 6500 });
+    const entreLightAb038 = await medirIndicadorAb038(pageAb038);
+    assert.equal(entreLightAb038.existe, true);
+    assert.equal(entreLightAb038.texto, '...');
+    assert.ok(entreLightAb038.fontSize >= 28);
+    assert.ok(entreLightAb038.contraste >= 7);
+    assert.equal(entreLightAb038.visivel, true, 'pontos entre mensagens no celular precisam estar visíveis');
+    assert.equal(entreLightAb038.acimaInput, true, 'pontos entre mensagens no celular precisam ficar acima do campo');
+    assert.equal(entreLightAb038.centroDentro, true);
+    const idRespMobileAb038 = await pageAb038.locator('#chat-mensagens .chat-msg-assistente.chat-parte').last().getAttribute('data-chat-resposta');
+    await pageAb038.waitForFunction((id) => {
+      const cards = [...document.querySelectorAll(`#chat-mensagens .chat-msg-assistente.chat-parte[data-chat-resposta="${id}"]`)];
+      return cards.length >= 2 && cards.every((card) => card.getAttribute('data-chat-revelando') === 'false');
+    }, idRespMobileAb038, { timeout: 6500 });
+    assert.equal(await pageAb038.locator('.chat-digitando').count(), 0);
+    const overflowAb038 = await pageAb038.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    assert.ok(overflowAb038 <= 2, `overflow horizontal no celular AB-038: ${overflowAb038}px`);
+    await contextoAb038.close();
 
     assert.deepEqual(errosPagina, [], `erros de página no navegador: ${errosPagina.join(' | ')}`);
     const errosConsoleInesperados = errosConsole.filter(

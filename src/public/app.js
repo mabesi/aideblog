@@ -455,14 +455,20 @@
 
     function rolarChatSeNoFim(noFim) {
       if (!noFim || !mensagens) return;
-      if (prefereMenosMovimento() || typeof mensagens.scrollTo !== 'function') {
-        mensagens.scrollTop = mensagens.scrollHeight;
-        return;
-      }
-      try {
-        mensagens.scrollTo({ top: mensagens.scrollHeight, behavior: 'smooth' });
-      } catch (erro) {
-        mensagens.scrollTop = mensagens.scrollHeight;
+      mensagens.scrollTop = mensagens.scrollHeight;
+    }
+
+    function manterIndicadorVisivelChat(elemento, noFim) {
+      if (!noFim || !mensagens || !elemento || !elemento.parentNode) return;
+      mensagens.scrollTop = mensagens.scrollHeight;
+      var caixa = mensagens.getBoundingClientRect();
+      var alvo = elemento.getBoundingClientRect();
+      if (alvo.bottom > caixa.bottom - 2 || alvo.top < caixa.top + 2) {
+        var ajuste = alvo.bottom - caixa.bottom + 8;
+        mensagens.scrollTop = Math.max(
+          0,
+          Math.min(mensagens.scrollHeight - mensagens.clientHeight, mensagens.scrollTop + ajuste),
+        );
       }
     }
 
@@ -639,14 +645,16 @@
         estado.digitando = null;
       }
 
-      function mostrarDigitando(ms) {
+      function mostrarDigitando(ms, noFim) {
         if (estado.digitando && estado.digitando.parentNode) {
           estado.digitando.setAttribute('data-espera-ms', String(ms));
+          manterIndicadorVisivelChat(estado.digitando, noFim);
           return;
         }
         removerDigitando();
         estado.digitando = criarIndicadorDigitando(ms);
         mensagens.appendChild(estado.digitando);
+        manterIndicadorVisivelChat(estado.digitando, noFim);
       }
 
       function finalizar() {
@@ -677,8 +685,7 @@
         }
         var ms = CHAT_ESPERA_ENTRE_PARTES_MS;
         var noFim = usuarioNoFimChat();
-        mostrarDigitando(ms);
-        rolarChatSeNoFim(noFim);
+        mostrarDigitando(ms, noFim);
         estado.timer = window.setTimeout(function () {
           estado.timer = null;
           if (estado.completo) return;
@@ -726,10 +733,10 @@
       if (digitandoPendente && digitandoPendente.parentNode) {
         estado.digitando = digitandoPendente;
         estado.digitando.setAttribute('data-espera-ms', String(CHAT_ESPERA_ENTRE_PARTES_MS));
+        manterIndicadorVisivelChat(estado.digitando, noFimAntesPrimeira);
       } else {
-        mostrarDigitando(CHAT_ESPERA_ENTRE_PARTES_MS);
+        mostrarDigitando(CHAT_ESPERA_ENTRE_PARTES_MS, noFimAntesPrimeira);
       }
-      rolarChatSeNoFim(noFimAntesPrimeira);
       revelacaoAtual = estado;
       var esperaPrimeira = Math.max(0, CHAT_ESPERA_ENTRE_PARTES_MS - Math.max(0, Date.now() - enviadoEm));
       estado.timer = window.setTimeout(function () {
@@ -803,7 +810,7 @@
         pensando = criarIndicadorDigitando(CHAT_ESPERA_ENTRE_PARTES_MS);
         var noFimEnvio = usuarioNoFimChat();
         mensagens.appendChild(pensando);
-        rolarChatSeNoFim(noFimEnvio);
+        manterIndicadorVisivelChat(pensando, noFimEnvio);
       }
       function finalizar() {
         removerIndicadorDigitando(pensando);
