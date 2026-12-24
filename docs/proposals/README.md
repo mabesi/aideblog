@@ -19,9 +19,9 @@ Nothing in this directory is an applied fix. Every change below requires recorde
 | [0004 — Public write abuse controls](./0004-public-write-abuse-controls.md) | Unthrottled contact, comments, API writes and moderation actions; blocked-article comment gap | Medium / Low | Implemented in AB-044 |
 | [0005 — Cookies, headers, cache and session hygiene](./0005-cookies-headers-cache-and-session-hygiene.md) | `Secure` cookie default, public cached responses setting CSRF cookies, HSTS/CSP hardening | Medium (configuration-dependent) / Low | Implemented in AB-041 |
 | [0006 — Host header and proxy trust](./0006-host-header-and-proxy-trust.md) | Canonical/OpenGraph/JSON-LD/sitemap poisoning through `Host` and `X-Forwarded-Proto` | Medium / Low | Implemented in AB-044 |
-| [0007 — API key and published-content governance](./0007-api-key-and-published-content-governance.md) | Post-publication edits by API keys, moderator block duration and moderation workflow risks | Medium design risk | Proposed, awaiting owner decision |
+| [0007 — API key and published-content governance](./0007-api-key-and-published-content-governance.md) | Post-publication edits by API keys, moderator block duration and moderation workflow risks | Medium design risk | Implemented in AB-045 |
 | [0008 — Secret handling and deployment hygiene](./0008-secret-handling-and-deployment-hygiene.md) | First-boot owner password printed to stdout; operational secret documentation and environment requirements | Medium / Low | Implemented in AB-041 |
-| [0009 — Data retention and privacy notice consistency](./0009-data-retention-and-privacy-notice-consistency.md) | Unbounded `chat_logs`, retained contact messages, expired sessions and chat UI wording | Low | Proposed, awaiting owner approval |
+| [0009 — Data retention and privacy notice consistency](./0009-data-retention-and-privacy-notice-consistency.md) | Unbounded `chat_logs`, retained contact messages, expired sessions and chat UI wording | Low | Implemented in AB-045 |
 
 ## Verified controls and clean checks
 

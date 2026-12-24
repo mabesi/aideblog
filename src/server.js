@@ -7,7 +7,7 @@ import { abrirBanco, fecharBanco } from './db/banco.js';
 import { criarApp } from './app.js';
 import { publicarAgendados } from './services/artigos.js';
 import { processarBloqueiosExpirados } from './services/moderacao.js';
-import { limparSessoesExpiradas } from './services/sessoes.js';
+import { executarRetencao } from './services/retencao.js';
 
 const config = carregarConfig();
 const db = abrirBanco({
@@ -15,7 +15,16 @@ const db = abrirBanco({
   senhaDono: process.env.DONO_SENHA || undefined,
 });
 const manipulador = criarApp({ db, config });
-limparSessoesExpiradas(db, new Date());
+function executarRetencaoPeriodica() {
+  executarRetencao(db, {
+    agora: new Date(),
+    retencaoPerguntasDias: config.chatRetencaoPerguntasDias,
+    retencaoMensagensContatoDias: config.contatoRetencaoDias,
+    retencaoLogsChatDias: config.chatRetencaoLogsDias,
+    janelaChatMinutos: config.chatJanelaMinutos,
+  });
+}
+executarRetencaoPeriodica();
 
 function registrarSenhaInicialDono() {
   if (!db.infoSeed || !db.infoSeed.senhaDonoGerada) return;
@@ -53,9 +62,9 @@ const temporizador = setInterval(() => {
   try {
     processarBloqueiosExpirados(db, new Date());
     publicarAgendados(db, new Date());
-    limparSessoesExpiradas(db, new Date());
+    executarRetencaoPeriodica();
   } catch (erro) {
-    console.error('Falha ao publicar artigos agendados:', erro);
+    console.error('Falha na manutenção periódica:', erro);
   }
 }, 30000);
 temporizador.unref();

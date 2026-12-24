@@ -1,6 +1,6 @@
 # 0009 — Data retention and privacy notice consistency
 
-**Status:** Proposed, not applied. Owner approval required before any data deletion/retention or public-copy change.  
+**Status:** Implemented in AB-045 (2026-12-24).
 **Severity:** Low (privacy/retention hygiene and transparency).  
 **Theme:** Unbounded `chat_logs`, retained contact messages, expired sessions, and chat UI wording that does not mention stored fallback questions.
 

@@ -61,6 +61,7 @@ import {
 import { sha256, LIMITE_SENHA } from './lib/senha.js';
 import { verificarBloqueioLogin, registrarFalhaLogin, limparFalhasLogin } from './services/loginLimite.js';
 import { consumirLimitesEscrita, formatarEsperaEscrita } from './services/limitesEscrita.js';
+import { executarRetencao } from './services/retencao.js';
 import { extrairVideosDoMarkdown } from './lib/video.js';
 import { svgCapaCategoria } from './views/capas.js';
 import {
@@ -2033,6 +2034,13 @@ export function criarApp({ db, config, agora = () => new Date() }) {
       const agoraRequisicao = agora();
       processarBloqueiosExpirados(db, agoraRequisicao);
       publicarAgendados(db, agoraRequisicao);
+      executarRetencao(db, {
+        agora: agoraRequisicao,
+        retencaoPerguntasDias: config.chatRetencaoPerguntasDias ?? 90,
+        retencaoMensagensContatoDias: config.contatoRetencaoDias ?? 365,
+        retencaoLogsChatDias: config.chatRetencaoLogsDias ?? 30,
+        janelaChatMinutos: config.chatJanelaMinutos ?? 10,
+      });
       ctx = montarCtx(db, config, req, res, agora);
       if (ctx.caminho !== '/' && ctx.caminho.endsWith('/')) {
         const destino = ctx.caminho.replace(/\/+$/, '') + ctx.url.search;

@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { criarAmbienteTeste, Cliente } from './helpers.js';
 import { criarChaveApi } from '../src/services/chaves.js';
+import { atualizarArtigo } from '../src/services/artigos.js';
 
 const ARTIGO = '/plataforma/seu-assistente-esta-isolado-e-isso-custa-caro';
 
@@ -141,14 +142,16 @@ test('SEO acompanha edição publicada: article:modified_time e dateModified mud
 
     amb.avancar(7200000);
     const id = Number(amb.db.prepare("SELECT id FROM artigos WHERE slug='seu-assistente-esta-isolado-e-isso-custa-caro'").get().id);
-    const editado = await api.putJson(`/api/v1/artigos/${id}`, { resumo: 'Resumo novo para SEO.' }, { Authorization: `Bearer ${chave}` });
-    assert.equal(editado.status, 200);
+    const editado = atualizarArtigo(amb.db, id, { resumo: 'Resumo novo para SEO.' }, { agora: amb.agora() });
+    assert.deepEqual(editado.erros, {});
+    assert.equal(editado.artigo.status, 'publicado');
+    assert.equal(editado.atualizado, true);
     const artigoDepois = await api.get(ARTIGO);
     const articleDepois = acharTipo(extrairJsonLd(artigoDepois.texto), 'Article');
     assert.equal(articleDepois.datePublished, publicado);
     assert.notEqual(articleDepois.dateModified, publicado);
-    assert.equal(articleDepois.dateModified, editado.json.artigo.atualizado_em);
-    assert.equal(meta(artigoDepois.texto, 'property', 'article:modified_time'), editado.json.artigo.atualizado_em);
+    assert.equal(articleDepois.dateModified, editado.artigo.atualizado_em);
+    assert.equal(meta(artigoDepois.texto, 'property', 'article:modified_time'), editado.artigo.atualizado_em);
     assert.match(artigoDepois.texto, /Atualizado em/);
   } finally {
     await amb.fechar();
@@ -224,8 +227,15 @@ test('sitemap.xml e robots.txt listam só páginas públicas e mudam com publica
 
     const editado = await api.putJson(`/api/v1/artigos/${agendado.json.artigo.id}`, { resumo: 'Resumo atualizado.' }, { Authorization: `Bearer ${chave}` });
     assert.equal(editado.status, 200);
+    assert.equal(editado.json.artigo.status, 'rascunho');
+    assert.equal(editado.json.reaprovacao_necessaria, true);
     const aposEdicao = await c.get('/sitemap.xml');
-    assert.match(aposEdicao.texto, /<loc>https:\/\/blog\.aidehandle\.com\/guias\/artigo-agendado-no-sitemap<\/loc><lastmod>2026-12-23T10:00:01Z<\/lastmod>/);
+    assert.doesNotMatch(aposEdicao.texto, /artigo-agendado-no-sitemap/);
+
+    const csrfReaprovar = await dono.csrf('/painel/artigos');
+    assert.equal((await dono.postForm(`/painel/artigos/${agendado.json.artigo.id}/aprovar`, { _csrf: csrfReaprovar })).status, 303);
+    const aposReaprovacao = await c.get('/sitemap.xml');
+    assert.match(aposReaprovacao.texto, /<loc>https:\/\/blog\.aidehandle\.com\/guias\/artigo-agendado-no-sitemap<\/loc><lastmod>2026-12-23T10:00:01Z<\/lastmod>/);
   } finally {
     await amb.fechar();
   }

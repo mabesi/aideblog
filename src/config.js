@@ -210,6 +210,7 @@ export function carregarConfig(env = process.env) {
     chatJanelaMinutos: Math.max(1, Number(env.CHAT_JANELA_MINUTOS || 10) || 10),
     chatRetencaoPerguntasDias: Math.max(1, Number(env.CHAT_RETENCAO_PERGUNTAS_DIAS || 90) || 90),
     chatRetencaoLogsDias: Math.max(1, Number(env.CHAT_RETENCAO_LOGS_DIAS || 30) || 30),
+    contatoRetencaoDias: Math.max(1, Number(env.CONTATO_RETENCAO_DIAS || 365) || 365),
     chatTetoDiarioModelo: Math.max(1, Number(tetoDiarioBruto || 500) || 500),
     contatoLimitePorVisitante: Math.max(1, Number(contatoLimite) || 5),
     contatoJanelaMinutos: Math.max(1, Number(env.CONTATO_JANELA_MINUTOS || 10) || 10),

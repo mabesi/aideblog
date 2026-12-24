@@ -152,7 +152,7 @@ test('recusar mantém fora do ar; editar depois volta para rascunho', async () =
   }
 });
 
-test('edição depois de publicado registra a marca de atualizado pela API e pelo painel', async () => {
+test('edição de artigo publicado pela API volta para rascunho e só republica com aprovação do dono; painel edita direto', async () => {
   const amb = await criarAmbienteTeste();
   try {
     const chave = chaveJimmy(amb);
@@ -164,6 +164,7 @@ test('edição depois de publicado registra a marca de atualizado pela API e pel
     await dono.postForm(`/painel/artigos/${artigo.id}/aprovar`, { _csrf: token });
 
     const antes = await api.get(artigo.url);
+    assert.equal(antes.status, 200);
     assert.doesNotMatch(antes.texto, /Atualizado em/);
 
     amb.avancar(3600000);
@@ -171,15 +172,28 @@ test('edição depois de publicado registra a marca de atualizado pela API e pel
       conteudo: '## Texto revisado\n\nConteúdo atualizado pela API depois de publicado.',
     }, { Authorization: `Bearer ${chave}` });
     assert.equal(editadoApi.status, 200);
-    assert.equal(editadoApi.json.atualizado, true);
-    assert.equal(editadoApi.json.artigo.atualizado_em, amb.agora().toISOString());
+    assert.equal(editadoApi.json.alterado, true);
+    assert.equal(editadoApi.json.atualizado, false);
+    assert.equal(editadoApi.json.reaprovacao_necessaria, true);
+    assert.match(editadoApi.json.mensagem, /voltou para rascunho/);
+    assert.equal(editadoApi.json.artigo.status, 'rascunho');
+    assert.equal(editadoApi.json.artigo.atualizado_em, null);
     assert.equal(editadoApi.json.artigo.slug, artigo.slug);
-    assert.equal(editadoApi.json.artigo.status, 'publicado');
 
-    const depoisApi = await api.get(artigo.url);
-    assert.match(depoisApi.texto, /Conteúdo atualizado pela API/);
-    assert.match(depoisApi.texto, /Atualizado em <time datetime="2026-12-22T13:00:00\.000Z">22 de dezembro de 2026<\/time>\./);
+    // Enquanto está em rascunho, a versão editada não aparece no site público.
+    assert.equal((await api.get(artigo.url)).status, 404);
+    const painelRascunho = await dono.get('/painel/artigos?status=rascunho');
+    assert.match(painelRascunho.texto, /Artigo publicado que será editado/);
 
+    token = await dono.csrf('/painel/artigos');
+    const aprovarDeNovo = await dono.postForm(`/painel/artigos/${artigo.id}/aprovar`, { _csrf: token });
+    assert.equal(aprovarDeNovo.status, 303);
+    const depoisAprovacao = await api.get(artigo.url);
+    assert.equal(depoisAprovacao.status, 200);
+    assert.match(depoisAprovacao.texto, /Conteúdo atualizado pela API/);
+    assert.doesNotMatch(depoisAprovacao.texto, /Atualizado em/);
+
+    // Ajuste feito pelo dono no painel continua indo ao ar direto, com a marca de atualizado.
     amb.avancar(3600000);
     token = await dono.csrf('/painel/artigos');
     const edicao = await dono.postForm(`/painel/artigos/${artigo.id}/editar`, {

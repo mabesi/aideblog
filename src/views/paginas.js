@@ -468,7 +468,7 @@ export function renderPrivacidade() {
       <ul class="lista-check">
         <li><strong>Conta:</strong> nome, e-mail, @user, cargo e senha protegida por hash. Usados para entrar, comentar, moderar e administrar o blog.</li>
         <li><strong>Comentários:</strong> conteúdo enviado, autoria, data e status de moderação. Usados para exibir comentários aprovados e registrar decisões de moderação.</li>
-        <li><strong>Contato:</strong> nome, e-mail, assunto e mensagem enviados pelo formulário. Usados apenas para responder à solicitação.</li>
+        <li><strong>Contato:</strong> nome, e-mail, assunto e mensagem enviados pelo formulário. Usados apenas para responder à solicitação; as mensagens ficam guardadas por até 1 ano (365 dias) e depois são apagadas.</li>
         <li><strong>Uso do site:</strong> registros técnicos mínimos de requisição e contagem simples de leituras por artigo, sem rastreadores externos.</li>
       </ul>
     </div>
@@ -487,7 +487,7 @@ export function renderPrivacidade() {
     <div class="pagina-secao">
       <h2>5. Chat com assistente</h2>
       <p>As perguntas enviadas ao chat servem apenas para gerar a resposta com base nas perguntas frequentes e nos artigos publicados. Não guardamos o texto das mensagens nem exibimos o histórico para outras pessoas. Registramos apenas dados mínimos de uso, como data, resultado e quantidade de trechos consultados, para aplicar limites e melhorar a disponibilidade.</p>
-      <p>Quando o chat responde que não sabe, podemos guardar apenas o texto da pergunta, sem identificar o visitante, por um prazo limitado, para revisar o atendimento e melhorar a base de respostas. Perguntas revisadas ou vencidas são removidas. O contexto recente das últimas interações (até 8) e um resumo de nível, tema e troca de tema ficam apenas no seu navegador, para dar continuidade à conversa, e não são guardados no servidor.</p>
+      <p>Quando o chat responde que não sabe, podemos guardar apenas o texto da pergunta, sem identificar o visitante, por até 90 dias, para revisar o atendimento e melhorar a base de respostas. Depois de 90 dias ou quando a pergunta for revisada, ela é apagada. O contexto recente das últimas interações (até 8) e um resumo de nível, tema e troca de tema ficam apenas no seu navegador, para dar continuidade à conversa, e não são guardados no servidor.</p>
     </div>
     <div class="pagina-secao">
       <h2>6. Compartilhamento</h2>
@@ -500,7 +500,7 @@ export function renderPrivacidade() {
     <div class="pagina-secao">
       <h2>8. Segurança e alterações</h2>
       <p>Adotamos medidas como hash de senhas, controle de sessão e moderação registrada para proteger as informações. Se esta política mudar, a versão atualizada será publicada nesta página com a data de atualização.</p>
-      <p class="nota">Última atualização: 22 de dezembro de 2026.</p>
+      <p class="nota">Última atualização: 24 de dezembro de 2026.</p>
     </div>
   </section>`;
 }

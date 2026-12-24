@@ -241,16 +241,8 @@ test('API de moderação lista pendências com conteúdo necessário e valida ca
     assert.equal(invalido.status, 422);
     assert.match(invalido.json.erro.campos.alvo_tipo, /artigo ou comentario/);
     assert.match(invalido.json.erro.campos.alvo_id, /número inteiro maior que zero/);
-    assert.match(invalido.json.erro.campos.expira_em, /ISO 8601/);
-
-    const passado = await api.postJson('/api/v1/moderacao/bloqueios', {
-      alvo_tipo: 'comentario',
-      alvo_id: Number(comentarioJunho.id),
-      motivo: 'Teste',
-      expira_em: '2026-12-01T00:00:00Z',
-    }, cabecalho(modKey));
-    assert.equal(passado.status, 422);
-    assert.equal(passado.json.erro.campos.expira_em, 'A data de expiração precisa estar no futuro.');
+    // expira_em não é mais usado: o campo nem entra na validação.
+    assert.equal(invalido.json.erro.campos.expira_em, undefined);
 
     const inexistente = await api.postJson('/api/v1/moderacao/bloqueios', {
       alvo_tipo: 'comentario', alvo_id: 99999, motivo: 'Teste',
@@ -286,7 +278,7 @@ test('API de moderação lista pendências com conteúdo necessário e valida ca
   }
 });
 
-test('bloqueio tira do ar, segura publicação, esconde pendências, expira e volta para pendentes sem publicar', async () => {
+test('bloqueio tira do ar, segura publicação, esconde pendências e permanece ativo sem expiração automática', async () => {
   const amb = await criarAmbienteTeste();
   try {
     promover(amb, '~aide');
@@ -297,7 +289,7 @@ test('bloqueio tira do ar, segura publicação, esconde pendências, expira e vo
     const rascunho = criarRascunhoAlheio(amb, 'Rascunho que será bloqueado');
     const comentario = criarComentarioPendente(amb, artigoId, 'Comentário pendente bloqueado.');
 
-    // Bloqueia artigo publicado
+    // Bloqueia artigo publicado; expira_em enviado é ignorado e o bloqueio não expira sozinho.
     const expiraArtigo = new Date(AGORA_BASE.getTime() + 2 * 3600000).toISOString();
     const bloqueioArtigo = await api.postJson('/api/v1/moderacao/bloqueios', {
       alvo_tipo: 'artigo',
@@ -309,7 +301,7 @@ test('bloqueio tira do ar, segura publicação, esconde pendências, expira e vo
     assert.equal(bloqueioArtigo.json.bloqueio.alvo_tipo, 'artigo');
     assert.equal(bloqueioArtigo.json.bloqueio.alvo_id, artigoId);
     assert.equal(bloqueioArtigo.json.bloqueio.motivo, 'Suspeita de informação desatualizada.');
-    assert.equal(bloqueioArtigo.json.bloqueio.expira_em, expiraArtigo);
+    assert.equal(bloqueioArtigo.json.bloqueio.expira_em, null);
     assert.equal(bloqueioArtigo.json.bloqueio.ativo, true);
     assert.equal(bloqueioArtigo.json.bloqueio.bloqueado_por.assistente, '~aide');
     assert.equal(bloqueioArtigo.json.bloqueio.bloqueado_por.dono, '@pliniomabesi');
@@ -368,45 +360,37 @@ test('bloqueio tira do ar, segura publicação, esconde pendências, expira e vo
     }, cabecalho(modKey));
     assert.equal(bloqueioAgendado.status, 201);
 
-    amb.definirAgora(new Date(AGORA_BASE.getTime() + 45 * 60000));
-    await c.get('/');
-    const aindaAgendado = amb.db.prepare('SELECT status FROM artigos WHERE id = ?').get(agendado.id);
-    assert.equal(aindaAgendado.status, 'agendado', 'bloqueio ativo deve segurar a publicação agendada');
-    assert.equal((await c.get('/guias/artigo-agendado-segurado-por-bloqueio')).status, 404);
-
-    // Avança além da expiração: tudo volta para pendente, nada publica sozinho
-    amb.definirAgora(new Date(AGORA_BASE.getTime() + 3 * 3600000));
+    // Avança muito além de qualquer expiração antiga: tudo continua bloqueado até decisão humana.
+    amb.definirAgora(new Date(AGORA_BASE.getTime() + 30 * 86400000));
     const homeDepois = await c.get('/');
     assert.doesNotMatch(homeDepois.texto, /Artigo agendado segurado por bloqueio/);
+    assert.doesNotMatch(homeDepois.texto, /Seu assistente está isolado/);
     assert.equal((await c.get('/guias/artigo-agendado-segurado-por-bloqueio')).status, 404);
     assert.equal((await c.get(urlArtigo)).status, 404);
 
     const linhaArtigo = amb.db.prepare('SELECT status, publicado_em, agendado_para FROM artigos WHERE id = ?').get(artigoId);
-    assert.equal(linhaArtigo.status, 'rascunho');
-    assert.equal(linhaArtigo.publicado_em, null);
+    assert.equal(linhaArtigo.status, 'publicado');
+    assert.ok(linhaArtigo.publicado_em);
     const linhaAgendado = amb.db.prepare('SELECT status, publicado_em, agendado_para FROM artigos WHERE id = ?').get(agendado.id);
-    assert.equal(linhaAgendado.status, 'rascunho');
+    assert.equal(linhaAgendado.status, 'agendado');
     assert.equal(linhaAgendado.publicado_em, null);
-    assert.equal(linhaAgendado.agendado_para, null);
+    assert.ok(linhaAgendado.agendado_para);
     const linhaComentario = amb.db.prepare('SELECT status FROM comentarios WHERE id = ?').get(comentario.id);
     assert.equal(linhaComentario.status, 'pendente');
     assert.equal(amb.db.prepare('SELECT status FROM artigos WHERE id = ?').get(rascunho.id).status, 'rascunho');
 
+    const ativos = amb.db.prepare('SELECT * FROM bloqueios WHERE encerrado_em IS NULL').all();
+    assert.equal(ativos.length, 4);
     const expirados = amb.db.prepare("SELECT * FROM bloqueios WHERE encerrado_tipo = 'expirado'").all();
-    assert.equal(expirados.length, 4);
-    for (const b of expirados) {
-      assert.ok(b.encerrado_em);
-      assert.match(b.encerrado_motivo, /expirou sem decisão humana/);
-    }
+    assert.equal(expirados.length, 0);
     const pendenciasDepois = await api.get('/api/v1/moderacao/pendencias', cabecalho(modKey));
-    assert.ok(pendenciasDepois.json.comentarios.some((x) => x.id === Number(comentario.id)));
-    assert.ok(pendenciasDepois.json.artigos.some((a) => a.id === rascunho.id));
-    assert.ok(pendenciasDepois.json.artigos.some((a) => a.id === agendado.id));
-    assert.ok(pendenciasDepois.json.artigos.some((a) => a.id === artigoId));
+    assert.ok(!pendenciasDepois.json.comentarios.some((x) => x.id === Number(comentario.id)));
+    assert.ok(!pendenciasDepois.json.artigos.some((a) => a.id === rascunho.id));
+    assert.ok(!pendenciasDepois.json.artigos.some((a) => a.id === agendado.id));
+    assert.ok(!pendenciasDepois.json.artigos.some((a) => a.id === artigoId));
 
     const logsExpiracao = amb.db.prepare("SELECT * FROM moderacao_acoes WHERE acao = 'expiracao' ORDER BY id").all();
-    assert.equal(logsExpiracao.length, 4);
-    assert.ok(logsExpiracao.every((l) => l.autor_tipo === 'sistema' && /expirou sem decisão humana/.test(l.motivo)));
+    assert.equal(logsExpiracao.length, 0);
   } finally {
     await amb.fechar();
   }

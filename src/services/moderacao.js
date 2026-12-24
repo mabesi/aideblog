@@ -3,7 +3,7 @@ import { obterAssistentePorId } from './assistentes.js';
 const TIPOS_ALVO = ['artigo', 'comentario'];
 const SUGESTOES = ['aprovar', 'recusar', 'editar'];
 const CARGOS_ASSISTENTE = ['comum', 'moderador'];
-const PRAZO_PADRAO_MS = 24 * 3600 * 1000;
+const SEM_EXPIRACAO_ISO = '9999-12-31T23:59:59.999Z';
 
 function iso(agora) {
   return (agora instanceof Date ? agora : new Date(agora)).toISOString();
@@ -149,7 +149,7 @@ function consultarBloqueioPorId(db, id) {
   );
 }
 
-function consultarBloqueioAtivoRaw(db, alvoTipo, alvoId, isoAgora) {
+function consultarBloqueioAtivoRaw(db, alvoTipo, alvoId) {
   return (
     db
       .prepare(
@@ -157,73 +157,27 @@ function consultarBloqueioAtivoRaw(db, alvoTipo, alvoId, isoAgora) {
          FROM bloqueios b
          JOIN assistentes a ON a.id = b.bloqueado_por_assistente_id
          JOIN usuarios d ON d.id = b.dono_id
-         WHERE b.alvo_tipo = ? AND b.alvo_id = ? AND b.encerrado_em IS NULL AND b.expira_em > ?`,
+         WHERE b.alvo_tipo = ? AND b.alvo_id = ? AND b.encerrado_em IS NULL`,
       )
-      .get(alvoTipo, Number(alvoId), isoAgora) || null
+      .get(alvoTipo, Number(alvoId)) || null
   );
 }
 
 export function obterBloqueioAtivo(db, alvoTipo, alvoId, agora = new Date()) {
-  processarBloqueiosExpirados(db, agora);
-  return consultarBloqueioAtivoRaw(db, alvoTipo, alvoId, iso(agora));
+  return consultarBloqueioAtivoRaw(db, alvoTipo, alvoId);
 }
 
+// Bloqueios de moderador não expiram sozinhos: ficam ativos até a decisão
+// humana do dono (ou liberação registrada pelo próprio assistente).
 export function processarBloqueiosExpirados(db, agora = new Date()) {
-  const agoraIso = iso(agora);
-  const expirados = db
-    .prepare("SELECT * FROM bloqueios WHERE encerrado_em IS NULL AND expira_em <= ?")
-    .all(agoraIso);
-  if (expirados.length === 0) return 0;
-  const encerrar = db.prepare(
-    `UPDATE bloqueios
-     SET encerrado_em = ?, encerrado_tipo = 'expirado', encerrado_motivo = ?
-     WHERE id = ? AND encerrado_em IS NULL`,
-  );
-  const comentarioPendente = db.prepare(
-    "UPDATE comentarios SET status = 'pendente', moderado_por = NULL, moderado_em = NULL WHERE id = ? AND status <> 'recusado'",
-  );
-  const artigoRascunho = db.prepare(
-    `UPDATE artigos
-     SET status = 'rascunho', publicado_em = NULL, agendado_para = NULL,
-         aprovado_por = NULL, aprovado_em = NULL, motivo_recusa = NULL
-     WHERE id = ? AND status <> 'recusado'`,
-  );
-  const motivo = 'Bloqueio expirou sem decisão humana; o conteúdo voltou para a fila de pendentes.';
-  for (const bloqueio of expirados) {
-    const r = encerrar.run(agoraIso, motivo, bloqueio.id);
-    if (!r.changes) continue;
-    if (bloqueio.alvo_tipo === 'comentario') comentarioPendente.run(bloqueio.alvo_id);
-    else artigoRascunho.run(bloqueio.alvo_id);
-    registrarAcaoModeracao(db, {
-      alvoTipo: bloqueio.alvo_tipo,
-      alvoId: bloqueio.alvo_id,
-      acao: 'expiracao',
-      autorTipo: 'sistema',
-      motivo,
-      detalhe: `Bloqueio #${bloqueio.id} expirou em ${bloqueio.expira_em}; status anterior: ${bloqueio.status_anterior}.`,
-      agora,
-    });
-  }
-  return expirados.length;
+  return 0;
 }
 
 export function criarBloqueio(db, dados = {}, { assistenteId, donoId, agora = new Date() } = {}) {
-  processarBloqueiosExpirados(db, agora);
   const erros = {};
   const { alvoTipo, alvoId } = validarAlvo(dados, erros);
   const motivo = validarMotivo(dados.motivo, erros, 'motivo', 'do bloqueio');
-  let expiraEm = new Date(agora.getTime() + PRAZO_PADRAO_MS);
-  const expiraBruta = dados.expira_em;
-  if (expiraBruta !== undefined && expiraBruta !== null && String(expiraBruta).trim() !== '') {
-    const data = new Date(String(expiraBruta).trim());
-    if (Number.isNaN(data.getTime())) {
-      erros.expira_em = 'Informe a data de expiração no formato ISO 8601, por exemplo 2026-12-23T15:00:00Z.';
-    } else if (data.getTime() <= agora.getTime()) {
-      erros.expira_em = 'A data de expiração precisa estar no futuro.';
-    } else {
-      expiraEm = data;
-    }
-  }
+  const expiraEm = SEM_EXPIRACAO_ISO;
   if (Object.keys(erros).length > 0) {
     return falha(422, 'dados_invalidos', 'Não foi possível criar o bloqueio. Corrija os campos indicados.', erros);
   }
@@ -238,12 +192,12 @@ export function criarBloqueio(db, dados = {}, { assistenteId, donoId, agora = ne
     const rotulo = alvoTipo === 'artigo' ? 'Artigo' : 'Comentário';
     return falha(409, 'status_invalido', `${rotulo} recusado não pode ser bloqueado.`);
   }
-  const ativo = consultarBloqueioAtivoRaw(db, alvoTipo, alvoId, iso(agora));
+  const ativo = consultarBloqueioAtivoRaw(db, alvoTipo, alvoId);
   if (ativo) {
     return falha(
       409,
       'conteudo_ja_bloqueado',
-      `Este conteúdo já está bloqueado por ${ativo.assistente_handle} até ${ativo.expira_em}.`,
+      `Este conteúdo já está bloqueado por ${ativo.assistente_handle} e aguarda decisão humana.`,
     );
   }
   const agoraIso = iso(agora);
@@ -262,7 +216,7 @@ export function criarBloqueio(db, dados = {}, { assistenteId, donoId, agora = ne
     autorTipo: 'assistente',
     assistenteId,
     motivo,
-    detalhe: `Bloqueio #${bloqueio.id} até ${bloqueio.expira_em}; status anterior: ${alvo.status}.`,
+    detalhe: `Bloqueio #${bloqueio.id} sem prazo automático; status anterior: ${alvo.status}.`,
     agora,
   });
   return { ok: true, bloqueio };
@@ -274,7 +228,6 @@ export function liberarBloqueioAssistente(db, bloqueioId, { assistenteId, motivo
   if (Object.keys(erros).length > 0) {
     return falha(422, 'dados_invalidos', 'Não foi possível liberar o bloqueio. Corrija os campos indicados.', erros);
   }
-  processarBloqueiosExpirados(db, agora);
   const bloqueio = consultarBloqueioPorId(db, Number(bloqueioId));
   if (!bloqueio) {
     return falha(404, 'bloqueio_nao_encontrado', `Não existe bloqueio com id ${bloqueioId}.`);
@@ -306,7 +259,6 @@ export function liberarBloqueioAssistente(db, bloqueioId, { assistenteId, motivo
 }
 
 export function criarRelato(db, dados = {}, { assistenteId, donoId, agora = new Date() } = {}) {
-  processarBloqueiosExpirados(db, agora);
   const erros = {};
   const { alvoTipo, alvoId } = validarAlvo(dados, erros);
   const motivo = validarMotivo(dados.motivo, erros, 'motivo', 'do relato');
@@ -341,12 +293,12 @@ export function criarRelato(db, dados = {}, { assistenteId, donoId, agora = new 
   if (bloquear) {
     const resultadoBloqueio = criarBloqueio(
       db,
-      { alvo_tipo: alvoTipo, alvo_id: alvoId, motivo: dados.motivo, expira_em: dados.expira_em },
+      { alvo_tipo: alvoTipo, alvo_id: alvoId, motivo: dados.motivo },
       { assistenteId, donoId, agora },
     );
     if (!resultadoBloqueio.ok) {
       if (resultadoBloqueio.codigo === 'conteudo_ja_bloqueado') {
-        bloqueio = consultarBloqueioAtivoRaw(db, alvoTipo, alvoId, iso(agora));
+        bloqueio = consultarBloqueioAtivoRaw(db, alvoTipo, alvoId);
       } else {
         return resultadoBloqueio;
       }
@@ -354,7 +306,7 @@ export function criarRelato(db, dados = {}, { assistenteId, donoId, agora = new 
       bloqueio = resultadoBloqueio.bloqueio;
     }
   } else {
-    bloqueio = consultarBloqueioAtivoRaw(db, alvoTipo, alvoId, iso(agora));
+    bloqueio = consultarBloqueioAtivoRaw(db, alvoTipo, alvoId);
   }
   if (!bloqueio) {
     avisoBloqueio = 'Relato enviado sem bloqueio ativo; o conteúdo segue na fila até a decisão humana.';
@@ -479,10 +431,10 @@ export function listarBloqueiosAtivosDoAssistente(db, assistenteId, agora = new 
        FROM bloqueios b
        JOIN assistentes a ON a.id = b.bloqueado_por_assistente_id
        JOIN usuarios d ON d.id = b.dono_id
-       WHERE b.bloqueado_por_assistente_id = ? AND b.encerrado_em IS NULL AND b.expira_em > ?
+       WHERE b.bloqueado_por_assistente_id = ? AND b.encerrado_em IS NULL
        ORDER BY b.criado_em ASC, b.id ASC`,
     )
-    .all(assistenteId, iso(agora))
+    .all(assistenteId)
     .map((b) => serializarBloqueioPublico(db, b, agora));
 }
 
@@ -511,8 +463,8 @@ export function serializarBloqueioPublico(db, bloqueio, agora = new Date()) {
     motivo: bloqueio.motivo,
     status_anterior: bloqueio.status_anterior,
     criado_em: bloqueio.criado_em,
-    expira_em: bloqueio.expira_em,
-    ativo: !bloqueio.encerrado_em && new Date(bloqueio.expira_em).getTime() > (agora instanceof Date ? agora : new Date(agora)).getTime(),
+    expira_em: null,
+    ativo: !bloqueio.encerrado_em,
     bloqueado_por: {
       assistente: bloqueio.assistente_handle,
       dono: bloqueio.dono_handle,
@@ -564,10 +516,10 @@ export function listarFilaModeracaoHumana(db, agora = new Date()) {
        FROM bloqueios b
        JOIN assistentes a ON a.id = b.bloqueado_por_assistente_id
        JOIN usuarios d ON d.id = b.dono_id
-       WHERE b.encerrado_em IS NULL AND b.expira_em > ?
+       WHERE b.encerrado_em IS NULL
        ORDER BY b.criado_em ASC, b.id ASC`,
     )
-    .all(iso(agora));
+    .all();
   const porAlvo = new Map(bloqueiosAtivos.map((b) => [`${b.alvo_tipo}:${b.alvo_id}`, b]));
   const comRelato = new Set();
   const entradas = [];
@@ -579,7 +531,7 @@ export function listarFilaModeracaoHumana(db, agora = new Date()) {
     if (!alvo) continue;
     let bloqueio = porAlvo.get(chaveAlvo) || null;
     if (!bloqueio && relato.bloqueio_id) bloqueio = consultarBloqueioPorId(db, relato.bloqueio_id);
-    const ativo = Boolean(bloqueio && !bloqueio.encerrado_em && new Date(bloqueio.expira_em).getTime() > agora.getTime());
+    const ativo = Boolean(bloqueio && !bloqueio.encerrado_em);
     entradas.push({
       chave: `relato-${relato.id}`,
       tipo_registro: 'relato',
@@ -603,7 +555,7 @@ export function listarFilaModeracaoHumana(db, agora = new Date()) {
             ativo,
             motivo: bloqueio.motivo,
             criado_em: bloqueio.criado_em,
-            expira_em: bloqueio.expira_em,
+            expira_em: null,
             encerrado_em: bloqueio.encerrado_em || null,
             encerrado_tipo: bloqueio.encerrado_tipo || null,
             assistente: bloqueio.assistente_handle || bloqueio.bloqueador_handle,
@@ -638,7 +590,7 @@ export function listarFilaModeracaoHumana(db, agora = new Date()) {
         ativo: true,
         motivo: bloqueio.motivo,
         criado_em: bloqueio.criado_em,
-        expira_em: bloqueio.expira_em,
+        expira_em: null,
         encerrado_em: null,
         encerrado_tipo: null,
         assistente: bloqueio.assistente_handle,
@@ -673,7 +625,7 @@ export function decidirModeracaoHumana(db, dados = {}, { usuarioId, agora = new 
     return { ok: false, mensagem: `Não existe ${alvoTipo} com id ${alvoId}.`, campos: null };
   }
   const agoraIso = iso(agora);
-  const bloqueioAtivo = consultarBloqueioAtivoRaw(db, alvoTipo, alvoId, agoraIso);
+  const bloqueioAtivo = consultarBloqueioAtivoRaw(db, alvoTipo, alvoId);
   const relatosAbertos = Number(
     db
       .prepare("SELECT COUNT(*) AS n FROM relatos WHERE alvo_tipo = ? AND alvo_id = ? AND status = 'aberto'")

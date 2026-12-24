@@ -209,8 +209,8 @@ test('erro de configuração ou do provedor não guarda pergunta; política de p
     assert.equal(privacidade.status, 200);
     assert.match(privacidade.texto, /Quando o chat responde que não sabe/);
     assert.match(privacidade.texto, /apenas o texto da pergunta, sem identificar o visitante/);
-    assert.match(privacidade.texto, /prazo limitado/);
-    assert.match(privacidade.texto, /Perguntas revisadas ou vencidas são removidas/);
+    assert.match(privacidade.texto, /por até 90 dias/);
+    assert.match(privacidade.texto, /Depois de 90 dias ou quando a pergunta for revisada, ela é apagada/);
     const token = await tokenChat(c);
     const semModelo = await c.postJson('/chat', { _csrf: token, mensagem: 'Como faço um bolo de cenoura?' });
     assert.equal(semModelo.status, 503);

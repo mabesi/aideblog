@@ -36,5 +36,6 @@ export function destruirSessao(db, token) {
 }
 
 export function limparSessoesExpiradas(db, agora = new Date()) {
-  db.prepare('DELETE FROM sessoes WHERE expira_em <= ?').run(agora.toISOString());
+  const resultado = db.prepare('DELETE FROM sessoes WHERE expira_em <= ?').run(agora.toISOString());
+  return Number(resultado.changes || 0);
 }

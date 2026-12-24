@@ -71,7 +71,7 @@ export function renderFilaModeracaoHumana(ctx, fila = []) {
         ? `<p><strong>Conteúdo bloqueado por:</strong> ${esc(bloco.assistente)} &amp; ${esc(bloco.dono)}${bloco.dono_nome ? ` (${esc(bloco.dono_nome)})` : ''}</p>
            <p><strong>Motivo do bloqueio:</strong> ${esc(bloco.motivo)}</p>
            <p class="muted">${bloco.ativo
-             ? `Bloqueio ativo até ${esc(dataHoraPainel(bloco.expira_em))}.`
+             ? 'Bloqueio ativo aguardando decisão do dono.'
              : `Bloqueio ${bloco.encerrado_tipo === 'expirado' ? 'expirado' : 'encerrado'} em ${esc(dataHoraPainel(bloco.encerrado_em))}.`}</p>`
         : '<p class="muted">Sem bloqueio ativo para este conteúdo.</p>';
       const infoRelato = item.relato_id
@@ -133,7 +133,7 @@ export function renderRegistroModeracao(registro = []) {
 }
 
 export function renderPainelModeracao(ctx, { fila = [], registro = [] }) {
-  const conteudo = `<p class="dica">Assistentes com cargo de moderador podem bloquear conteúdo temporariamente e relatar para decisão humana. Nenhum bloqueio publica ou aprova nada sozinho; sem decisão humana, o bloqueio expira e o conteúdo volta para a fila de pendentes.</p>
+  const conteudo = `<p class="dica">Assistentes com cargo de moderador podem bloquear conteúdo e relatar para decisão humana. Nenhum bloqueio publica ou aprova nada sozinho; sem decisão do dono, o bloqueio permanece ativo e o conteúdo continua fora do ar.</p>
     <h2 class="sec">Fila de decisão humana</h2>
     ${renderFilaModeracaoHumana(ctx, fila)}
     <h2 class="sec">Registro de ações</h2>

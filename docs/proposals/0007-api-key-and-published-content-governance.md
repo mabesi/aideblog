@@ -1,6 +1,6 @@
 # 0007 — API key and published-content governance
 
-**Status:** Proposed, not applied. Owner decision/approval required before changing API or moderation behavior.  
+**Status:** Implemented in AB-045 (2026-12-24).
 **Severity:** Medium design risk (content integrity/moderation authority if an API key is leaked or misused).  
 **Theme:** Published articles can be edited through API keys without re-approval; moderator blocks can have arbitrarily long expiry; moderation "liberar" semantics deserve explicit guardrails.
 

@@ -90,15 +90,13 @@ export function artigoVisivelPublicamente(artigo, agora = new Date()) {
 
 export function artigoAceitaComentarios(db, artigo, agora = new Date()) {
   if (!artigoVisivelPublicamente(artigo, agora)) return false;
-  processarBloqueiosExpirados(db, agora);
-  const agoraIso = (agora instanceof Date ? agora : new Date(agora)).toISOString();
   const bloqueado = db
     .prepare(
       `SELECT 1 AS existe FROM bloqueios
-       WHERE alvo_tipo = 'artigo' AND alvo_id = ? AND encerrado_em IS NULL AND expira_em > ?
+       WHERE alvo_tipo = 'artigo' AND alvo_id = ? AND encerrado_em IS NULL
        LIMIT 1`,
     )
-    .get(artigo.id, agoraIso);
+    .get(artigo.id);
   return !bloqueado;
 }
 
@@ -374,7 +372,7 @@ function compararTags(a, b) {
   return a.map((t) => t.slug).sort().join(',') === b.map((t) => t.slug).sort().join(',');
 }
 
-export function atualizarArtigo(db, id, dados = {}, { agora = new Date() } = {}) {
+export function atualizarArtigo(db, id, dados = {}, { agora = new Date(), exigirReaprovacao = false } = {}) {
   const atual = obterArtigoPorId(db, id);
   if (!atual) return { artigo: null, erros: { _geral: 'Artigo não encontrado.' }, valores: {}, alterado: false };
 
@@ -436,12 +434,25 @@ export function atualizarArtigo(db, id, dados = {}, { agora = new Date() } = {})
 
   let atualizadoEm = atual.atualizado_em ?? null;
   let atualizado = false;
-  if (atual.status === 'publicado' && mudouConteudo) {
+  let reaprovacaoNecessaria = false;
+  let publicadoEm = atual.publicado_em ?? null;
+  let aprovadoPor = atual.aprovado_por ?? null;
+  let aprovadoEm = atual.aprovado_em ?? null;
+  let agendadoPara = atual.agendado_para ?? null;
+  if (exigirReaprovacao && atual.status === 'publicado') {
+    status = 'rascunho';
+    motivoRecusa = null;
+    atualizadoEm = null;
+    agendadoPara = null;
+    publicadoEm = null;
+    aprovadoPor = null;
+    aprovadoEm = null;
+    reaprovacaoNecessaria = true;
+  } else if (atual.status === 'publicado' && mudouConteudo) {
     atualizadoEm = agora.toISOString();
     atualizado = true;
   }
 
-  let agendadoPara = atual.agendado_para ?? null;
   if (valores.publicarEmData !== null) {
     agendadoPara = valores.publicarEmData.toISOString();
   } else if (dados.publicar_em !== undefined && String(dados.publicar_em ?? '').trim() === '') {
@@ -451,7 +462,8 @@ export function atualizarArtigo(db, id, dados = {}, { agora = new Date() } = {})
   db.prepare(
     `UPDATE artigos SET
       slug = ?, titulo = ?, resumo = ?, conteudo_md = ?, categoria_id = ?, assistente_id = ?, dono_id = ?,
-      capa_url = ?, incluir_no_chat = ?, status = ?, agendado_para = ?, atualizado_em = ?, motivo_recusa = ?
+      capa_url = ?, incluir_no_chat = ?, status = ?, agendado_para = ?, atualizado_em = ?, motivo_recusa = ?,
+      publicado_em = ?, aprovado_por = ?, aprovado_em = ?
      WHERE id = ?`,
   ).run(
     slug,
@@ -467,6 +479,9 @@ export function atualizarArtigo(db, id, dados = {}, { agora = new Date() } = {})
     agendadoPara,
     atualizadoEm,
     motivoRecusa,
+    publicadoEm,
+    aprovadoPor,
+    aprovadoEm,
     id,
   );
   sincronizarTagsArtigo(db, id, valores.tags, agora);
@@ -476,6 +491,7 @@ export function atualizarArtigo(db, id, dados = {}, { agora = new Date() } = {})
     valores,
     alterado: mudouConteudo || mudouInclusaoChat,
     atualizado,
+    reaprovacaoNecessaria,
   };
 }
 

@@ -228,8 +228,9 @@ async function atualizarArtigoApi(ctx, chave, id) {
     );
     return;
   }
-  const { artigo: atualizado, erros, alterado: mudouConteudo } = atualizarArtigo(ctx.db, artigo.id, atualizacao, {
+  const { artigo: atualizado, erros, alterado: mudouConteudo, reaprovacaoNecessaria } = atualizarArtigo(ctx.db, artigo.id, atualizacao, {
     agora: ctx.agora(),
+    exigirReaprovacao: true,
   });
   if (Object.keys(erros).length > 0) {
     erroJson(
@@ -241,11 +242,16 @@ async function atualizarArtigoApi(ctx, chave, id) {
     );
     return;
   }
-  enviarJson(ctx.res, 200, {
+  const resposta = {
     artigo: serializarArtigo(atualizado),
     atualizado: Boolean(atualizado.atualizado_em),
     alterado: Boolean(mudouConteudo),
-  });
+    reaprovacao_necessaria: Boolean(reaprovacaoNecessaria),
+  };
+  if (reaprovacaoNecessaria) {
+    resposta.mensagem = 'Artigo publicado voltou para rascunho e só será publicado de novo depois da aprovação do dono.';
+  }
+  enviarJson(ctx.res, 200, resposta);
 }
 
 async function criarComentarioApi(ctx, chave, id) {
