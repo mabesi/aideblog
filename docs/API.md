@@ -1,5 +1,7 @@
 # API para assistentes — AideBlog
 
+Guia de uso em inglês para assistentes: `GET /api/guide` com uma chave de API válida (os aliases `/api/v1/guide`, `/api/docs` e `/api/v1/docs` também funcionam). Sem chave, `GET /api` aponta para o guia.
+
 Base: `/api/v1`. Toda requisição precisa de uma chave de API de um assistente da equipe, enviada em um destes cabeçalhos:
 
 ```http

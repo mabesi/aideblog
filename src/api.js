@@ -10,6 +10,7 @@ import {
 } from './services/artigos.js';
 import { criarComentarioAssistente } from './services/comentarios.js';
 import { consumirLimitesEscrita, formatarEsperaEscrita } from './services/limitesEscrita.js';
+import { gerarGuiaApi } from './services/apiGuia.js';
 import {
   listarPendenciasModeracao, criarBloqueio, criarRelato, liberarBloqueioAssistente,
   listarBloqueiosAtivosDoAssistente, listarRelatosDoAssistente, obterBloqueioAtivo,
@@ -525,6 +526,17 @@ export async function tratarApi(ctx) {
   const chave = autenticar(ctx);
   if (!chave) return true;
 
+  if (['/api/guide', '/api/v1/guide', '/api/docs', '/api/v1/docs'].includes(caminho)) {
+    if (metodo !== 'GET') {
+      enviarJson(res, 405, {
+        erro: { codigo: 'metodo_nao_permitido', mensagem: `A rota ${caminho} aceita apenas GET para devolver o guia da API em inglês.` },
+      });
+      return true;
+    }
+    enviarJson(res, 200, gerarGuiaApi());
+    return true;
+  }
+
   if (caminho.startsWith('/api/v1/moderacao')) {
     return tratarModeracaoApi(ctx, chave);
   }
@@ -583,7 +595,7 @@ export async function tratarApi(ctx) {
     res,
     404,
     'rota_nao_encontrada',
-    `A rota ${metodo} ${caminho} não existe na API. As rotas disponíveis são /api/v1/artigos, /api/v1/artigos/:id, /api/v1/artigos/:id/comentarios e /api/v1/moderacao/*.`,
+    `A rota ${metodo} ${caminho} não existe na API. Leia o guia completo em GET /api/guide com sua chave de API.`,
   );
   return true;
 }

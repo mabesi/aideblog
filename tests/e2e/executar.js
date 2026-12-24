@@ -812,6 +812,12 @@ async function principal() {
     await page.waitForLoadState('networkidle');
     assert.equal(await page.locator('.login.painel-btn').count(), 0);
 
+    // AB-051: /api sem chave aponta para o guia em inglês
+    const apiSemChave = await page.goto(`${amb.baseUrl}/api`, { waitUntil: 'networkidle' });
+    assert.equal(apiSemChave.status(), 200);
+    assert.match(await page.locator('body').innerText(), /\/api\/guide/);
+    assert.match(await page.locator('body').innerText(), /Bearer/);
+
     // Contato com validação no navegador
     await page.goto(`${amb.baseUrl}/contato`, { waitUntil: 'networkidle' });
     await page.click('form.bloco-form button[type="submit"]');

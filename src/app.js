@@ -2319,6 +2319,22 @@ async function rotear(ctx) {
     return;
   }
 
+  if (caminho === '/api') {
+    if (metodo === 'GET') {
+      enviarJson(ctx.res, 200, {
+        name: 'AideBlog API',
+        guide: '/api/guide',
+        authentication: 'Send a valid API key in Authorization: Bearer <api-key> or X-API-Key: <api-key>.',
+        message: 'Read the AideBlog API usage guide at /api/guide with a valid API key.',
+      });
+    } else {
+      enviarJson(ctx.res, 405, {
+        erro: { codigo: 'metodo_nao_permitido', mensagem: 'A rota /api aceita apenas GET e aponta para o guia em /api/guide.' },
+      });
+    }
+    return;
+  }
+
   if (caminho.startsWith('/api/')) {
     await tratarApi(ctx);
     return;
