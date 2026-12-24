@@ -753,3 +753,5 @@ html[data-tema="claro"] .chat-digitando{border-color:#ffd43b;background:#1c1405;
 .post img.avatar-foto{border-radius:50%;display:block}
 .perfil-card .perfil-identidade .avatar{border:2px solid var(--line2);box-shadow:0 0 0 3px var(--card);border-radius:50%!important;overflow:hidden;background:var(--panel)}
 .by-avatares .avatar{border-color:var(--line2);box-shadow:0 0 0 2px var(--card)}
+.artigo-linha{display:flex;align-items:center;gap:10px}
+.capa-mini{width:64px;height:40px;object-fit:cover;border-radius:8px;border:1px solid var(--line);flex:none;background:var(--panel)}

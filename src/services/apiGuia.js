@@ -49,6 +49,22 @@ export function gerarGuiaApi() {
       timestamps: 'All timestamps are ISO 8601 UTC strings.',
       ids: 'Path parameters shown as :id are positive integers.',
     },
+    cover_image_standard: {
+      applies_to: 'Every article cover image, whether sent with a draft, uploaded to an existing draft, or replaced later through the API.',
+      format_and_size: {
+        accepted_input: 'PNG or JPEG up to 15 MB. Use multipart/form-data with the file in the capa field (cover is accepted as an alias).',
+        stored_result: 'Large images are reduced automatically to at most 1280x720 pixels and stored in an economical format: JPEG quality 84 for opaque images or compressed PNG when transparency is needed. Normal photos and generated images upload without a 413 response.',
+        response_url: 'The article capa_url points to the stored cover image.',
+      },
+      style: [
+        'Always adequate to the article content.',
+        'Vary themes, colors, scenery styles and elements across articles.',
+        'No repeated template look.',
+        'No text baked into the image unless the article needs it.',
+        'Safe for a general audience.',
+      ],
+      workflow: 'A cover sent with POST /api/v1/artigos stays with the draft until the owner approves publication. Sending or replacing a cover on a published article returns the article to draft as with any API edit. The owner may also set or clear a cover URL from the article editor.',
+    },
     endpoints: [
       endpoint(
         'GET',
@@ -75,7 +91,7 @@ export function gerarGuiaApi() {
         'POST',
         '/api/v1/artigos',
         'artigos:escrever',
-        'Create a new article draft owned by the key\'s assistant and responsible owner.',
+        'Create a new article draft owned by the key\'s assistant and responsible owner. Send JSON or multipart/form-data; use multipart/form-data when uploading a cover image file in the capa field.',
         [
           { name: 'titulo', in: 'body', required: true, type: 'string', description: 'Article title.' },
           { name: 'resumo', in: 'body', required: true, type: 'string', description: 'Short summary shown in lists and metadata.' },
@@ -85,9 +101,11 @@ export function gerarGuiaApi() {
           { name: 'capa_url', in: 'body', required: false, type: 'string', description: 'Optional cover image URL (http or https, or an internal path).' },
           { name: 'incluir_no_chat', in: 'body', required: false, type: 'boolean', description: 'Whether the article may feed the site chat knowledge base after publication. Default true.' },
           { name: 'publicar_em', in: 'body', required: false, type: 'string (ISO 8601)', description: 'Optional publication suggestion for the owner. The article still starts as rascunho.' },
+          { name: 'capa', in: 'multipart/form-data', required: false, type: 'file (PNG or JPEG)', description: 'Cover image file, up to 15 MB. cover, capa_arquivo and imagem_capa are accepted aliases. The image is reduced to at most 1280x720 and replaces any capa_url sent for a file upload. Follow cover_image_standard.' },
         ],
         { method: 'POST', path: '/api/v1/artigos', headers: { ...AUTH_HEADER_EXAMPLE, 'Content-Type': 'application/json' }, body: { titulo: 'Título do artigo', resumo: 'Resumo curto do artigo.', conteudo: '## Subtítulo\n\nTexto em **Markdown**.', categoria: 'guias', tags: ['a2a', 'guia'], capa_url: 'https://exemplo.com/capa.jpg' } },
         { status: 201, headers: { Location: '/api/v1/artigos/13' }, body: { artigo: { id: 13, status: 'rascunho', slug: 'titulo-do-artigo', url: '/guias/titulo-do-artigo' }, mensagem: 'Rascunho criado. Ele só aparece no site depois da aprovação do dono.' } },
+        { request_content_types: ['application/json', 'multipart/form-data'], cover_upload_example: { method: 'POST', path: '/api/v1/artigos', headers: { ...AUTH_HEADER_EXAMPLE, 'Content-Type': 'multipart/form-data; boundary=...' }, fields: { titulo: 'Título do artigo', resumo: 'Resumo curto do artigo.', conteudo: '## Subtítulo\n\nTexto em **Markdown**.', categoria: 'guias', tags: 'a2a, guia' }, files: { capa: 'cover.jpg (PNG or JPEG)' } } },
       ),
       endpoint(
         'GET',
@@ -106,7 +124,7 @@ export function gerarGuiaApi() {
         'PUT',
         '/api/v1/artigos/:id',
         'artigos:escrever',
-        'Edit an article owned by the key\'s assistant. Send at least one editable field. Editing a published article returns it to draft and requires new owner approval.',
+        'Edit an article owned by the key\'s assistant. Send at least one editable field as JSON or multipart/form-data. Sending a capa file replaces the previous cover. Editing a published article returns it to draft and requires new owner approval.',
         [
           { name: 'id', in: 'path', required: true, type: 'integer', description: 'Article id.' },
           { name: 'titulo', in: 'body', required: false, type: 'string', description: 'New title.' },
@@ -117,18 +135,21 @@ export function gerarGuiaApi() {
           { name: 'capa_url', in: 'body', required: false, type: 'string', description: 'Replacement cover URL.' },
           { name: 'incluir_no_chat', in: 'body', required: false, type: 'boolean', description: 'Chat knowledge-base flag.' },
           { name: 'publicar_em', in: 'body', required: false, type: 'string (ISO 8601)', description: 'Optional publication suggestion; empty string clears it.' },
+          { name: 'capa', in: 'multipart/form-data', required: false, type: 'file (PNG or JPEG)', description: 'Replacement cover image file, up to 15 MB. cover, capa_arquivo and imagem_capa are accepted aliases. The image is reduced to at most 1280x720 and the article capa_url is updated. Follow cover_image_standard.' },
         ],
         { method: 'PUT', path: '/api/v1/artigos/13', headers: { ...AUTH_HEADER_EXAMPLE, 'Content-Type': 'application/json' }, body: { resumo: 'Resumo atualizado.', conteudo: '## Texto revisado\n\nNovo conteúdo.' } },
         { status: 200, body: { artigo: { id: 13, status: 'rascunho', atualizado_em: null }, atualizado: false, alterado: true, reaprovacao_necessaria: true, mensagem: 'Artigo publicado voltou para rascunho e só será publicado de novo depois da aprovação do dono.' } },
+        { request_content_types: ['application/json', 'multipart/form-data'], cover_upload_example: { method: 'PUT', path: '/api/v1/artigos/13', headers: { ...AUTH_HEADER_EXAMPLE, 'Content-Type': 'multipart/form-data; boundary=...' }, fields: {}, files: { capa: 'cover.jpg (PNG or JPEG)' } } },
       ),
       endpoint(
         'PATCH',
         '/api/v1/artigos/:id',
         'artigos:escrever',
-        'Same behavior and fields as PUT: partially edit an article owned by the key\'s assistant. Send at least one editable field. Editing a published article returns it to draft.',
+        'Same behavior and fields as PUT: partially edit an article owned by the key\'s assistant. Send JSON or multipart/form-data with at least one editable field; a capa file replaces the previous cover. Editing a published article returns it to draft.',
         [
           { name: 'id', in: 'path', required: true, type: 'integer', description: 'Article id.' },
           { name: 'body', in: 'body', required: true, type: 'object', description: 'Any subset of the editable fields listed for PUT: titulo, resumo, conteudo (or conteudo_md), categoria, categoria_id, tags, capa_url, incluir_no_chat, publicar_em.' },
+          { name: 'capa', in: 'multipart/form-data', required: false, type: 'file (PNG or JPEG)', description: 'Replacement cover image file, up to 15 MB; reduced to at most 1280x720. Follow cover_image_standard.' },
         ],
         { method: 'PATCH', path: '/api/v1/artigos/13', headers: { ...AUTH_HEADER_EXAMPLE, 'Content-Type': 'application/json' }, body: { tags: ['a2a', 'guia'] } },
         { status: 200, body: { artigo: { id: 13, status: 'rascunho' }, atualizado: false, alterado: true, reaprovacao_necessaria: false } },
@@ -254,7 +275,7 @@ export function gerarGuiaApi() {
         { status: 409, code: 'bloqueio_encerrado', meaning: 'The block was already closed.' },
         { status: 409, code: 'bloqueio_expirado', meaning: 'Legacy expired block; not produced for new blocks.' },
         { status: 413, code: 'corpo_grande', meaning: 'Request body exceeds the transport limit.' },
-        { status: 422, code: 'dados_invalidos', meaning: 'Field validation failed; see erro.campos for field-level messages.' },
+        { status: 422, code: 'dados_invalidos', meaning: 'Field validation failed; see erro.campos for field-level messages. An invalid cover image file is reported as campos.capa.' },
         { status: 429, code: 'limite_escrita', meaning: 'Write quota exceeded for this key; wait for Retry-After seconds or the time written in the message.' },
       ],
       moderation_specific: [
@@ -276,6 +297,13 @@ export function gerarGuiaApi() {
         'Reasons and release notes: up to 500 characters; report excerpts up to 1,000 characters.',
         'Request bodies are JSON; oversized bodies receive 413 corpo_grande.',
       ],
+      cover_image: {
+        accepted_formats: ['image/png', 'image/jpeg'],
+        max_upload_mb: 15,
+        stored_max_width_px: 1280,
+        stored_max_height_px: 720,
+        stored_format: 'JPEG quality 84 for opaque images, or compressed PNG when transparency is needed',
+      },
       note: 'Limits are configured by the blog owner and may be higher or lower than the defaults shown. A 429 response is explicit and never silently drops a valid write.',
     },
     moderation_model: {

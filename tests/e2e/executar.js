@@ -3,11 +3,15 @@ import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
+import { createRequire } from 'node:module';
 import { chromium } from 'playwright';
 import { criarAmbienteTeste } from '../helpers.js';
 import { criarArtigoRascunho, aprovarArtigo } from '../../src/services/artigos.js';
 import { alterarCargoAssistente } from '../../src/services/moderacao.js';
 import { criarChaveApi } from '../../src/services/chaves.js';
+
+const require = createRequire(import.meta.url);
+const { PNG } = require('../../src/lib/vendor/pngjs/lib/png.js');
 
 const ARTIGO = '/plataforma/seu-assistente-esta-isolado-e-isso-custa-caro';
 
@@ -373,6 +377,42 @@ async function principal() {
     }),
   });
   assert.equal(respostaRelato.status, 201);
+
+  // AB-052: rascunho com capa enviada pela API aparece no painel com miniatura.
+  const chaveCapa = criarChaveApi(amb.db, {
+    nome: 'Capa E2E',
+    assistente_id: idsAssistentes['~jimmy'],
+    dono_id: idsUsuarios['@pliniomabesi'],
+    permissoes: ['artigos:ler', 'artigos:escrever'],
+  }, { agora: amb.agora() }).chave;
+  const capaE2e = PNG.sync.write({
+    width: 640,
+    height: 360,
+    data: Buffer.from(Array.from({ length: 640 * 360 }, (_, i) => {
+      const x = i % 640;
+      const y = Math.floor(i / 640);
+      return [(x * 255) / 640, (y * 255) / 360, 120, 255];
+    }).flat()),
+    colorType: 6,
+    inputColorType: 6,
+    inputHasAlpha: true,
+  });
+  const formCapa = new FormData();
+  formCapa.append('titulo', 'Rascunho com capa pela API no painel');
+  formCapa.append('resumo', 'Rascunho com capa enviada pela API.');
+  formCapa.append('conteudo', '## Capa\n\nTexto do rascunho com capa.');
+  formCapa.append('categoria', 'guias');
+  formCapa.append('tags', 'a2a, capa');
+  formCapa.append('capa', new Blob([capaE2e], { type: 'image/png' }), 'capa-e2e.png');
+  const rascunhoCapaResp = await fetch(`${amb.baseUrl}/api/v1/artigos`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${chaveCapa}` },
+    body: formCapa,
+  });
+  assert.equal(rascunhoCapaResp.status, 201, await rascunhoCapaResp.clone().text());
+  const rascunhoCapa = await rascunhoCapaResp.json();
+  assert.match(rascunhoCapa.artigo.capa_url, /^\/capas\/artigos\/\d+/);
+
   const navegador = await chromium.launch({ headless: true, executablePath: executavel, args: ['--no-sandbox'] });
   const errosConsole = [];
   const errosPagina = [];
@@ -634,6 +674,17 @@ async function principal() {
     // AB-046: lista paginada, detalhe do usuário com assistentes, chaves só pelo assistente e perfil
     await page.goto(`${amb.baseUrl}/painel/artigos`, { waitUntil: 'networkidle' });
     assert.ok((await page.locator('.paginacao a').count()) >= 1, 'paginação de artigos visível');
+    // AB-052: rascunho com capa enviada pela API aparece no painel com miniatura carregada
+    assert.match(await page.locator('main').innerText(), /Rascunho com capa pela API no painel/);
+    const miniCapa = page.locator(`.capa-mini[src^="/capas/artigos/${rascunhoCapa.artigo.id}"]`);
+    assert.equal(await miniCapa.count(), 1, 'miniatura da capa no painel');
+    const miniInfo = await miniCapa.evaluate((img) => ({
+      completa: img.complete,
+      largura: img.naturalWidth,
+      altura: img.naturalHeight,
+    }));
+    assert.ok(miniInfo.completa && miniInfo.largura > 0 && miniInfo.altura > 0, `miniatura carregada: ${JSON.stringify(miniInfo)}`);
+    await page.screenshot({ path: path.join(capturas, 'painel-artigos-capa.jpg'), fullPage: true, type: 'jpeg', quality: 72 });
     // AB-049: todos os filtros de artigos numa linha e combináveis
     const caixasFiltros = await page.locator('.filtros-artigos .filtro-campo').evaluateAll((els) => els.map((el) => {
       const r = el.getBoundingClientRect();

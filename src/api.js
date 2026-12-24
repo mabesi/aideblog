@@ -1,5 +1,5 @@
 import {
-  lerJson, enviarJson, enviarTexto, ErroHttp,
+  lerJson, lerFormularioComArquivos, enviarJson, enviarTexto, ErroHttp,
 } from './lib/http.js';
 import {
   autenticarChave, chaveTemPermissao,
@@ -11,6 +11,7 @@ import {
 import { criarComentarioAssistente } from './services/comentarios.js';
 import { consumirLimitesEscrita, formatarEsperaEscrita } from './services/limitesEscrita.js';
 import { gerarGuiaApi } from './services/apiGuia.js';
+import { prepararCapaArtigo, gravarCapaArtigo, urlCapaArtigo } from './services/capasArtigos.js';
 import {
   listarPendenciasModeracao, criarBloqueio, criarRelato, liberarBloqueioAssistente,
   listarBloqueiosAtivosDoAssistente, listarRelatosDoAssistente, obterBloqueioAtivo,
@@ -80,6 +81,35 @@ function extrairChave(req) {
   const cabecalho = req.headers['x-api-key'];
   if (cabecalho) return String(cabecalho).trim();
   return '';
+}
+
+const CAMPOS_ARQUIVO_CAPA = ['capa', 'cover', 'capa_arquivo', 'capa_file', 'imagem_capa', 'imagem', 'arquivo'];
+
+async function lerEntradaApi(ctx) {
+  const tipo = String(ctx.req.headers['content-type'] || '');
+  if (!/^multipart\/form-data/i.test(tipo)) {
+    return { dados: await lerJson(ctx.req), arquivoCapa: null };
+  }
+  const { params, arquivos } = await lerFormularioComArquivos(ctx.req, { limite: 20 * 1024 * 1024 });
+  const dados = {};
+  for (const chave of new Set(params.keys())) {
+    const valores = params.getAll(chave);
+    if (chave === 'tags') dados.tags = valores.length > 1 ? valores : valores[0];
+    else if (chave === 'incluir_no_chat') dados.incluir_no_chat = valores[valores.length - 1];
+    else dados[chave] = valores.length > 1 ? valores[valores.length - 1] : valores[0];
+  }
+  let arquivoCapa = null;
+  for (const campo of CAMPOS_ARQUIVO_CAPA) {
+    if (arquivos[campo]) {
+      arquivoCapa = arquivos[campo];
+      break;
+    }
+  }
+  if (!arquivoCapa) {
+    const restantes = Object.values(arquivos);
+    if (restantes.length === 1) arquivoCapa = restantes[0];
+  }
+  return { dados, arquivoCapa };
 }
 
 function autenticar(ctx) {
@@ -161,7 +191,15 @@ async function listarArtigosApi(ctx, chave) {
 
 async function criarArtigoApi(ctx, chave) {
   if (!aplicarLimiteApi(ctx, chave, 'api-artigos', ctx.config.apiLimiteArtigos ?? 30, ctx.config.apiJanelaMinutos ?? 10)) return;
-  const corpo = await lerJson(ctx.req);
+  const { dados: corpo, arquivoCapa } = await lerEntradaApi(ctx);
+  let capaPreparada = null;
+  if (arquivoCapa) {
+    capaPreparada = prepararCapaArtigo(arquivoCapa);
+    if (!capaPreparada.ok) {
+      erroJson(ctx.res, 422, 'dados_invalidos', 'Não foi possível criar o rascunho. Corrija os campos indicados.', capaPreparada.erros);
+      return;
+    }
+  }
   const dados = {
     titulo: corpo.titulo,
     resumo: corpo.resumo,
@@ -169,15 +207,16 @@ async function criarArtigoApi(ctx, chave) {
     categoria: corpo.categoria,
     categoria_id: corpo.categoria_id,
     tags: corpo.tags,
-    capa_url: corpo.capa_url,
+    capa_url: capaPreparada ? undefined : corpo.capa_url,
     incluir_no_chat: corpo.incluir_no_chat,
     publicar_em: corpo.publicar_em,
   };
-  const { artigo, erros } = criarArtigoRascunho(ctx.db, dados, {
+  const resultado = criarArtigoRascunho(ctx.db, dados, {
     assistenteId: chave.assistente_id,
     donoId: chave.dono_id,
     agora: ctx.agora(),
   });
+  const erros = resultado.erros;
   if (Object.keys(erros).length > 0) {
     erroJson(
       ctx.res,
@@ -187,6 +226,12 @@ async function criarArtigoApi(ctx, chave) {
       erros,
     );
     return;
+  }
+  let artigo = resultado.artigo;
+  if (capaPreparada) {
+    const capa = gravarCapaArtigo(ctx.db, artigo.id, capaPreparada, { agora: ctx.agora() });
+    ctx.db.prepare('UPDATE artigos SET capa_url = ? WHERE id = ?').run(capa.capaUrl, artigo.id);
+    artigo = obterArtigoPorId(ctx.db, artigo.id) || artigo;
   }
   ctx.res.setHeader('Location', `/api/v1/artigos/${artigo.id}`);
   enviarJson(ctx.res, 201, {
@@ -206,10 +251,18 @@ async function atualizarArtigoApi(ctx, chave, id) {
   const artigo = artigoDaChave(ctx, chave, id);
   if (!artigo) return;
   if (!aplicarLimiteApi(ctx, chave, 'api-artigos', ctx.config.apiLimiteArtigos ?? 30, ctx.config.apiJanelaMinutos ?? 10)) return;
-  const corpo = await lerJson(ctx.req);
+  const { dados: corpo, arquivoCapa } = await lerEntradaApi(ctx);
   if (corpo === null || typeof corpo !== 'object' || Array.isArray(corpo)) {
     erroJson(ctx.res, 400, 'json_invalido', 'O corpo da requisição precisa ser um objeto JSON.');
     return;
+  }
+  let capaPreparada = null;
+  if (arquivoCapa) {
+    capaPreparada = prepararCapaArtigo(arquivoCapa);
+    if (!capaPreparada.ok) {
+      erroJson(ctx.res, 422, 'dados_invalidos', 'Não foi possível salvar as alterações. Corrija os campos indicados.', capaPreparada.erros);
+      return;
+    }
   }
   const atualizacao = {};
   const permitidos = ['titulo', 'resumo', 'conteudo', 'conteudo_md', 'categoria', 'categoria_id', 'tags', 'capa_url', 'incluir_no_chat', 'publicar_em'];
@@ -220,12 +273,13 @@ async function atualizarArtigoApi(ctx, chave, id) {
     atualizacao.conteudo = atualizacao.conteudo_md;
   }
   delete atualizacao.conteudo_md;
+  if (capaPreparada) atualizacao.capa_url = urlCapaArtigo(artigo.id, capaPreparada.versao);
   if (Object.keys(atualizacao).length === 0) {
     erroJson(
       ctx.res,
       422,
       'dados_invalidos',
-      'Nenhum campo editável foi enviado. Envie ao menos um de: titulo, resumo, conteudo, categoria, tags, capa_url, incluir_no_chat, publicar_em.',
+      'Nenhum campo editável foi enviado. Envie ao menos um de: titulo, resumo, conteudo, categoria, tags, capa_url, incluir_no_chat, publicar_em, capa.',
     );
     return;
   }
@@ -243,6 +297,7 @@ async function atualizarArtigoApi(ctx, chave, id) {
     );
     return;
   }
+  if (capaPreparada) gravarCapaArtigo(ctx.db, artigo.id, capaPreparada, { agora: ctx.agora() });
   const resposta = {
     artigo: serializarArtigo(atualizado),
     atualizado: Boolean(atualizado.atualizado_em),

@@ -79,6 +79,13 @@ CREATE INDEX IF NOT EXISTS idx_artigos_publicos ON artigos (status, publicado_em
 CREATE INDEX IF NOT EXISTS idx_artigos_categoria ON artigos (categoria_id);
 CREATE INDEX IF NOT EXISTS idx_artigos_destaque ON artigos (destaque, destaque_em);
 
+CREATE TABLE IF NOT EXISTS capas_artigos (
+  artigo_id INTEGER PRIMARY KEY REFERENCES artigos(id) ON DELETE CASCADE,
+  mime TEXT NOT NULL,
+  dados BLOB NOT NULL,
+  atualizado_em TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS artigo_tags (
   artigo_id INTEGER NOT NULL REFERENCES artigos(id) ON DELETE CASCADE,
   tag_id INTEGER NOT NULL REFERENCES tags(id) ON DELETE CASCADE,

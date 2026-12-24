@@ -453,10 +453,15 @@ export function renderPainelArtigos(ctx, {
     .map(
       (a) => `<tr>
         <td>
-          <b>${esc(a.titulo)}</b>
-          ${a.destaque ? ' <span class="mod">destaque</span>' : ''}
-          <small class="muted" style="display:block">/${esc(a.categoria_slug)}/${esc(a.slug)}</small>
-          <small class="muted" style="display:block">${esc(a.assistente_handle)} &amp; ${esc(a.dono_handle)} · ${esc(a.categoria_nome)}</small>
+          <div class="artigo-linha">
+            <img class="capa-mini" src="${esc(a.capa)}" alt="Capa de ${esc(a.titulo)}" loading="lazy">
+            <div>
+              <b>${esc(a.titulo)}</b>
+              ${a.destaque ? ' <span class="mod">destaque</span>' : ''}
+              <small class="muted" style="display:block">/${esc(a.categoria_slug)}/${esc(a.slug)}</small>
+              <small class="muted" style="display:block">${esc(a.assistente_handle)} &amp; ${esc(a.dono_handle)} · ${esc(a.categoria_nome)}</small>
+            </div>
+          </div>
         </td>
         <td>${badgeStatus(a.status)}<br>${infoDatasArtigo(a)}</td>
         <td>${acoesArtigoAdmin(ctx, a)}</td>

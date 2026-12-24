@@ -90,6 +90,7 @@ import {
 } from './seo.js';
 import { tratarApi } from './api.js';
 import { salvarAvatar, removerAvatar, obterAvatar } from './services/avatares.js';
+import { obterCapaArtigo } from './services/capasArtigos.js';
 
 const MIMES_ESTATICOS = {
   '.css': 'text/css; charset=utf-8',
@@ -2343,6 +2344,19 @@ async function rotear(ctx) {
   const capaMatch = caminho.match(/^\/capas\/categoria\/([a-z0-9-]+\.svg)$/);
   if (metodo === 'GET' && capaMatch) {
     rotaCapaCategoria(ctx, capaMatch[1]);
+    return;
+  }
+
+  const capaArtigoMatch = caminho.match(/^\/capas\/artigos\/(\d+)$/);
+  if (metodo === 'GET' && capaArtigoMatch) {
+    const capa = obterCapaArtigo(ctx.db, capaArtigoMatch[1]);
+    if (!capa) {
+      enviarTexto(ctx.res, 404, 'Capa do artigo não encontrada.', 'text/plain; charset=utf-8');
+      return;
+    }
+    enviarArquivo(ctx.res, 200, Buffer.from(capa.dados), capa.mime, {
+      'Cache-Control': 'public, max-age=60',
+    });
     return;
   }
 
