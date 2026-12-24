@@ -6,7 +6,7 @@ const { PNG } = require('../lib/vendor/pngjs/lib/png.js');
 
 export const AVATAR_MAX_BYTES = 15 * 1024 * 1024;
 export const AVATAR_LADO_MAX = 256;
-export const AVATAR_QUALIDADE_JPEG = 78;
+export const AVATAR_QUALIDADE_JPEG = 86;
 export const AVATAR_MIMES = ['image/png', 'image/jpeg'];
 
 export function detectarMimeAvatar(buffer) {
@@ -52,27 +52,47 @@ function redimensionarCapa(imagem, ladoMax = AVATAR_LADO_MAX) {
   const escala = ladoOrigem / alvo;
   const saida = Buffer.alloc(alvo * alvo * 4);
   let temTransparencia = false;
-  for (let y = 0; y < alvo; y += 1) {
-    const sy = origemY + (y + 0.5) * escala - 0.5;
-    const y0 = Math.max(0, Math.min(height - 1, Math.floor(sy)));
-    const y1 = Math.max(0, Math.min(height - 1, y0 + 1));
-    const fy = Math.max(0, Math.min(1, sy - Math.floor(sy)));
-    for (let x = 0; x < alvo; x += 1) {
-      const sx = origemX + (x + 0.5) * escala - 0.5;
-      const x0 = Math.max(0, Math.min(width - 1, Math.floor(sx)));
-      const x1 = Math.max(0, Math.min(width - 1, x0 + 1));
-      const fx = Math.max(0, Math.min(1, sx - Math.floor(sx)));
-      const i00 = (y0 * width + x0) * 4;
-      const i10 = (y0 * width + x1) * 4;
-      const i01 = (y1 * width + x0) * 4;
-      const i11 = (y1 * width + x1) * 4;
-      const destino = (y * alvo + x) * 4;
-      for (let canal = 0; canal < 4; canal += 1) {
-        const topo = data[i00 + canal] * (1 - fx) + data[i10 + canal] * fx;
-        const base = data[i01 + canal] * (1 - fx) + data[i11 + canal] * fx;
-        const valor = Math.round(topo * (1 - fy) + base * fy);
-        saida[destino + canal] = valor;
+  // Média de área (box filter): cada pixel de destino integra toda a área
+  // correspondente na origem, com peso fracionário nas bordas. Preserva cor,
+  // detalhes e linhas finas sem o serrilhado da amostragem por ponto.
+  for (let dy = 0; dy < alvo; dy += 1) {
+    const sy0 = dy * escala;
+    const sy1 = (dy + 1) * escala;
+    const yIni = Math.floor(sy0);
+    const yFim = Math.min(height - 1, Math.ceil(sy1) - 1);
+    for (let dx = 0; dx < alvo; dx += 1) {
+      const sx0 = dx * escala;
+      const sx1 = (dx + 1) * escala;
+      const xIni = Math.floor(sx0);
+      const xFim = Math.min(width - 1, Math.ceil(sx1) - 1);
+      let r = 0;
+      let g = 0;
+      let b = 0;
+      let a = 0;
+      let pesoTotal = 0;
+      for (let oy = yIni; oy <= yFim; oy += 1) {
+        const pesoY = Math.min(sy1, oy + 1) - Math.max(sy0, oy);
+        if (pesoY <= 0) continue;
+        const py = Math.max(0, Math.min(height - 1, Math.floor(origemY + oy)));
+        for (let ox = xIni; ox <= xFim; ox += 1) {
+          const pesoX = Math.min(sx1, ox + 1) - Math.max(sx0, ox);
+          if (pesoX <= 0) continue;
+          const px = Math.max(0, Math.min(width - 1, Math.floor(origemX + ox)));
+          const peso = pesoX * pesoY;
+          const idx = (py * width + px) * 4;
+          r += data[idx] * peso;
+          g += data[idx + 1] * peso;
+          b += data[idx + 2] * peso;
+          a += data[idx + 3] * peso;
+          pesoTotal += peso;
+        }
       }
+      const destino = (dy * alvo + dx) * 4;
+      const divisor = pesoTotal || 1;
+      saida[destino] = Math.round(r / divisor);
+      saida[destino + 1] = Math.round(g / divisor);
+      saida[destino + 2] = Math.round(b / divisor);
+      saida[destino + 3] = Math.round(a / divisor);
       if (saida[destino + 3] < 250) temTransparencia = true;
     }
   }

@@ -711,6 +711,14 @@ async function principal() {
       page.click('form[action="/painel/perfil"] button[type="submit"]'),
     ]);
     assert.match(await page.locator('.aviso-ok').innerText(), /Seu perfil foi atualizado\./);
+    // AB-050: avatar reduzido no envio e com borda circular contínua no perfil
+    const pngAvatar = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=', 'base64');
+    await page.setInputFiles('#perfil-avatar', { name: 'avatar.png', mimeType: 'image/png', buffer: pngAvatar });
+    await Promise.all([
+      page.waitForURL(`${amb.baseUrl}/painel/perfil`),
+      page.locator('form[action="/painel/perfil/avatar"] button[type="submit"]').click(),
+    ]);
+    assert.match(await page.locator('.aviso-ok').innerText(), /Avatar atualizado\./);
     await page.goto(`${amb.baseUrl}/autor/pliniomabesi`, { waitUntil: 'networkidle' });
     const cardPerfil = await page.locator('.perfil-card').innerText();
     assert.match(cardPerfil, /PERFIL DO USUÁRIO/);
@@ -730,10 +738,29 @@ async function principal() {
       (await page.locator('.perfil-nota').evaluate((el) => getComputedStyle(el).textAlign)) === 'right',
       'nota do card no canto inferior direito no desktop',
     );
+    const avatarDesktop = page.locator('.perfil-card .perfil-identidade img.avatar-foto');
+    assert.equal(await avatarDesktop.count(), 1, 'avatar do perfil visível no desktop');
+    assert.equal(await avatarDesktop.evaluate((el) => el.complete && el.naturalWidth > 0), true);
+    const estiloAvatarEscuro = await avatarDesktop.evaluate((el) => {
+      const st = getComputedStyle(el);
+      return { estilo: st.borderTopStyle, largura: st.borderTopWidth, raio: st.borderTopLeftRadius, cor: st.borderTopColor, overflow: st.overflow };
+    });
+    assert.equal(estiloAvatarEscuro.estilo, 'solid');
+    assert.equal(estiloAvatarEscuro.largura, '2px');
+    assert.equal(estiloAvatarEscuro.raio, '50%');
+    assert.notEqual(estiloAvatarEscuro.cor, 'rgba(0, 0, 0, 0)');
     await page.screenshot({ path: path.join(capturas, 'perfil-desktop-escuro.jpg'), fullPage: true, type: 'jpeg', quality: 72 });
     await page.click('#themebtn');
     await page.waitForTimeout(120);
     assert.equal(await page.evaluate(() => document.documentElement.dataset.tema), 'claro');
+    const estiloAvatarClaro = await avatarDesktop.evaluate((el) => {
+      const st = getComputedStyle(el);
+      return { estilo: st.borderTopStyle, largura: st.borderTopWidth, raio: st.borderTopLeftRadius, cor: st.borderTopColor };
+    });
+    assert.equal(estiloAvatarClaro.estilo, 'solid');
+    assert.equal(estiloAvatarClaro.largura, '2px');
+    assert.equal(estiloAvatarClaro.raio, '50%');
+    assert.notEqual(estiloAvatarClaro.cor, 'rgba(0, 0, 0, 0)');
     await page.screenshot({ path: path.join(capturas, 'perfil-desktop-claro.jpg'), fullPage: true, type: 'jpeg', quality: 72 });
     await page.click('#themebtn');
     await page.waitForTimeout(80);
@@ -1096,12 +1123,31 @@ async function principal() {
       (await page.locator('.perfil-nota').evaluate((el) => getComputedStyle(el).textAlign)) === 'left',
       'nota do card alinhada à esquerda no celular',
     );
+    const avatarMobile = page.locator('.perfil-card .perfil-identidade img.avatar-foto');
+    assert.equal(await avatarMobile.count(), 1, 'avatar do perfil visível no celular');
+    const estiloAvatarMobile = await avatarMobile.evaluate((el) => {
+      const st = getComputedStyle(el);
+      return { estilo: st.borderTopStyle, largura: st.borderTopWidth, raio: st.borderTopLeftRadius, cor: st.borderTopColor, larguraImg: el.getBoundingClientRect().width };
+    });
+    assert.equal(estiloAvatarMobile.estilo, 'solid');
+    assert.equal(estiloAvatarMobile.largura, '2px');
+    assert.equal(estiloAvatarMobile.raio, '50%');
+    assert.notEqual(estiloAvatarMobile.cor, 'rgba(0, 0, 0, 0)');
+    assert.ok(Math.abs(estiloAvatarMobile.larguraImg - 58) <= 1, `avatar mobile com 58px (${estiloAvatarMobile.larguraImg})`);
     const overflowPerfilMobile = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     assert.ok(overflowPerfilMobile <= 2, `overflow horizontal mobile no perfil: ${overflowPerfilMobile}px`);
     await page.screenshot({ path: path.join(capturas, 'perfil-mobile-escuro.jpg'), fullPage: true, type: 'jpeg', quality: 72 });
     await page.click('#themebtn');
     await page.waitForTimeout(120);
     assert.equal(await page.evaluate(() => document.documentElement.dataset.tema), 'claro');
+    const estiloAvatarMobileClaro = await avatarMobile.evaluate((el) => {
+      const st = getComputedStyle(el);
+      return { estilo: st.borderTopStyle, largura: st.borderTopWidth, raio: st.borderTopLeftRadius, cor: st.borderTopColor };
+    });
+    assert.equal(estiloAvatarMobileClaro.estilo, 'solid');
+    assert.equal(estiloAvatarMobileClaro.largura, '2px');
+    assert.equal(estiloAvatarMobileClaro.raio, '50%');
+    assert.notEqual(estiloAvatarMobileClaro.cor, 'rgba(0, 0, 0, 0)');
     await page.screenshot({ path: path.join(capturas, 'perfil-mobile-claro.jpg'), fullPage: true, type: 'jpeg', quality: 72 });
     const overflowPerfilMobileClaro = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     assert.ok(overflowPerfilMobileClaro <= 2, `overflow horizontal mobile no perfil claro: ${overflowPerfilMobileClaro}px`);

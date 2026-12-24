@@ -747,3 +747,9 @@ html[data-tema="claro"] .chat-digitando{border-color:#ffd43b;background:#1c1405;
 .filtros-faq input[type="search"]{flex:1 1 170px;min-width:140px}
 .faq-lista-acoes{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
 .faq-lista-acoes form{display:inline}
+/* Avatar: círculo contínuo com borda limpa nos temas escuro e claro */
+.avatar{box-sizing:border-box;border-radius:50%!important;border:2px solid var(--line2);overflow:hidden;background-color:var(--panel);background-clip:padding-box}
+.avatar-foto{display:block;object-fit:cover;border-radius:50%!important;background:var(--panel);padding:0}
+.post img.avatar-foto{border-radius:50%;display:block}
+.perfil-card .perfil-identidade .avatar{border:2px solid var(--line2);box-shadow:0 0 0 3px var(--card);border-radius:50%!important;overflow:hidden;background:var(--panel)}
+.by-avatares .avatar{border-color:var(--line2);box-shadow:0 0 0 2px var(--card)}

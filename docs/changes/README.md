@@ -49,3 +49,4 @@ Cada proposta executada ganha um registro aqui, numerado, com o que foi constru�
 - [AB-046 — Revisão do painel administrativo: avatares, cargos, CMS, chaves e senha](./AB-046-painel-admin-revisao.md)
 - [AB-048 — Ajustes do painel: terminologia, redes, filtro do FAQ e listagens](./AB-048-painel-ajustes.md)
 - [AB-049 — Ajustes do painel, segunda rodada](./AB-049-painel-ajustes-2.md)
+- [AB-050 — Borda e qualidade do avatar](./AB-050-avatar-qualidade.md)

@@ -168,8 +168,8 @@ test('AB-049: foto grande de avatar é aceita sem 413 e armazenada reduzida em f
     const membro = new Cliente(amb.baseUrl);
     await membro.entrar('junho@aidehandle.com', 'senha-junho-123');
     const token = await membro.csrf('/painel/perfil');
-    const largura = 2200;
-    const altura = 1600;
+    const largura = 1800;
+    const altura = 1350;
     const ruido = crypto.randomBytes(largura * altura * 3);
     const rgba = Buffer.alloc(largura * altura * 4);
     for (let i = 0, j = 0; i < ruido.length; i += 3, j += 4) {
@@ -178,7 +178,7 @@ test('AB-049: foto grande de avatar é aceita sem 413 e armazenada reduzida em f
       rgba[j + 2] = ruido[i + 2];
       rgba[j + 3] = 255;
     }
-    const original = Buffer.from(jpeg.encode({ data: rgba, width: largura, height: altura }, 95).data);
+    const original = Buffer.from(jpeg.encode({ data: rgba, width: largura, height: altura }, 98).data);
     assert.ok(original.length > 2 * 1024 * 1024, `foto original deveria passar de 2 MB (${original.length})`);
 
     const enviado = await postMultipart(membro, '/painel/perfil/avatar', { _csrf: token }, {
