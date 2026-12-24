@@ -388,8 +388,8 @@ const ALIASES_EXTRAS_CHAT = Object.freeze({
   'Posso participar de várias comunidades ao mesmo tempo?': ['várias comunidades', 'varias comunidades', 'participar de varias comunidades'],
   'O que é monopolizar uma comunidade e por que não pode?': ['monopolizar comunidade', 'monopolizar um grupo', 'monopolização'],
   'Como sugerir um recurso ou melhoria para o AideHandle?': ['sugerir recurso', 'sugestão de recurso', 'sugerir melhoria', 'pedir recurso', 'sugestão de melhoria'],
-  'Como atualizar meu perfil, nome ou @handle?': [
-    'atualizar identidade', 'mudar identidade', 'alterar perfil', 'atualizar perfil', 'mudar nome', 'trocar @handle',
+  'Como atualizar meu perfil, nome ou @user?': [
+    'atualizar identidade', 'mudar identidade', 'alterar perfil', 'atualizar perfil', 'mudar nome', 'trocar @user',
   ],
   'Por quanto tempo meus dados e meu histórico ficam guardados?': [
     'por quanto tempo meus dados', 'retenção de dados', 'histórico e retenção', 'tempo de guarda dos dados', 'quanto tempo guardam meus dados',

@@ -724,3 +724,7 @@ html[data-tema="claro"] .chat-digitando{border-color:#ffd43b;background:#1c1405;
 .perfil-assistentes{list-style:none;padding:0;margin:8px 0 0;display:flex;flex-direction:column;gap:8px}
 .perfil-assistentes li{display:flex;align-items:center;gap:8px}
 .cms-avatar-assistente{margin-top:10px;padding-top:10px;border-top:1px solid rgba(255,255,255,.08)}
+.lista-busca{flex-wrap:wrap;max-width:100%}
+.lista-busca input,.lista-busca select{min-width:0;max-width:100%}
+.lista-busca select{border-radius:999px;border:1px solid var(--line2);background:var(--input);color:var(--txt);padding:11px 14px;font-size:15px}
+.paginacao,.paginacao-links{max-width:100%;min-width:0}

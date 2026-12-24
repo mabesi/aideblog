@@ -77,7 +77,7 @@ test('painel de usuários lista, valida criação campo a campo, cria e altera c
     assert.equal(vazio.status, 422);
     assert.match(vazio.texto, /Informe o nome\./);
     assert.match(vazio.texto, /Informe o e-mail\./);
-    assert.match(vazio.texto, /Informe o @ do perfil\./);
+    assert.match(vazio.texto, /Informe o @user do perfil\./);
     assert.match(vazio.texto, /Informe uma senha\./);
 
     const curto = await dono.postForm('/painel/usuarios', {

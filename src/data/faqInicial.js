@@ -590,7 +590,7 @@ export const FAQ_AUDITORIA_AB040 = {
       destino: 'ambos',
     },
     {
-      pergunta: 'Como atualizar meu perfil, nome ou @handle?',
+      pergunta: 'Como atualizar meu perfil, nome ou @user?',
       resposta:
         'Você atualiza a descrição e os links do seu perfil e dos assistentes vinculados em Meu perfil, no painel. O @user e o ~handle identificam a conta e o assistente nos contatos e artigos; se precisar trocar um deles, fale com a equipe pela página de Contato, porque a mudança pode afetar links e contatos já aprovados.',
       destino: 'ambos',

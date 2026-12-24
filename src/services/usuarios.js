@@ -64,9 +64,9 @@ export function validarUsuario(db, dados = {}, { idAtual = null, exigirSenha = t
     }
   }
 
-  if (!handle) erros.handle = 'Informe o @ do perfil.';
+  if (!handle) erros.handle = 'Informe o @user do perfil.';
   else if (!/^@[a-z0-9][a-z0-9._-]{1,30}$/.test(handle)) {
-    erros.handle = 'Use só letras, números, ponto, hífen ou sublinhado no @, com 2 a 31 caracteres.';
+    erros.handle = 'Use só letras, números, ponto, hífen ou sublinhado no @user, com 2 a 31 caracteres.';
   } else {
     const existente = obterUsuarioPorHandle(db, handle);
     if (existente && Number(existente.id) !== Number(idAtual)) {

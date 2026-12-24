@@ -1,0 +1,8 @@
+# Decisões — AB-048 (2026-12-24)
+
+- **Terminologia:** `@user` é sempre a pessoa responsável e `~handle` é sempre o assistente. Labels, cabeçalhos, dicas, erros, FAQ base, títulos de vínculos do chat e sinônimos foram corrigidos; uma migração idempotente no boot troca `@handle` por `@user` em `faq_perguntas` e `chat_sinonimos` de bancos existentes. O texto antigo permanece apenas nas migrações históricas que precisam reconhecê-lo.
+- **Redes sociais:** o conjunto passa a ser Instagram, YouTube, X, Discord, Facebook, LinkedIn e TikTok, com campos no painel, variáveis de ambiente `FACEBOOK_URL`, `LINKEDIN_URL` e `TIKTOK_URL`, ícones SVG próprios (`rede-facebook`, `rede-linkedin`, `rede-tiktok`) e exibição no cabeçalho, rodapé, Contato e `sameAs` do SEO. Endereços em branco continuam ocultos.
+- **Filtro de categoria do FAQ:** o formulário de busca da listagem de perguntas ganhou o seletor `categoria_id` (aceitando também `categoria` por slug na URL), combinável com `q` e com a paginação, que preserva o filtro; a opção escolhida fica marcada.
+- **Palavras semelhantes:** nova listagem CMS paginada em `/painel/faq/sinonimos` (10 por página, contagem, paginação e botão Editar para `/painel/faq/sinonimos/:id`), com cadastro de novo vínculo na listagem e edição/exclusão no detalhe. A página de FAQ ficou com atalhos para as duas listagens.
+- **Perguntas sem resposta:** nova listagem paginada em `/painel/faq/sem-resposta` (10 por página, contagem, paginação, ações de revisar/limpar e excluir), mantendo o aviso de retenção e privacidade. Revisar ou excluir volta para essa listagem.
+- **Sem produção:** nenhuma publicação ou ação em VPS, DNS, Caddy ou Hostinger foi feita.

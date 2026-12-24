@@ -733,7 +733,7 @@ export function renderPainelUsuarios(ctx, { usuarios, erros = {}, valores = {}, 
         </div>
         <div class="form-linha-3">
           <div class="campo">
-            <label for="usuario-handle">@handle</label>
+            <label for="usuario-handle">@user</label>
             <input id="usuario-handle" type="text" name="handle" value="${esc(v.handle)}" placeholder="@nome"${attrsCampo(erros, 'handle')}>
             ${erroDoCampo(erros, 'handle')}
           </div>
@@ -754,7 +754,7 @@ export function renderPainelUsuarios(ctx, { usuarios, erros = {}, valores = {}, 
     <h2 class="sec">Usuários cadastrados</h2>
     <div class="tabela-wrap">
       <table class="tabela cms-lista">
-        <thead><tr><th>Usuário</th><th>@handle</th><th>Cargo</th><th>Assistentes</th><th>Criado em</th><th>Ações</th></tr></thead>
+        <thead><tr><th>Usuário</th><th>@user</th><th>Cargo</th><th>Assistentes</th><th>Criado em</th><th>Ações</th></tr></thead>
         <tbody>${linhas || '<tr><td colspan="6">Nenhum usuário cadastrado.</td></tr>'}</tbody>
       </table>
     </div>
@@ -816,7 +816,7 @@ export function renderPainelUsuarioDetalhe(ctx, {
       </div>
       <div class="form-linha-3">
         <div class="campo">
-          <label for="det-usuario-handle">@handle</label>
+          <label for="det-usuario-handle">@user</label>
           <input id="det-usuario-handle" type="text" name="handle" value="${esc(v.handle)}"${attrsCampo(erros, 'handle')}>
           ${erroDoCampo(erros, 'handle')}
         </div>
@@ -1098,7 +1098,7 @@ export function renderPainelPerfil(
         valor: v.bio,
         erro: erros.bio,
         placeholder: 'Conte em poucas linhas o que você faz e do que gosta.',
-        dica: 'Até 400 caracteres. Aparece abaixo do seu @handle no perfil público.',
+        dica: 'Até 400 caracteres. Aparece abaixo do seu @user no perfil público.',
       })}
       ${textareaPerfil({
         id: 'perfil-links',
@@ -1802,6 +1802,7 @@ export function renderPainelFaqCms(ctx, {
   retencaoDias = 90,
   erroFormulario = null,
   busca = '',
+  filtroCategoriaId = '',
 } = {}) {
   const err = erroFormulario || null;
   const csrf = ctx.csrf;
@@ -1846,8 +1847,13 @@ export function renderPainelFaqCms(ctx, {
       <form method="get" action="/painel/faq" class="lista-busca" role="search">
         <label class="sr-only" for="faq-busca-admin">Buscar pergunta</label>
         <input id="faq-busca-admin" type="search" name="q" value="${esc(busca)}" placeholder="Buscar pergunta, resposta ou grupo...">
-        <button class="btn btn-sec" type="submit">Buscar</button>
-        ${busca ? '<a class="btn btn-sec" href="/painel/faq">Limpar</a>' : ''}
+        <label class="sr-only" for="faq-filtro-categoria">Categoria</label>
+        <select id="faq-filtro-categoria" name="categoria_id" aria-label="Filtrar por categoria">
+          <option value="">Todas as categorias</option>
+          ${categorias.map((categoria) => `<option value="${categoria.id}"${Number(filtroCategoriaId) === Number(categoria.id) ? ' selected' : ''}>${esc(categoria.nome)}</option>`).join('')}
+        </select>
+        <button class="btn btn-sec" type="submit">Filtrar</button>
+        ${busca || filtroCategoriaId ? '<a class="btn btn-sec" href="/painel/faq">Limpar</a>' : ''}
       </form>
       <div class="tabela-wrap">
         <table class="tabela cms-lista">
@@ -1895,8 +1901,16 @@ export function renderPainelFaqCms(ctx, {
 
     ${errNovaPergunta && !grupos.some((g) => Number(g.id) === Number(vNovaPergunta.grupo_id)) ? `<div class="bloco-form"><h2>Nova pergunta</h2>${resumoErros(err.erros)}</div>` : ''}
 
-    ${blocoSinonimosFaq(ctx, { sinonimos, erroFormulario: err })}
-    ${blocoSemRespostaFaq(ctx, { semResposta, retencaoDias })}`;
+    <div class="bloco-form" id="faq-sinonimos">
+      <h2>Palavras semelhantes</h2>
+      <p class="dica">Gerencie os vínculos entre a palavra usada pelo visitante e o termo da base em uma listagem paginada.</p>
+      <p><a class="btn btn-sec" href="/painel/faq/sinonimos">Abrir palavras semelhantes (${sinonimos.length})</a></p>
+    </div>
+    <div class="bloco-form" id="faq-sem-resposta">
+      <h2>Perguntas sem resposta</h2>
+      <p class="dica">Perguntas guardadas só pelo texto, sem identificar o visitante, por até ${Number(retencaoDias) || 90} dias. Revisadas, excluídas ou vencidas são limpas.</p>
+      <p><a class="btn btn-sec" href="/painel/faq/sem-resposta">Abrir perguntas sem resposta (${semResposta.length})</a></p>
+    </div>`;
 
   return painelBase(ctx, {
     secao: 'faq',
@@ -2019,5 +2033,142 @@ export function renderPainelFaqGrupoDetalhe(ctx, {
           ${camposPerguntaFaq({ p: { ...vn, grupo_id: grupo.id }, idPrefix: `nova-pergunta-${grupo.id}`, erros: errosNova, csrf: ctx.csrf, categorias, destinoObrigatorio: true })}
         </form>
       </div>`,
+  });
+}
+
+export function renderPainelFaqSinonimosLista(ctx, {
+  sinonimos = [],
+  paginacao = null,
+  erroFormulario = null,
+} = {}) {
+  const err = erroFormulario || null;
+  const csrf = `<input type="hidden" name="_csrf" value="${esc(ctx.csrf)}">`;
+  const errNovo = err && err.id === null;
+  const vn = errNovo ? err.valores : { sinonimo: '', termo: '' };
+  const linhas = sinonimos.map((item) => `<tr>
+      <td><b>“${esc(item.sinonimo)}” → “${esc(item.termo)}”</b></td>
+      <td>${dataHoraPainel(item.atualizado_em || item.criado_em)}</td>
+      <td><a class="btn btn-pequeno btn-sec" href="/painel/faq/sinonimos/${item.id}">Editar</a></td>
+    </tr>`).join('');
+  const conteudo = `<p class="muted"><a class="link-ouro" href="/painel/faq">← Voltar para FAQ</a></p>
+    <div class="bloco-form">
+      <h2>Nova palavra semelhante</h2>
+      <p class="dica">Cadastre o jeito que o visitante costuma falar e aponte para o termo usado na base do chat.</p>
+      ${errNovo ? resumoErros(err.erros) : ''}
+      <form method="post" action="/painel/faq/sinonimos" novalidate>
+        ${csrf}
+        <div class="form-linha">
+          <div class="campo">
+            <label for="novo-sinonimo">Palavra do visitante (sinônimo)</label>
+            <input id="novo-sinonimo" type="text" name="sinonimo" value="${esc(vn.sinonimo || '')}" placeholder="robo"${errNovo ? attrsCampo(err.erros, 'sinonimo') : ''}>
+            ${errNovo ? erroDoCampo(err.erros, 'sinonimo') : ''}
+          </div>
+          <div class="campo">
+            <label for="novo-sinonimo-termo">Termo da base</label>
+            <input id="novo-sinonimo-termo" type="text" name="termo" value="${esc(vn.termo || '')}" placeholder="assistente"${errNovo ? attrsCampo(err.erros, 'termo') : ''}>
+            ${errNovo ? erroDoCampo(err.erros, 'termo') : ''}
+          </div>
+        </div>
+        <button class="btn btn-sec" type="submit">Adicionar vínculo</button>
+      </form>
+    </div>
+    <h2 class="sec" id="faq-sinonimos">Palavras semelhantes cadastradas</h2>
+    <div class="tabela-wrap">
+      <table class="tabela cms-lista">
+        <thead><tr><th>Vínculo</th><th>Atualizado em</th><th>Ações</th></tr></thead>
+        <tbody>${linhas || '<tr><td colspan="3">Nenhuma palavra semelhante cadastrada ainda.</td></tr>'}</tbody>
+      </table>
+    </div>
+    ${renderPaginacao(paginacao)}`;
+  return painelBase(ctx, {
+    secao: 'faq',
+    titulo: 'Palavras semelhantes',
+    dica: 'Listagem paginada dos vínculos entre palavras do visitante e termos da base do chat.',
+    conteudo,
+  });
+}
+
+export function renderPainelFaqSinonimoDetalhe(ctx, {
+  sinonimo,
+  erros = {},
+  valores = null,
+} = {}) {
+  const v = valores || { sinonimo: sinonimo.sinonimo, termo: sinonimo.termo };
+  return painelBase(ctx, {
+    secao: 'faq',
+    titulo: `Palavra semelhante #${sinonimo.id}`,
+    dica: 'Edite ou exclua o vínculo de palavra semelhante.',
+    conteudo: `<p class="muted"><a class="link-ouro" href="/painel/faq/sinonimos">← Voltar para palavras semelhantes</a></p>
+      <div class="bloco-form">
+        ${resumoErros(erros)}
+        <form method="post" action="/painel/faq/sinonimos/${sinonimo.id}" novalidate>
+          <input type="hidden" name="_csrf" value="${esc(ctx.csrf)}">
+          <div class="form-linha">
+            <div class="campo">
+              <label for="faq-sinonimo-${sinonimo.id}">Palavra do visitante (sinônimo)</label>
+              <input id="faq-sinonimo-${sinonimo.id}" type="text" name="sinonimo" value="${esc(v.sinonimo || '')}"${attrsCampo(erros, 'sinonimo')}>
+              ${erroDoCampo(erros, 'sinonimo')}
+            </div>
+            <div class="campo">
+              <label for="faq-sinonimo-termo-${sinonimo.id}">Termo da base</label>
+              <input id="faq-sinonimo-termo-${sinonimo.id}" type="text" name="termo" value="${esc(v.termo || '')}"${attrsCampo(erros, 'termo')}>
+              ${erroDoCampo(erros, 'termo')}
+            </div>
+          </div>
+          <div class="faq-admin-acoes">
+            <span class="muted">“${esc(sinonimo.sinonimo)}” → “${esc(sinonimo.termo)}”</span>
+            <button class="btn btn-pequeno btn-sec" type="submit">Salvar vínculo</button>
+          </div>
+        </form>
+        <form method="post" action="/painel/faq/sinonimos/${sinonimo.id}/excluir" class="faq-admin-excluir" data-confirm="Excluir o vínculo “${esc(sinonimo.sinonimo)}” → “${esc(sinonimo.termo)}”?">
+          <input type="hidden" name="_csrf" value="${esc(ctx.csrf)}">
+          <button class="btn btn-pequeno btn-perigo" type="submit">Excluir vínculo</button>
+        </form>
+      </div>`,
+  });
+}
+
+export function renderPainelFaqSemRespostaLista(ctx, {
+  semResposta = [],
+  paginacao = null,
+  retencaoDias = 90,
+} = {}) {
+  const csrf = `<input type="hidden" name="_csrf" value="${esc(ctx.csrf)}">`;
+  const conteudo = `<p class="muted"><a class="link-ouro" href="/painel/faq">← Voltar para FAQ</a></p>
+    <h2 class="sec" id="faq-sem-resposta">Perguntas sem resposta</h2>
+    <div class="bloco-form">
+      <p class="dica">Perguntas que o chat respondeu com “não sei”, guardadas só pelo texto e sem identificar o visitante, por até ${Number(retencaoDias) || 90} dias. Use-as para criar uma pergunta nova no FAQ ou um vínculo em Palavras semelhantes. Perguntas revisadas, excluídas ou vencidas são limpas.</p>
+      ${
+        semResposta
+          .map(
+            (item) => `<div class="faq-admin-pergunta" id="sem-resposta-${item.ids[0]}">
+              <p><strong>${esc(item.pergunta)}</strong></p>
+              <p class="muted">Última vez: ${esc(dataHoraPainel(item.ultima_em))} · ${item.vezes} ${item.vezes === 1 ? 'vez' : 'vezes'} (tema parecido) · Origem: ${esc(item.origem || 'blog')}</p>
+              ${item.perguntas.length > 1
+                ? `<details class="faq-variacoes"><summary>Variações (${item.perguntas.length})</summary><ul>${item.perguntas.map((p) => `<li>${esc(p)}</li>`).join('')}</ul></details>`
+                : ''}
+              <div class="faq-admin-acoes">
+                <form method="post" action="/painel/faq/sem-resposta/revisar">
+                  ${csrf}
+                  <input type="hidden" name="ids" value="${esc(item.ids.join(','))}">
+                  <button class="btn btn-pequeno btn-sec" type="submit">Já revisada (limpar)</button>
+                </form>
+                <form method="post" action="/painel/faq/sem-resposta/excluir" class="faq-admin-excluir" data-confirm="Excluir esta pergunta sem resposta?">
+                  ${csrf}
+                  <input type="hidden" name="ids" value="${esc(item.ids.join(','))}">
+                  <button class="btn btn-pequeno btn-perigo" type="submit">Excluir</button>
+                </form>
+              </div>
+            </div>`,
+          )
+          .join('') || '<p class="muted">Nenhuma pergunta sem resposta guardada.</p>'
+      }
+    </div>
+    ${renderPaginacao(paginacao)}`;
+  return painelBase(ctx, {
+    secao: 'faq',
+    titulo: 'Perguntas sem resposta',
+    dica: 'Listagem paginada das perguntas do chat que ainda não têm resposta na base.',
+    conteudo,
   });
 }

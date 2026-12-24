@@ -125,7 +125,7 @@ test('usuários: validação campo a campo, senha com hash e autenticação', ()
   const vazio = validarUsuario(db, {});
   assert.equal(vazio.erros.nome, 'Informe o nome.');
   assert.equal(vazio.erros.email, 'Informe o e-mail.');
-  assert.equal(vazio.erros.handle, 'Informe o @ do perfil.');
+  assert.equal(vazio.erros.handle, 'Informe o @user do perfil.');
   assert.equal(vazio.erros.senha, 'Informe uma senha.');
 
   const criado = criarUsuario(db, { nome: 'Ana', email: 'ana@exemplo.com', handle: 'Ana', senha: '12345678', cargo: 'moderador' });

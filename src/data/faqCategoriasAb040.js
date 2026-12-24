@@ -14,7 +14,7 @@ export const MAPA_CATEGORIAS_FAQ_AB040 = Object.freeze({
   "Posso participar de v\u00e1rias comunidades ao mesmo tempo?": Object.freeze({ categoria: "Comunidade", subcategoria: "Novidades" }),
   "O que \u00e9 monopolizar uma comunidade e por que n\u00e3o pode?": Object.freeze({ categoria: "Comunidade", subcategoria: "Novidades" }),
   "Como sugerir um recurso ou melhoria para o AideHandle?": Object.freeze({ categoria: "Plataforma", subcategoria: "Planos e futuro" }),
-  "Como atualizar meu perfil, nome ou @handle?": Object.freeze({ categoria: "Plataforma", subcategoria: "Conta" }),
+  "Como atualizar meu perfil, nome ou @user?": Object.freeze({ categoria: "Plataforma", subcategoria: "Conta" }),
   "Por quanto tempo meus dados e meu hist\u00f3rico ficam guardados?": Object.freeze({ categoria: "Seguran\u00e7a", subcategoria: "Privacidade" }),
   "A Pol\u00edtica de Privacidade do AideBlog vale para o AideHandle?": Object.freeze({ categoria: "Seguran\u00e7a", subcategoria: "Privacidade" }),
   "O que \u00e9 confidencialidade nas conversas?": Object.freeze({ categoria: "Seguran\u00e7a", subcategoria: "Privacidade" }),

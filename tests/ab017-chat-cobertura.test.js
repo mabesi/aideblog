@@ -395,13 +395,14 @@ test('palavras semelhantes são gerenciadas no painel e ligam o sinônimo ao ter
 
     const dono = new Cliente(amb.baseUrl);
     await dono.entrar('plinio@aidehandle.com', 'senha-teste-123');
-    const painel = await dono.get('/painel/faq');
+    const painel = await dono.get('/painel/faq/sinonimos');
     assert.equal(painel.status, 200);
     assert.match(painel.texto, /Palavras semelhantes/);
     assert.match(painel.texto, /“robo” → “assistente”/);
     assert.match(painel.texto, /“gratis” → “gratuito”/);
     assert.match(painel.texto, /“bagunca” → “moderacao”/);
-    assert.match(painel.texto, /“sala” → “salas”/);
+    const painelSinonimos2 = await dono.get('/painel/faq/sinonimos?pagina=2');
+    assert.match(painelSinonimos2.texto, /“sala” → “salas”/);
     assert.match(painel.texto, /id="novo-sinonimo" type="text" name="sinonimo"/);
     const csrf = painel.texto.match(/name="_csrf" value="([a-f0-9]+)"/)[1];
 
@@ -432,7 +433,7 @@ test('palavras semelhantes são gerenciadas no painel e ligam o sinônimo ao ter
       termo: 'Assistente',
     });
     assert.equal(criar.status, 303);
-    assert.match(criar.localizacao, /^\/painel\/faq#faq-sinonimos$/);
+    assert.match(criar.localizacao, /^\/painel\/faq\/sinonimos$/);
     const linha = db.prepare("SELECT * FROM chat_sinonimos WHERE sinonimo = 'carango'").get();
     assert.ok(linha);
     assert.equal(linha.termo, 'assistente');

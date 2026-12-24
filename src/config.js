@@ -226,6 +226,9 @@ export function carregarConfig(env = process.env) {
       youtube: env.YOUTUBE_URL || '#',
       x: env.X_URL || '#',
       discord: env.DISCORD_URL || '#',
+      facebook: env.FACEBOOK_URL || '#',
+      linkedin: env.LINKEDIN_URL || '#',
+      tiktok: env.TIKTOK_URL || '#',
     },
   };
 }

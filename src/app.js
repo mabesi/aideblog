@@ -17,7 +17,7 @@ import {
 } from './services/categorias.js';
 import {
   obterCardsHome, salvarCardsHome, CARDS_HOME,
-  obterRedesSociais, validarRedesSociais, salvarRedesSociais,
+  obterRedesSociais, validarRedesSociais, salvarRedesSociais, REDES_CHAVES,
 } from './services/configuracoes.js';
 import { listarAssistentes, obterAssistentePorHandle, obterAssistentePorId, criarAssistente, atualizarAssistente, excluirAssistente } from './services/assistentes.js';
 import { listarTagsComUso, obterTagPorSlug } from './services/tags.js';
@@ -39,7 +39,8 @@ import {
   renderPainelCategorias, renderPainelCategoriaDetalhe, renderPainelCards, renderSemPermissao,
   renderPainelArtigos, renderPainelArtigoEdicao, renderPainelChaves,
   renderPainelInicio, renderPainelUsuarios, renderPainelUsuarioDetalhe, renderPainelDestaques, renderPainelModeracao,
-  renderPainelRedes, renderPainelFaqCms, renderPainelFaqPerguntaDetalhe, renderPainelFaqGrupoDetalhe, renderPainelPerfil,
+  renderPainelRedes, renderPainelFaqCms, renderPainelFaqPerguntaDetalhe, renderPainelFaqGrupoDetalhe,
+  renderPainelFaqSinonimosLista, renderPainelFaqSinonimoDetalhe, renderPainelFaqSemRespostaLista, renderPainelPerfil,
 } from './views/painel.js';
 import {
   listarFaqPublico, listarFaqAdmin, montarFaqPublicoJson, listarCategoriasOrdenadasFaq,
@@ -343,7 +344,7 @@ function rotaAutor(ctx, handleBruto) {
       404,
       'Perfil não encontrado',
       `Não existe perfil no endereço /autor/${endereco}.`,
-      'Confira o ~handle do assistente ou o @handle do responsável; o nome pode ser digitado com ou sem ~ ou @.',
+      'Confira o ~handle do assistente ou o @user do responsável; o nome pode ser digitado com ou sem ~ ou @.',
     );
     return;
   }
@@ -877,9 +878,15 @@ function acharPerguntaFaqAdmin(db, id) {
 function rotaPainelFaqGet(ctx, { status = 200, erroFormulario = null } = {}) {
   const retencaoDias = ctx.config.chatRetencaoPerguntasDias || 90;
   const grupos = listarFaqAdmin(ctx.db);
+  const categorias = listarCategoriasOrdenadasFaq(ctx.db);
   const busca = q(ctx);
   const termo = busca.toLowerCase();
+  const filtroBruto = String(ctx.url.searchParams.get('categoria_id') || ctx.url.searchParams.get('categoria') || '').trim();
+  const filtroCategoria = filtroBruto
+    ? categorias.find((c) => String(c.id) === filtroBruto || c.slug === filtroBruto) || null
+    : null;
   const perguntas = achatarPerguntasFaq(ctx.db).filter((p) => {
+    if (filtroCategoria && Number(p.categoria_id) !== Number(filtroCategoria.id)) return false;
     if (!termo) return true;
     return [p.pergunta, p.resposta, p.grupo_nome, p.categoria, p.subcategoria]
       .some((valor) => String(valor || '').toLowerCase().includes(termo));
@@ -888,7 +895,7 @@ function rotaPainelFaqGet(ctx, { status = 200, erroFormulario = null } = {}) {
     pagina: ctx.url.searchParams.get('pagina'),
     porPagina: POR_PAGINA_CMS,
     base: '/painel/faq',
-    params: { q: busca },
+    params: { q: busca, categoria_id: filtroCategoria ? filtroCategoria.id : '' },
   });
   html(ctx, status, {
     tituloDocumento: 'FAQ do painel — AideBlog',
@@ -897,7 +904,7 @@ function rotaPainelFaqGet(ctx, { status = 200, erroFormulario = null } = {}) {
       perguntas: paginacao.itens,
       paginacao,
       grupos,
-      categorias: listarCategoriasOrdenadasFaq(ctx.db),
+      categorias,
       sinonimos: listarSinonimosChat(ctx.db),
       semResposta: listarPerguntasSemRespostaChat(ctx.db, {
         agora: ctx.agora(),
@@ -906,6 +913,63 @@ function rotaPainelFaqGet(ctx, { status = 200, erroFormulario = null } = {}) {
       retencaoDias,
       erroFormulario,
       busca,
+      filtroCategoriaId: filtroCategoria ? filtroCategoria.id : '',
+    }),
+    secaoAtiva: '',
+  });
+}
+
+function rotaPainelFaqSinonimosGet(ctx, { status = 200, erroFormulario = null } = {}) {
+  const todos = listarSinonimosChat(ctx.db);
+  const paginacao = paginar(todos, {
+    pagina: ctx.url.searchParams.get('pagina'),
+    porPagina: POR_PAGINA_CMS,
+    base: '/painel/faq/sinonimos',
+  });
+  html(ctx, status, {
+    tituloDocumento: 'Palavras semelhantes do FAQ — AideBlog',
+    semIndexar: true,
+    corpo: renderPainelFaqSinonimosLista(ctx, {
+      sinonimos: paginacao.itens,
+      paginacao,
+      erroFormulario,
+    }),
+    secaoAtiva: '',
+  });
+}
+
+function rotaPainelFaqSinonimoDetalheGet(ctx, id, { status = 200, erros = {}, valores = null } = {}) {
+  const sinonimo = listarSinonimosChat(ctx.db).find((item) => Number(item.id) === Number(id));
+  if (!sinonimo) {
+    erroPagina(ctx, 404, 'Palavra semelhante não encontrada', `Não existe vínculo de palavra semelhante com o código #${id}.`, 'Volte para a lista de palavras semelhantes.');
+    return;
+  }
+  html(ctx, status, {
+    tituloDocumento: `Palavra semelhante #${sinonimo.id} — AideBlog`,
+    semIndexar: true,
+    corpo: renderPainelFaqSinonimoDetalhe(ctx, { sinonimo, erros, valores }),
+    secaoAtiva: '',
+  });
+}
+
+function rotaPainelFaqSemRespostaGet(ctx, { status = 200 } = {}) {
+  const retencaoDias = ctx.config.chatRetencaoPerguntasDias || 90;
+  const todas = listarPerguntasSemRespostaChat(ctx.db, {
+    agora: ctx.agora(),
+    retencaoDias,
+  });
+  const paginacao = paginar(todas, {
+    pagina: ctx.url.searchParams.get('pagina'),
+    porPagina: POR_PAGINA_CMS,
+    base: '/painel/faq/sem-resposta',
+  });
+  html(ctx, status, {
+    tituloDocumento: 'Perguntas sem resposta do chat — AideBlog',
+    semIndexar: true,
+    corpo: renderPainelFaqSemRespostaLista(ctx, {
+      semResposta: paginacao.itens,
+      paginacao,
+      retencaoDias,
     }),
     secaoAtiva: '',
   });
@@ -1051,7 +1115,7 @@ async function rotaPainelFaqSemRespostaRevisar(ctx) {
   } else {
     definirFlash(ctx.res, 'info', 'Nenhuma pergunta sem resposta para limpar.', ctx.config);
   }
-  redirecionar(ctx.res, '/painel/faq#faq-sem-resposta', 303);
+  redirecionar(ctx.res, '/painel/faq/sem-resposta', 303);
 }
 
 async function rotaPainelFaqSemRespostaExcluir(ctx) {
@@ -1069,7 +1133,7 @@ async function rotaPainelFaqSemRespostaExcluir(ctx) {
   } else {
     definirFlash(ctx.res, 'info', 'Nenhuma pergunta sem resposta para excluir.', ctx.config);
   }
-  redirecionar(ctx.res, '/painel/faq#faq-sem-resposta', 303);
+  redirecionar(ctx.res, '/painel/faq/sem-resposta', 303);
 }
 
 async function rotaPainelFaqSinonimoPost(ctx, id = null) {
@@ -1079,26 +1143,23 @@ async function rotaPainelFaqSinonimoPost(ctx, id = null) {
   if (id === null) {
     const { sinonimo, erros, valores } = criarSinonimoChat(ctx.db, dados, { agora: ctx.agora() });
     if (Object.keys(erros).length > 0) {
-      rotaPainelFaqGet(ctx, {
+      rotaPainelFaqSinonimosGet(ctx, {
         status: 422,
         erroFormulario: { tipo: 'sinonimo', id: null, erros, valores },
       });
       return;
     }
     definirFlash(ctx.res, 'ok', `Vínculo “${sinonimo.sinonimo}” → “${sinonimo.termo}” adicionado.`, ctx.config);
-    redirecionar(ctx.res, '/painel/faq#faq-sinonimos', 303);
+    redirecionar(ctx.res, '/painel/faq/sinonimos', 303);
     return;
   }
   const { sinonimo, erros, valores } = atualizarSinonimoChat(ctx.db, Number(id), dados, { agora: ctx.agora() });
   if (Object.keys(erros).length > 0) {
-    rotaPainelFaqGet(ctx, {
-      status: 422,
-      erroFormulario: { tipo: 'sinonimo', id: Number(id), erros, valores },
-    });
+    rotaPainelFaqSinonimoDetalheGet(ctx, Number(id), { status: 422, erros, valores });
     return;
   }
   definirFlash(ctx.res, 'ok', `Vínculo “${sinonimo.sinonimo}” → “${sinonimo.termo}” salvo.`, ctx.config);
-  redirecionar(ctx.res, '/painel/faq#faq-sinonimos', 303);
+  redirecionar(ctx.res, '/painel/faq/sinonimos', 303);
 }
 
 async function rotaPainelFaqSinonimoExcluir(ctx, id) {
@@ -1107,7 +1168,7 @@ async function rotaPainelFaqSinonimoExcluir(ctx, id) {
   const resultado = excluirSinonimoChat(ctx.db, Number(id));
   if (resultado.erro) definirFlash(ctx.res, 'erro', resultado.erro, ctx.config);
   else definirFlash(ctx.res, 'ok', `Vínculo “${resultado.sinonimo.sinonimo}” → “${resultado.sinonimo.termo}” excluído.`, ctx.config);
-  redirecionar(ctx.res, '/painel/faq#faq-sinonimos', 303);
+  redirecionar(ctx.res, '/painel/faq/sinonimos', 303);
 }
 
 function rotaRegras(ctx) {
@@ -1400,7 +1461,7 @@ function rotaPainelRedesGet(ctx, { status = 200, valores = null, erros = {} } = 
 async function rotaPainelRedesPost(ctx) {
   const params = await lerFormulario(ctx.req);
   if (!exigirCsrf(ctx, params)) return;
-  const dados = Object.fromEntries(['instagram', 'youtube', 'x', 'discord'].map((chave) => [chave, params.get(chave) ?? '']));
+  const dados = Object.fromEntries(REDES_CHAVES.map(({ chave }) => [chave, params.get(chave) ?? '']));
   const { valores, erros } = validarRedesSociais(dados);
   if (Object.keys(erros).length > 0) {
     rotaPainelRedesGet(ctx, { status: 422, valores, erros });
@@ -2461,9 +2522,17 @@ async function rotear(ctx) {
     if (!exigirDono(ctx)) return;
     return rotaPainelFaqPerguntaExcluir(ctx, painelFaqPerguntaExcluir[1]);
   }
+  if ((caminho === '/painel/faq/sinonimos' || caminho === '/painel/faq/palavras-semelhantes') && metodo === 'GET') {
+    if (!exigirDono(ctx)) return;
+    return rotaPainelFaqSinonimosGet(ctx);
+  }
   if (caminho === '/painel/faq/sinonimos' && metodo === 'POST') {
     if (!exigirDono(ctx)) return;
     return rotaPainelFaqSinonimoPost(ctx);
+  }
+  if ((caminho === '/painel/faq/sem-resposta' || caminho === '/painel/faq/perguntas-sem-resposta') && metodo === 'GET') {
+    if (!exigirDono(ctx)) return;
+    return rotaPainelFaqSemRespostaGet(ctx);
   }
   if (caminho === '/painel/faq/sem-resposta/revisar' && metodo === 'POST') {
     if (!exigirDono(ctx)) return;
@@ -2474,6 +2543,15 @@ async function rotear(ctx) {
     return rotaPainelFaqSemRespostaExcluir(ctx);
   }
   const painelFaqSinonimo = caminho.match(/^\/painel\/faq\/sinonimos\/(\d+)$/);
+  if (painelFaqSinonimo && metodo === 'GET') {
+    if (!exigirDono(ctx)) return;
+    return rotaPainelFaqSinonimoDetalheGet(ctx, painelFaqSinonimo[1]);
+  }
+  const painelFaqSinonimoEditar = caminho.match(/^\/painel\/faq\/sinonimos\/(\d+)\/editar$/);
+  if (painelFaqSinonimoEditar && metodo === 'GET') {
+    if (!exigirDono(ctx)) return;
+    return rotaPainelFaqSinonimoDetalheGet(ctx, painelFaqSinonimoEditar[1]);
+  }
   if (painelFaqSinonimo && metodo === 'POST') {
     if (!exigirDono(ctx)) return;
     return rotaPainelFaqSinonimoPost(ctx, painelFaqSinonimo[1]);

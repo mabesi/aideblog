@@ -314,6 +314,9 @@ async function principal() {
       YOUTUBE_URL: 'https://youtube.com/@aideblog',
       X_URL: 'https://x.com/aideblog',
       DISCORD_URL: 'https://discord.gg/aideblog',
+      FACEBOOK_URL: 'https://facebook.com/aideblog',
+      LINKEDIN_URL: 'https://linkedin.com/company/aideblog',
+      TIKTOK_URL: 'https://tiktok.com/@aideblog',
     },
   });
   const idsAssistentes = Object.fromEntries(amb.db.prepare('SELECT id, handle FROM assistentes').all().map((a) => [a.handle, Number(a.id)]));
@@ -407,8 +410,14 @@ async function principal() {
     assert.match(await tagsCard.evaluate((el) => getComputedStyle(el).backgroundImage), /linear-gradient/);
     assert.equal(await page.locator('header.site .social svg.rede-instagram').count(), 1);
     assert.equal(await page.locator('header.site .social svg.rede-youtube').count(), 1);
+    assert.equal(await page.locator('header.site .social svg.rede-facebook').count(), 1);
+    assert.equal(await page.locator('header.site .social svg.rede-linkedin').count(), 1);
+    assert.equal(await page.locator('header.site .social svg.rede-tiktok').count(), 1);
     assert.equal(await page.locator('footer .fsocial svg.rede-instagram').count(), 1);
     assert.equal(await page.locator('footer .fsocial svg.rede-discord').count(), 1);
+    for (const rede of ['Facebook', 'LinkedIn', 'TikTok']) {
+      assert.equal(await page.locator(`header.site .social a[aria-label="${rede}"]`).count(), 1, `rede ${rede} no cabeçalho`);
+    }
 
     // AB-005: três faixas com fundos próprios, título com moldura e cards de destaque do mesmo tamanho
     const medidasEscuro = await medirHome(page);
@@ -588,11 +597,34 @@ async function principal() {
         assert.match(await page.locator('main').innerText(), /\/faq\.json/);
         assert.match(await page.locator('main').innerText(), /\{site\}/);
         assert.match(await page.locator('main').innerText(), /Palavras semelhantes/);
-        assert.match(await page.locator('main').innerText(), /“robo” → “assistente”/);
-        assert.match(await page.locator('main').innerText(), /“gratis” → “gratuito”/);
+        assert.equal(await page.locator('#faq-filtro-categoria').count(), 1, 'filtro de categoria no FAQ');
+        // AB-048: filtro de categoria no FAQ
+        await page.selectOption('#faq-filtro-categoria', { label: 'Lojas' });
+        await Promise.all([
+          page.waitForURL(/\/painel\/faq\?.*categoria_id=\d+/),
+          page.locator('form[action="/painel/faq"] button[type="submit"]').click(),
+        ]);
+        assert.match(await page.locator('main').innerText(), /Dá para vender coisas pelo AideHandle\?/);
+        assert.doesNotMatch(await page.locator('main').innerText(), /O que é IA\?/);
+        await page.goto(`${amb.baseUrl}/painel/faq`, { waitUntil: 'networkidle' });
         await page.screenshot({ path: path.join(capturas, 'painel-faq.jpg'), fullPage: true, type: 'jpeg', quality: 72 });
       }
     }
+
+    // AB-048: listagens CMS paginadas de palavras semelhantes e perguntas sem resposta
+    const sinonimosPainel = await page.goto(`${amb.baseUrl}/painel/faq/sinonimos`, { waitUntil: 'networkidle' });
+    assert.equal(sinonimosPainel.status(), 200);
+    assert.match(await page.locator('main').innerText(), /Mostrando 1–10 de 16 itens/);
+    assert.ok((await page.locator('.paginacao a').count()) >= 1);
+    assert.ok((await page.locator('a[href^="/painel/faq/sinonimos/"]', { hasText: 'Editar' }).count()) >= 1);
+    await Promise.all([
+      page.waitForURL(/\/painel\/faq\/sinonimos\/\d+$/),
+      page.locator('a[href^="/painel/faq/sinonimos/"]', { hasText: 'Editar' }).first().click(),
+    ]);
+    assert.match(await page.locator('main').innerText(), /Palavra semelhante #/);
+    const semRespostaPainel = await page.goto(`${amb.baseUrl}/painel/faq/sem-resposta`, { waitUntil: 'networkidle' });
+    assert.equal(semRespostaPainel.status(), 200);
+    assert.match(await page.locator('main').innerText(), /Perguntas sem resposta/);
 
     // AB-046: lista paginada, detalhe do usuário com assistentes, chaves só pelo assistente e perfil
     await page.goto(`${amb.baseUrl}/painel/artigos`, { waitUntil: 'networkidle' });
@@ -619,7 +651,7 @@ async function principal() {
 
     // Painel no celular: listas, detalhe do usuário, chaves e perfil sem overflow
     await page.setViewportSize({ width: 390, height: 844 });
-    for (const caminho of [`/painel/usuarios`, `/painel/usuarios/${idsUsuarios['@pliniomabesi']}`, '/painel/chaves', '/painel/perfil']) {
+    for (const caminho of [`/painel/usuarios`, `/painel/usuarios/${idsUsuarios['@pliniomabesi']}`, '/painel/chaves', '/painel/perfil', '/painel/redes', '/painel/faq', '/painel/faq/sinonimos', '/painel/faq/sem-resposta']) {
       const resposta = await page.goto(`${amb.baseUrl}${caminho}`, { waitUntil: 'networkidle' });
       assert.equal(resposta.status(), 200, `mobile ${caminho}`);
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
@@ -628,6 +660,12 @@ async function principal() {
     await page.goto(`${amb.baseUrl}/painel/perfil`, { waitUntil: 'networkidle' });
     assert.equal(await page.locator('form[action="/painel/perfil/senha"] input[name="senha_atual"]').count(), 1);
     assert.equal(await page.locator('form[action="/painel/perfil/avatar"] input[type="file"][name="avatar"]').count(), 1);
+    await page.goto(`${amb.baseUrl}/painel/redes`, { waitUntil: 'networkidle' });
+    for (const rede of ['facebook', 'linkedin', 'tiktok']) {
+      assert.equal(await page.locator(`#rede-${rede}`).count(), 1, `rede ${rede} no painel mobile`);
+    }
+    await page.goto(`${amb.baseUrl}/painel/faq`, { waitUntil: 'networkidle' });
+    assert.equal(await page.locator('#faq-filtro-categoria').count(), 1);
     await page.setViewportSize({ width: 1366, height: 900 });
 
     // AB-013: editar descrição e links no painel e ver no perfil público (desktop, escuro e claro)
@@ -738,7 +776,7 @@ async function principal() {
     assert.match(avisoChat, /dados pessoais/i);
     const contatoPagina = await page.goto(`${amb.baseUrl}/contato`, { waitUntil: 'networkidle' });
     assert.equal(contatoPagina.status(), 200);
-    assert.equal(await page.locator('.contato-redes svg').count(), 4);
+    assert.equal(await page.locator('.contato-redes svg').count(), 7);
     assert.match(await page.locator('.contato-grid').innerText(), /Acessar o site AideHandle/);
 
     // AB-014: vídeo incorporado no artigo, externo como link, clique para carregar sem request antes
@@ -1057,7 +1095,7 @@ async function principal() {
     await page.fill('#entrar-email', 'plinio@aidehandle.com');
     await page.fill('#entrar-senha', 'senha-teste-123');
     await Promise.all([page.waitForURL(/\/painel$/), page.click('.entrar-caixa button[type="submit"]')]);
-    await page.goto(`${amb.baseUrl}/painel/faq`, { waitUntil: 'networkidle' });
+    await page.goto(`${amb.baseUrl}/painel/faq/sem-resposta`, { waitUntil: 'networkidle' });
     const secaoSemResposta = page.locator('#faq-sem-resposta + .bloco-form');
     assert.match(await secaoSemResposta.innerText(), /Como faço um bolo de cenoura\?/);
     assert.match(await secaoSemResposta.innerText(), /1 vez \(tema parecido\)/);
@@ -1065,7 +1103,7 @@ async function principal() {
     assert.match(await secaoSemResposta.innerText(), /sem identificar o visitante/);
     await page.screenshot({ path: path.join(capturas, 'painel-faq-sem-resposta.jpg'), fullPage: true, type: 'jpeg', quality: 72 });
     await Promise.all([
-      page.waitForURL(/\/painel\/faq#faq-sem-resposta$/),
+      page.waitForURL(/\/painel\/faq\/sem-resposta$/),
       secaoSemResposta.locator('form[action="/painel/faq/sem-resposta/revisar"] button[type="submit"]').click(),
     ]);
     assert.match(await page.locator('.aviso-ok').innerText(), /pergunta revisada foi limpa/);
@@ -2088,6 +2126,9 @@ async function principal() {
     await pageAb040.fill('#rede-youtube', '');
     await pageAb040.fill('#rede-x', '');
     await pageAb040.fill('#rede-discord', '');
+    await pageAb040.fill('#rede-facebook', '');
+    await pageAb040.fill('#rede-linkedin', '');
+    await pageAb040.fill('#rede-tiktok', '');
     await Promise.all([pageAb040.waitForURL(`${amb.baseUrl}/painel/redes`), pageAb040.click('form[action="/painel/redes"] button[type="submit"]')]);
     await pageAb040.goto(`${amb.baseUrl}/`, { waitUntil: 'networkidle' });
     assert.equal(await pageAb040.locator('header.site .social a:not(.login), footer .fsocial a').count(), 0, 'redes em branco não podem aparecer no header/rodapé');

@@ -33,6 +33,7 @@ export function abrirBanco({
   if (semear) {
     info = semearBanco(db, { agora, senhaDono, senhas });
   }
+  corrigirTerminologiaAb048(db);
   db.infoMigracaoCategorias = aplicarMigracoesDeDados(db, { agora });
   db.infoFaqInicial = garantirFaqInicial(db, { agora });
   db.infoFaqDestinos = garantirDestinosFaqAb015(db, { agora });
@@ -51,6 +52,19 @@ export function abrirBanco({
   db.infoPerfisAutores = garantirPerfisAutores(db);
   db.infoSeed = info;
   return db;
+}
+
+
+function corrigirTerminologiaAb048(db) {
+  const tabelas = db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all().map((t) => t.name);
+  if (tabelas.includes('faq_perguntas')) {
+    db.prepare("UPDATE faq_perguntas SET pergunta = replace(pergunta, '@handle', '@user') WHERE pergunta LIKE '%@handle%'").run();
+    db.prepare("UPDATE faq_perguntas SET resposta = replace(resposta, '@handle', '@user') WHERE resposta LIKE '%@handle%'").run();
+  }
+  if (tabelas.includes('chat_sinonimos')) {
+    db.prepare("UPDATE chat_sinonimos SET sinonimo = replace(sinonimo, '@handle', '@user') WHERE sinonimo LIKE '%@handle%'").run();
+    db.prepare("UPDATE chat_sinonimos SET termo = replace(termo, '@handle', '@user') WHERE termo LIKE '%@handle%'").run();
+  }
 }
 
 function aplicarMigracoesEstruturais(db) {

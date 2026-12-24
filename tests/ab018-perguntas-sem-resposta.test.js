@@ -142,7 +142,7 @@ test('painel lista perguntas sem resposta com data, origem e contagem, revisa/li
 
     const dono = new Cliente(amb.baseUrl);
     await dono.entrar('plinio@aidehandle.com', 'senha-teste-123');
-    const painel = await dono.get('/painel/faq');
+    const painel = await dono.get('/painel/faq/sem-resposta');
     assert.equal(painel.status, 200);
     assert.match(painel.texto, /Perguntas sem resposta/);
     assert.match(painel.texto, /sem identificar o visitante/);
@@ -164,12 +164,12 @@ test('painel lista perguntas sem resposta com data, origem e contagem, revisa/li
       ids: grupoBolo.ids.join(','),
     });
     assert.equal(revisar.status, 303);
-    assert.equal(revisar.localizacao, '/painel/faq#faq-sem-resposta');
+    assert.equal(revisar.localizacao, '/painel/faq/sem-resposta');
     assert.equal(
       db.prepare('SELECT COUNT(*) AS n FROM chat_perguntas_sem_resposta WHERE id IN (?, ?)').get(...grupoBolo.ids).n,
       0,
     );
-    const depoisRevisar = await dono.get('/painel/faq');
+    const depoisRevisar = await dono.get('/painel/faq/sem-resposta');
     assert.match(depoisRevisar.texto, /perguntas revisadas foram limpas/);
     assert.doesNotMatch(depoisRevisar.texto, /Preço do bolo de morango\?/);
     assert.match(depoisRevisar.texto, /Como faço um bolo de cenoura\?/);
@@ -181,9 +181,9 @@ test('painel lista perguntas sem resposta com data, origem e contagem, revisa/li
       ids: restante[0].ids.join(','),
     });
     assert.equal(excluir.status, 303);
-    assert.equal(excluir.localizacao, '/painel/faq#faq-sem-resposta');
+    assert.equal(excluir.localizacao, '/painel/faq/sem-resposta');
     assert.equal(db.prepare('SELECT COUNT(*) AS n FROM chat_perguntas_sem_resposta').get().n, 0);
-    const painelFinal = await dono.get('/painel/faq');
+    const painelFinal = await dono.get('/painel/faq/sem-resposta');
     assert.match(painelFinal.texto, /Nenhuma pergunta sem resposta guardada\./);
 
     const marcada = registrarPerguntaSemRespostaChat(db, { pergunta: 'Pergunta revisada direto?', agora: AGORA, retencaoDias: 7 });

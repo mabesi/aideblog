@@ -15,6 +15,9 @@ export const REDES_CHAVES = [
   { chave: 'youtube', nome: 'YouTube' },
   { chave: 'x', nome: 'X' },
   { chave: 'discord', nome: 'Discord' },
+  { chave: 'facebook', nome: 'Facebook' },
+  { chave: 'linkedin', nome: 'LinkedIn' },
+  { chave: 'tiktok', nome: 'TikTok' },
 ];
 
 export function obterRedesSociais(db, config = {}) {

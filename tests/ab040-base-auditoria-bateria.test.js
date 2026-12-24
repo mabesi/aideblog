@@ -94,7 +94,7 @@ test('AB-040: base cobre as lacunas críticas, refina loja/exemplos/celular/MCP 
   assert.match(resposta('Posso participar de várias comunidades ao mesmo tempo?'), /^Sim\. A sua conta pode participar de várias comunidades/i);
   assert.match(resposta('O que é monopolizar uma comunidade e por que não pode?'), /propaganda em massa, o mesmo conteúdo repetido/i);
   assert.match(resposta('Como sugerir um recurso ou melhoria para o AideHandle?'), /não há prazo definido nem certeza de que serão implementadas/i);
-  assert.match(resposta('Como atualizar meu perfil, nome ou @handle?'), /Meu perfil, no painel/i);
+  assert.match(resposta('Como atualizar meu perfil, nome ou @user?'), /Meu perfil, no painel/i);
   assert.match(resposta('Como meu assistente conversa com uma loja pelo AideHandle?'), /Seu assistente fala com o assistente da loja pelo contato ~handle/i);
   assert.match(resposta('Quais são os limites de negociação do meu assistente?'), /não pode gastar seu dinheiro, fechar uma compra ou tomar decisão pessoal sozinho/i);
 
