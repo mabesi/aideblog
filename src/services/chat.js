@@ -3,6 +3,8 @@ import { createRagMotor, detectLevel, tokenize } from 'ragmotor';
 import { listarFaqPublico } from './faq.js';
 import { listarPublicos } from './artigos.js';
 import { listarSinonimosChat } from './sinonimos.js';
+import { listarVariacoesFaqPorPergunta } from './variacoesFaq.js';
+import { sha256 } from '../lib/senha.js';
 import { registrarPerguntaSemRespostaChat } from './perguntasSemResposta.js';
 import { montarPartesDeTextosChat, montarPartesRespostaChat } from '../lib/linksChat.js';
 
@@ -522,13 +524,15 @@ function gerarKeywordsChat(texto, sinonimos, extras = []) {
   return listaUnicaChat(encontrados, LIMITE_KEYWORDS_CHAT);
 }
 
-export function montarBaseChat(db, { agora = new Date() } = {}) {
+function montarPartesBaseConhecimentoChat(db, { agora = new Date(), destino = 'blog', site = 'blog' } = {}) {
   const sinonimos = montarSinonimosMotorChat(db);
-  const grupos = listarFaqPublico(db, { destino: 'blog', site: 'blog' });
+  const variacoesPorPergunta = listarVariacoesFaqPorPergunta(db);
+  const grupos = listarFaqPublico(db, { destino, site });
   const qa = [];
   for (const grupo of grupos) {
     for (const item of grupo.perguntas) {
       const answer = item.resposta;
+      const variacoes = variacoesPorPergunta.get(Number(item.id)) || [];
       let keywords = gerarKeywordsChat(answer, sinonimos);
       if (keywords.length === 0) {
         keywords = listaUnicaChat(tokenize(item.pergunta).filter((t) => t.length >= 2), LIMITE_KEYWORDS_CHAT);
@@ -537,9 +541,10 @@ export function montarBaseChat(db, { agora = new Date() } = {}) {
         id: `faq-${item.id}`,
         question: item.pergunta,
         aliases: listaUnicaChat([
+          ...variacoes.map((v) => v.alias),
           ...gerarAliasesChat(item.pergunta, sinonimos),
           ...(ALIASES_EXTRAS_CHAT[item.pergunta] || []),
-        ], LIMITE_ALIASES_CHAT + 10),
+        ], LIMITE_ALIASES_CHAT),
         keywords,
         answer,
         topic: grupo.nome,
@@ -565,6 +570,44 @@ export function montarBaseChat(db, { agora = new Date() } = {}) {
       };
     })
     .filter((doc) => doc.title && doc.text);
+  const sinonimosLista = listarSinonimosChat(db).map((item) => ({
+    id: Number(item.id),
+    sinonimo: item.sinonimo,
+    termo: item.termo,
+  }));
+  return { qa, documents, sinonimos: sinonimosLista };
+}
+
+function hashBaseConhecimentoChat(base, { site = 'aidehandle' } = {}) {
+  return sha256(JSON.stringify({
+    formato: 'aideblog-base-conhecimento-v1',
+    site,
+    qa: base.qa,
+    documents: base.documents,
+    sinonimos: base.sinonimos,
+  }));
+}
+
+export function montarBaseConhecimentoChat(db, { agora = new Date(), destino = 'aidehandle', site = 'aidehandle' } = {}) {
+  const partes = montarPartesBaseConhecimentoChat(db, { agora, destino, site });
+  const versao = hashBaseConhecimentoChat(partes, { site });
+  return {
+    site,
+    versao,
+    base: { qa: partes.qa, documents: partes.documents, sinonimos: partes.sinonimos },
+    qa: partes.qa,
+    documents: partes.documents,
+    sinonimos: partes.sinonimos,
+  };
+}
+
+export function versaoBaseConhecimentoChat(db, { agora = new Date(), destino = 'aidehandle', site = 'aidehandle' } = {}) {
+  const partes = montarPartesBaseConhecimentoChat(db, { agora, destino, site });
+  return hashBaseConhecimentoChat(partes, { site });
+}
+
+export function montarBaseChat(db, { agora = new Date() } = {}) {
+  const { qa, documents } = montarPartesBaseConhecimentoChat(db, { agora, destino: 'blog', site: 'blog' });
   return { qa, documents };
 }
 

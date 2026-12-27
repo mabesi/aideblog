@@ -127,3 +127,103 @@ export function revogarChave(db, id, agora = new Date()) {
   db.prepare('UPDATE api_chaves SET revogada_em = ? WHERE id = ?').run(agora.toISOString(), id);
   return { erro: null, chave };
 }
+
+
+export const PERMISSOES_SERVICO = [
+  { chave: 'base:ler', nome: 'Ler a base completa do conhecimento' },
+  { chave: 'fila:escrever', nome: 'Enviar perguntas sem resposta para a fila' },
+];
+const LISTA_PERMISSOES_SERVICO = PERMISSOES_SERVICO.map((p) => p.chave);
+
+export function gerarChaveServico() {
+  return `as_${crypto.randomBytes(24).toString('hex')}`;
+}
+
+export function listarChavesServico(db) {
+  return db
+    .prepare(
+      `SELECT id, nome, prefixo, permissoes, criado_em, revogada_em, ultimo_uso_em
+       FROM chaves_servico
+       ORDER BY criado_em DESC, id DESC`,
+    )
+    .all()
+    .map((k) => ({
+      ...k,
+      id: Number(k.id),
+      permissoes: String(k.permissoes || '').split(',').map((p) => p.trim()).filter(Boolean),
+      revogada: Boolean(k.revogada_em),
+    }));
+}
+
+export function criarChaveServico(db, dados = {}, { agora = new Date() } = {}) {
+  const erros = {};
+  const nome = String(dados.nome ?? '').trim();
+  if (!nome) erros.nome = 'Informe um nome para a chave de serviço.';
+  else if (nome.length > 80) erros.nome = 'O nome da chave de serviço precisa ter no máximo 80 caracteres.';
+
+  const permissoesBrutas = dados.permissoes === undefined || dados.permissoes === null || dados.permissoes === ''
+    ? LISTA_PERMISSOES_SERVICO
+    : Array.isArray(dados.permissoes)
+      ? dados.permissoes
+      : String(dados.permissoes).split(',');
+  const permissoes = [...new Set(permissoesBrutas.map((p) => String(p).trim()).filter(Boolean))];
+  const invalidas = permissoes.filter((p) => !LISTA_PERMISSOES_SERVICO.includes(p));
+  if (permissoes.length === 0) {
+    erros.permissoes = 'Escolha pelo menos uma permissão para a chave de serviço.';
+  } else if (invalidas.length > 0) {
+    erros.permissoes = `Permissão de serviço desconhecida: ${invalidas.join(', ')}. Use: ${LISTA_PERMISSOES_SERVICO.join(', ')}.`;
+  }
+  const valores = { nome, permissoes };
+  if (Object.keys(erros).length > 0) return { chave: null, registro: null, erros, valores };
+
+  const chave = gerarChaveServico();
+  const prefixo = chave.slice(0, 10);
+  const ordenadas = LISTA_PERMISSOES_SERVICO.filter((p) => permissoes.includes(p));
+  const resultado = db
+    .prepare(
+      `INSERT INTO chaves_servico (nome, prefixo, chave_hash, permissoes, criado_em)
+       VALUES (?, ?, ?, ?, ?)`,
+    )
+    .run(nome, prefixo, sha256(chave), ordenadas.join(','), agora.toISOString());
+  const registro = listarChavesServico(db).find((k) => Number(k.id) === Number(resultado.lastInsertRowid));
+  return { chave, registro, erros: {}, valores };
+}
+
+export const criarChaveDeServico = criarChaveServico;
+
+export function autenticarChaveServico(db, valorChave, agora = new Date()) {
+  if (!valorChave) return null;
+  const hash = sha256(valorChave);
+  const linha = db
+    .prepare('SELECT * FROM chaves_servico WHERE chave_hash = ?')
+    .get(hash);
+  if (!linha) return null;
+  const permissoes = String(linha.permissoes || '').split(',').map((p) => p.trim()).filter(Boolean);
+  if (linha.revogada_em) return { revogada: true, id: Number(linha.id), nome: linha.nome, permissoes };
+  db.prepare('UPDATE chaves_servico SET ultimo_uso_em = ? WHERE id = ?').run(agora.toISOString(), linha.id);
+  return {
+    ...linha,
+    id: Number(linha.id),
+    permissoes,
+    revogada: false,
+  };
+}
+
+export function chaveServicoTemPermissao(chave, permissao) {
+  return Boolean(chave && Array.isArray(chave.permissoes) && chave.permissoes.includes(permissao));
+}
+
+export function revogarChaveServico(db, id, agora = new Date()) {
+  const chave = db.prepare('SELECT * FROM chaves_servico WHERE id = ?').get(Number(id));
+  if (!chave) {
+    return { erro: `Chave de serviço #${id} não encontrada para revogar; nada foi alterado.`, chave: null };
+  }
+  if (chave.revogada_em) {
+    return {
+      erro: `A chave de serviço “${chave.nome}” já foi revogada em ${chave.revogada_em}; nada foi alterado.`,
+      chave: { ...chave, id: Number(chave.id) },
+    };
+  }
+  db.prepare('UPDATE chaves_servico SET revogada_em = ? WHERE id = ?').run(agora.toISOString(), chave.id);
+  return { erro: null, chave: { ...chave, id: Number(chave.id), revogada_em: agora.toISOString() } };
+}

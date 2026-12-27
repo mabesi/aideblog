@@ -72,7 +72,12 @@ import {
 } from './services/perfis.js';
 import {
   listarChaves, criarChaveApi, revogarChave,
+  listarChavesServico, criarChaveServico, revogarChaveServico,
 } from './services/chaves.js';
+import {
+  listarVariacoesFaq, listarPerguntasFaqParaVariacao, excluirVariacaoFaq,
+  vincularPerguntasSemRespostaComoVariacao,
+} from './services/variacoesFaq.js';
 import {
   obterArtigoPorId, listarPorStatus, artigoAceitaComentarios,
 } from './services/artigos.js';
@@ -930,6 +935,7 @@ function rotaPainelFaqGet(ctx, { status = 200, erroFormulario = null } = {}) {
       filtroCategoriaId: filtroCategoria ? filtroCategoria.id : '',
       filtroGrupoId: filtroGrupo ? filtroGrupo.id : '',
       gruposFiltro: gruposDaCategoria,
+      perguntasFaq: listarPerguntasFaqParaVariacao(ctx.db),
     }),
     secaoAtiva: '',
   });
@@ -986,6 +992,7 @@ function rotaPainelFaqSemRespostaGet(ctx, { status = 200 } = {}) {
       semResposta: paginacao.itens,
       paginacao,
       retencaoDias,
+      perguntasFaq: listarPerguntasFaqParaVariacao(ctx.db),
     }),
     secaoAtiva: '',
   });
@@ -1006,6 +1013,7 @@ function rotaPainelFaqPerguntaGet(ctx, id, { status = 200, erros = {}, valores =
       categorias: listarCategoriasOrdenadasFaq(ctx.db),
       erros,
       valores,
+      variacoes: listarVariacoesFaq(ctx.db, achado.pergunta.id),
     }),
     secaoAtiva: '',
   });
@@ -1176,6 +1184,51 @@ async function rotaPainelFaqSemRespostaExcluir(ctx) {
     );
   }
   redirecionar(ctx.res, '/painel/faq/sem-resposta', 303);
+}
+
+async function rotaPainelFaqSemRespostaVariacao(ctx) {
+  const params = await lerFormulario(ctx.req);
+  if (!exigirCsrf(ctx, params)) return;
+  const ids = parsearIdsPerguntasSemResposta(params.get('ids'));
+  const perguntaId = params.get('pergunta_id');
+  const resultado = vincularPerguntasSemRespostaComoVariacao(ctx.db, {
+    ids,
+    perguntaId,
+    agora: ctx.agora(),
+  });
+  if (!resultado.ok) {
+    definirFlash(ctx.res, 'erro', resultado.erro, ctx.config);
+    redirecionar(ctx.res, '/painel/faq/sem-resposta', 303);
+    return;
+  }
+  const plural = resultado.variacoes.length === 1 ? 'variação vinculada' : 'variações vinculadas';
+  definirFlash(
+    ctx.res,
+    'ok',
+    `${resultado.variacoes.length} ${plural} à pergunta #${resultado.pergunta.id} “${resultado.pergunta.pergunta}”. O item saiu da fila como revisado.`,
+    ctx.config,
+  );
+  redirecionar(ctx.res, '/painel/faq/sem-resposta', 303);
+}
+
+async function rotaPainelFaqVariacaoExcluir(ctx, perguntaId, variacaoId) {
+  const params = await lerFormulario(ctx.req);
+  if (!exigirCsrf(ctx, params)) return;
+  const resultado = excluirVariacaoFaq(ctx.db, Number(perguntaId), Number(variacaoId));
+  const idSeguro = Number.isInteger(Number(perguntaId)) && Number(perguntaId) > 0 ? Number(perguntaId) : null;
+  const voltar = idSeguro ? `/painel/faq/perguntas/${idSeguro}` : '/painel/faq';
+  if (!resultado.ok) {
+    definirFlash(ctx.res, 'erro', resultado.erro, ctx.config);
+    redirecionar(ctx.res, voltar, 303);
+    return;
+  }
+  definirFlash(
+    ctx.res,
+    'ok',
+    `Variação #${resultado.variacao.id} removida da pergunta #${resultado.pergunta.id} “${resultado.pergunta.pergunta}”.`,
+    ctx.config,
+  );
+  redirecionar(ctx.res, voltar, 303);
 }
 
 async function rotaPainelFaqSinonimoPost(ctx, id = null) {
@@ -2354,7 +2407,15 @@ function rotaPainelDestaquesGet(ctx) {
   });
 }
 
-function rotaPainelChavesGet(ctx, { status = 200, erros = {}, valores = {}, chaveCriada = null } = {}) {
+function rotaPainelChavesGet(ctx, {
+  status = 200,
+  erros = {},
+  valores = {},
+  chaveCriada = null,
+  errosServico = {},
+  valoresServico = {},
+  chaveServicoCriada = null,
+} = {}) {
   html(ctx, status, {
     tituloDocumento: 'Chaves de API — AideBlog',
     semIndexar: true,
@@ -2364,6 +2425,10 @@ function rotaPainelChavesGet(ctx, { status = 200, erros = {}, valores = {}, chav
       erros,
       valores,
       chaveCriada,
+      chavesServico: listarChavesServico(ctx.db),
+      errosServico,
+      valoresServico,
+      chaveServicoCriada,
     }),
     secaoAtiva: '',
   });
@@ -2394,6 +2459,33 @@ async function rotaPainelChaveRevogar(ctx, id) {
   const resultado = revogarChave(ctx.db, Number(id), ctx.agora());
   if (resultado.erro) definirFlash(ctx.res, 'erro', resultado.erro, ctx.config);
   else definirFlash(ctx.res, 'ok', `Chave “${resultado.chave.nome}” revogada. Novas requisições com ela serão recusadas.`, ctx.config);
+  redirecionar(ctx.res, '/painel/chaves', 303);
+}
+
+async function rotaPainelChavesServicoPost(ctx) {
+  const params = await lerFormulario(ctx.req);
+  if (!exigirCsrf(ctx, params)) return;
+  const dados = {
+    nome: params.get('nome'),
+    permissoes: params.getAll('permissoes').length > 0 ? params.getAll('permissoes') : undefined,
+  };
+  const resultado = criarChaveServico(ctx.db, dados, { agora: ctx.agora() });
+  if (Object.keys(resultado.erros).length > 0) {
+    rotaPainelChavesGet(ctx, { status: 422, errosServico: resultado.erros, valoresServico: resultado.valores });
+    return;
+  }
+  rotaPainelChavesGet(ctx, {
+    status: 201,
+    chaveServicoCriada: { chave: resultado.chave, registro: resultado.registro },
+  });
+}
+
+async function rotaPainelChaveServicoRevogar(ctx, id) {
+  const params = await lerFormulario(ctx.req);
+  if (!exigirCsrf(ctx, params)) return;
+  const resultado = revogarChaveServico(ctx.db, Number(id), ctx.agora());
+  if (resultado.erro) definirFlash(ctx.res, 'erro', resultado.erro, ctx.config);
+  else definirFlash(ctx.res, 'ok', `Chave de serviço “${resultado.chave.nome}” revogada. Novas requisições com ela serão recusadas.`, ctx.config);
   redirecionar(ctx.res, '/painel/chaves', 303);
 }
 
@@ -2646,6 +2738,15 @@ async function rotear(ctx) {
     if (!exigirDono(ctx)) return;
     return rotaPainelChavesPost(ctx);
   }
+  if (caminho === '/painel/chaves/servico' && metodo === 'POST') {
+    if (!exigirDono(ctx)) return;
+    return rotaPainelChavesServicoPost(ctx);
+  }
+  const painelChaveServicoRevogar = caminho.match(/^\/painel\/chaves\/servico\/(\d+)\/revogar$/);
+  if (painelChaveServicoRevogar && metodo === 'POST') {
+    if (!exigirDono(ctx)) return;
+    return rotaPainelChaveServicoRevogar(ctx, painelChaveServicoRevogar[1]);
+  }
   const painelChaveRevogar = caminho.match(/^\/painel\/chaves\/(\d+)\/revogar$/);
   if (painelChaveRevogar && metodo === 'POST') {
     if (!exigirDono(ctx)) return;
@@ -2747,6 +2848,15 @@ async function rotear(ctx) {
   if (caminho === '/painel/faq/sem-resposta/excluir' && metodo === 'POST') {
     if (!exigirDono(ctx)) return;
     return rotaPainelFaqSemRespostaExcluir(ctx);
+  }
+  if (caminho === '/painel/faq/sem-resposta/variacao' && metodo === 'POST') {
+    if (!exigirDono(ctx)) return;
+    return rotaPainelFaqSemRespostaVariacao(ctx);
+  }
+  const painelFaqVariacaoExcluir = caminho.match(/^\/painel\/faq\/perguntas\/(\d+)\/variacoes\/(\d+)\/excluir$/);
+  if (painelFaqVariacaoExcluir && metodo === 'POST') {
+    if (!exigirDono(ctx)) return;
+    return rotaPainelFaqVariacaoExcluir(ctx, painelFaqVariacaoExcluir[1], painelFaqVariacaoExcluir[2]);
   }
   const painelFaqSinonimo = caminho.match(/^\/painel\/faq\/sinonimos\/(\d+)$/);
   if (painelFaqSinonimo && metodo === 'GET') {

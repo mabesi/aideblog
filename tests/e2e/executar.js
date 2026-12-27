@@ -426,6 +426,8 @@ async function principal() {
     },
     { assistenteId: idsAssistentes['~jimmy'], donoId: idsUsuarios['@pliniomabesi'], agora: amb.agora() },
   ).artigo;
+  const perguntaVariacaoE2e = amb.db.prepare("SELECT id, pergunta FROM faq_perguntas WHERE pergunta = 'O que é IA?'").get();
+  const redacaoVariacaoE2e = 'Dá para explicar a inteligência artificial de outro jeito no navegador?';
   const navegador = await chromium.launch({ headless: true, executablePath: executavel, args: ['--no-sandbox'] });
   const errosConsole = [];
   const errosPagina = [];
@@ -809,6 +811,42 @@ async function principal() {
     assert.equal(await page.locator('select[name="dono_id"]').count(), 0, 'chave não tem seletor de dono');
     assert.equal(await page.locator('select[name="assistente_id"]').count(), 1);
     assert.match(await page.locator('main').innerText(), /responsável pela chave vem automaticamente/);
+    assert.match(await page.locator('main').innerText(), /Chaves de serviço \(AideHandle\)/);
+
+    // AB-054: chave de serviço no painel, fila única com origem aidehandle e fluxo “É variação de…” no desktop
+    await page.fill('#chave-servico-nome', 'AideHandle E2E variação');
+    await Promise.all([
+      page.waitForSelector('#chave-servico-completa'),
+      page.locator('form[action="/painel/chaves/servico"] button[type="submit"]').click(),
+    ]);
+    const chaveServicoE2e = (await page.locator('#chave-servico-completa').innerText()).trim();
+    assert.match(chaveServicoE2e, /^as_[a-f0-9]+$/);
+    const ingestaoE2e = await fetch(`${amb.baseUrl}/api/v1/perguntas-sem-resposta`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${chaveServicoE2e}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ pergunta: redacaoVariacaoE2e, origem: 'aidehandle' }),
+    });
+    assert.equal(ingestaoE2e.status, 201, await ingestaoE2e.clone().text());
+    await page.goto(`${amb.baseUrl}/painel/faq/sem-resposta`, { waitUntil: 'networkidle' });
+    const itemVariacaoFila = page.locator('.faq-admin-pergunta', { hasText: redacaoVariacaoE2e });
+    assert.equal(await itemVariacaoFila.count(), 1, 'pergunta da ingestão na fila do painel');
+    assert.match(await itemVariacaoFila.innerText(), /Origem: aidehandle/);
+    assert.match(await itemVariacaoFila.innerText(), /É variação de…/);
+    await itemVariacaoFila.locator('select[name="pergunta_id"]').selectOption(String(perguntaVariacaoE2e.id));
+    await Promise.all([
+      page.waitForNavigation({ waitUntil: 'networkidle' }),
+      itemVariacaoFila.locator('form[action="/painel/faq/sem-resposta/variacao"] button[type="submit"]').click(),
+    ]);
+    assert.match(await page.locator('.aviso-ok').innerText(), new RegExp(`1 variação vinculada à pergunta #${perguntaVariacaoE2e.id}`));
+    assert.equal(await page.locator('.faq-admin-pergunta', { hasText: redacaoVariacaoE2e }).count(), 0, 'item sai da fila');
+    await page.goto(`${amb.baseUrl}/painel/faq/perguntas/${perguntaVariacaoE2e.id}`, { waitUntil: 'networkidle' });
+    assert.match(await page.locator('main').innerText(), /Variações da pergunta \(1\)/);
+    assert.ok((await page.locator('main').innerText()).includes(redacaoVariacaoE2e));
+    const formRemoverVariacao = page.locator(`form[action^="/painel/faq/perguntas/${perguntaVariacaoE2e.id}/variacoes/"][action$="/excluir"]`).first();
+    assert.equal(await formRemoverVariacao.count(), 1);
+    await cancelarConfirmacao(formRemoverVariacao, redacaoVariacaoE2e);
+    assert.ok((await page.locator('main').innerText()).includes(redacaoVariacaoE2e), 'cancelar mantém a variação');
+    assert.equal(Number(amb.db.prepare('SELECT COUNT(*) AS n FROM faq_pergunta_aliases WHERE pergunta_id = ?').get(perguntaVariacaoE2e.id).n), 1);
 
     // AB-053: auditoria das demais exclusões do painel — toda confirmação nomeia o item e cancelar não remove
     const categoriaAuditoria = amb.db.prepare("SELECT id, nome FROM categorias WHERE slug = 'plataforma'").get();
@@ -862,6 +900,26 @@ async function principal() {
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
       assert.ok(overflow <= 2, `overflow horizontal mobile em ${caminho}: ${overflow}px`);
     }
+    // AB-054: no celular a variação aparece sem overflow e a remoção pede confirmação nomeando a redação
+    await page.goto(`${amb.baseUrl}/painel/faq/perguntas/${perguntaVariacaoE2e.id}`, { waitUntil: 'networkidle' });
+    assert.ok((await page.locator('main').innerText()).includes(redacaoVariacaoE2e), 'variação visível no celular');
+    const overflowDetalheVariacao = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    assert.ok(overflowDetalheVariacao <= 2, `overflow horizontal no detalhe com variação: ${overflowDetalheVariacao}px`);
+    const formRemoverVariacaoMobile = page.locator(`form[action^="/painel/faq/perguntas/${perguntaVariacaoE2e.id}/variacoes/"][action$="/excluir"]`).first();
+    let mensagemRemoverVariacao = null;
+    page.once('dialog', async (dialog) => {
+      mensagemRemoverVariacao = dialog.message();
+      await dialog.accept();
+    });
+    await Promise.all([
+      page.waitForNavigation({ waitUntil: 'networkidle' }),
+      formRemoverVariacaoMobile.locator('button[type="submit"]').click(),
+    ]);
+    assert.ok(mensagemRemoverVariacao && mensagemRemoverVariacao.includes(redacaoVariacaoE2e), 'confirmação nomeia a variação');
+    assert.match(await page.locator('.aviso-ok').innerText(), /Variação #\d+ removida da pergunta/);
+    assert.equal((await page.locator('main').innerText()).includes(redacaoVariacaoE2e), false, 'variação removida sai da página');
+    assert.equal(Number(amb.db.prepare('SELECT COUNT(*) AS n FROM faq_pergunta_aliases WHERE pergunta_id = ?').get(perguntaVariacaoE2e.id).n), 0);
+
     await page.goto(`${amb.baseUrl}/painel/perfil`, { waitUntil: 'networkidle' });
     assert.equal(await page.locator('form[action="/painel/perfil/senha"] input[name="senha_atual"]').count(), 1);
     assert.equal(await page.locator('form[action="/painel/perfil/avatar"] input[type="file"][name="avatar"]').count(), 1);
@@ -2451,7 +2509,7 @@ async function principal() {
       (msg) => !/status of (422 \(Unprocessable Entity\)|429 \(Too Many Requests\)|502 \(Bad Gateway\))/.test(msg),
     );
     assert.deepEqual(errosConsoleInesperados, [], `erros de console no navegador: ${errosConsoleInesperados.join(' | ')}`);
-    console.log('E2E navegador: OK (desktop + mobile, temas claro/escuro, home, categorias, logos, social SVG, FAQ base única e ampliada, chat IA com links/contexto/pergunta ambígua/blog/erro-retry/fallback/limite, perguntas sem resposta no painel, artigo com vídeo, login, painel, exclusão de artigos e auditoria das confirmações, perfis de autores, moderação, contato)');
+    console.log('E2E navegador: OK (desktop + mobile, temas claro/escuro, home, categorias, logos, social SVG, FAQ base única e ampliada, chat IA com links/contexto/pergunta ambígua/blog/erro-retry/fallback/limite, perguntas sem resposta no painel, artigo com vídeo, login, painel, exclusão de artigos e auditoria das confirmações, base completa/fila/variações no painel, perfis de autores, moderação, contato)');
   } finally {
     await navegador.close();
     await amb.fechar();

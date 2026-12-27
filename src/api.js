@@ -2,8 +2,10 @@ import {
   lerJson, lerFormularioComArquivos, enviarJson, enviarTexto, ErroHttp,
 } from './lib/http.js';
 import {
-  autenticarChave, chaveTemPermissao,
+  autenticarChave, chaveTemPermissao, autenticarChaveServico, chaveServicoTemPermissao,
 } from './services/chaves.js';
+import { montarBaseConhecimentoChat } from './services/chat.js';
+import { ingerirPerguntaSemRespostaApi } from './services/perguntasSemResposta.js';
 import {
   obterArtigoPorId, listarPorStatus, criarArtigoRascunho, atualizarArtigo,
   artigoAceitaComentarios,
@@ -24,6 +26,27 @@ const DESCRICAO_PERMISSAO = {
   'comentarios:escrever': 'enviar comentários',
   'moderacao:relatar': 'moderar e relatar conteúdo',
 };
+
+const ROTAS_BASE_COMPLETA = [
+  '/api/v1/base',
+  '/api/base',
+  '/api/v1/base-completa',
+  '/api/base-completa',
+  '/api/v1/base-conhecimento',
+  '/api/base-conhecimento',
+  '/api/v1/conhecimento',
+  '/api/conhecimento',
+];
+const ROTAS_FILA_PERGUNTAS = [
+  '/api/v1/perguntas-sem-resposta',
+  '/api/perguntas-sem-resposta',
+  '/api/v1/fila-perguntas',
+  '/api/fila-perguntas',
+  '/api/v1/fila/perguntas-sem-resposta',
+  '/api/v1/fila-perguntas-sem-resposta',
+  '/api/v1/base/perguntas-sem-resposta',
+  '/api/v1/perguntas-sem-resposta/ingestao',
+];
 
 const STATUS_VALIDOS = ['rascunho', 'agendado', 'publicado', 'recusado'];
 
@@ -110,6 +133,131 @@ async function lerEntradaApi(ctx) {
     if (restantes.length === 1) arquivoCapa = restantes[0];
   }
   return { dados, arquivoCapa };
+}
+
+function autenticarServico(ctx) {
+  const valor = extrairChave(ctx.req);
+  if (!valor) {
+    erroJson(
+      ctx.res,
+      401,
+      'chave_ausente',
+      'Envie uma chave de serviço no cabeçalho Authorization: Bearer <chave> ou X-API-Key.',
+    );
+    return null;
+  }
+  const chave = autenticarChaveServico(ctx.db, valor, ctx.agora());
+  if (chave && chave.id && !chave.revogada) return chave;
+  if (chave?.revogada) {
+    erroJson(
+      ctx.res,
+      401,
+      'chave_invalida',
+      `A chave de serviço “${chave.nome || 'informada'}” foi revogada; gere outra no painel do blog.`,
+    );
+    return null;
+  }
+  const chaveAssistente = autenticarChave(ctx.db, valor, ctx.agora());
+  if (chaveAssistente && chaveAssistente.id && !chaveAssistente.revogada) {
+    erroJson(
+      ctx.res,
+      403,
+      'permissao_negada',
+      'A chave enviada é de um assistente; para a base completa e a fila use uma chave de serviço gerada no painel do blog.',
+    );
+    return null;
+  }
+  erroJson(
+    ctx.res,
+    401,
+    'chave_invalida',
+    'Chave de serviço inválida. Use uma chave de serviço gerada no painel do blog.',
+  );
+  return null;
+}
+
+function exigirPermissaoServico(ctx, chave, permissao, descricao) {
+  if (chaveServicoTemPermissao(chave, permissao)) return true;
+  erroJson(
+    ctx.res,
+    403,
+    'permissao_negada',
+    `A chave de serviço “${chave.nome}” não tem permissão para ${descricao} (${permissao}).`,
+  );
+  return false;
+}
+
+async function tratarApiServico(ctx) {
+  const { metodo, caminho, res } = ctx;
+  const chave = autenticarServico(ctx);
+  if (!chave) return true;
+
+  if (ROTAS_BASE_COMPLETA.includes(caminho)) {
+    if (metodo !== 'GET') {
+      enviarJson(res, 405, {
+        erro: { codigo: 'metodo_nao_permitido', mensagem: `A rota ${caminho} aceita apenas GET para devolver a base completa do conhecimento.` },
+      });
+      return true;
+    }
+    if (!exigirPermissaoServico(ctx, chave, 'base:ler', 'ler a base completa do conhecimento')) return true;
+    const base = montarBaseConhecimentoChat(ctx.db, { agora: ctx.agora() });
+    enviarJson(res, 200, base, { 'Cache-Control': 'private, no-store', Vary: 'Authorization' });
+    return true;
+  }
+
+  if (ROTAS_FILA_PERGUNTAS.includes(caminho)) {
+    if (metodo !== 'POST') {
+      enviarJson(res, 405, {
+        erro: { codigo: 'metodo_nao_permitido', mensagem: `A rota ${caminho} aceita apenas POST para enviar uma pergunta sem resposta com origem aidehandle.` },
+      });
+      return true;
+    }
+    if (!exigirPermissaoServico(ctx, chave, 'fila:escrever', 'enviar perguntas sem resposta para a fila')) return true;
+    let corpo;
+    try {
+      corpo = await lerJson(ctx.req);
+    } catch (erro) {
+      if (erro instanceof ErroHttp) {
+        erroJson(res, erro.status, erro.codigo, erro.message);
+        return true;
+      }
+      throw erro;
+    }
+    const retencaoDias = ctx.config.chatRetencaoPerguntasDias || 90;
+    const resultado = ingerirPerguntaSemRespostaApi(ctx.db, corpo, { agora: ctx.agora(), retencaoDias });
+    if (!resultado.ok) {
+      erroJson(
+        res,
+        422,
+        'dados_invalidos',
+        'Não foi possível guardar a pergunta sem resposta. Corrija os campos indicados.',
+        resultado.erros,
+      );
+      return true;
+    }
+    res.setHeader('Cache-Control', 'private, no-store');
+    enviarJson(res, 201, {
+      ok: true,
+      pergunta: {
+        id: Number(resultado.pergunta.id),
+        pergunta: resultado.pergunta.pergunta,
+        origem: resultado.pergunta.origem,
+        criado_em: resultado.pergunta.criado_em,
+        revisado_em: resultado.pergunta.revisado_em ?? null,
+      },
+      retencao_dias: retencaoDias,
+      mensagem: 'Pergunta sem resposta recebida na fila única do blog para revisão do dono.',
+    });
+    return true;
+  }
+
+  erroJson(
+    res,
+    404,
+    'rota_nao_encontrada',
+    `A rota ${metodo} ${caminho} não existe na API de serviço. Use GET /api/v1/base e POST /api/v1/perguntas-sem-resposta.`,
+  );
+  return true;
 }
 
 function autenticar(ctx) {
@@ -577,6 +725,10 @@ async function tratarModeracaoApi(ctx, chave) {
 export async function tratarApi(ctx) {
   const { metodo, caminho, res } = ctx;
   if (!caminho.startsWith('/api/')) return false;
+
+  if (ROTAS_BASE_COMPLETA.includes(caminho) || ROTAS_FILA_PERGUNTAS.includes(caminho)) {
+    return tratarApiServico(ctx);
+  }
 
   const chave = autenticar(ctx);
   if (!chave) return true;

@@ -170,3 +170,68 @@ export function parsearIdsPerguntasSemResposta(valor) {
     .map(normalizarId)
     .filter(Boolean);
 }
+
+
+export const LIMITE_PERGUNTA_SEM_RESPOSTA = 500;
+export const ORIGENS_INGESTAO_API = ['aidehandle'];
+
+export function validarIngestaoPerguntaSemResposta(dados = {}, { origemPadrao = 'aidehandle' } = {}) {
+  const erros = {};
+  if (!dados || typeof dados !== 'object' || Array.isArray(dados)) {
+    return { valores: { pergunta: '', origem: origemPadrao }, erros: { _geral: 'Envie um objeto JSON com pergunta e origem.' } };
+  }
+  const permitidos = new Set(['pergunta', 'origem']);
+  for (const chave of Object.keys(dados)) {
+    if (!permitidos.has(chave)) {
+      erros[chave] = 'Campo não aceito: envie somente pergunta e origem; dados de visitante não são recebidos nem guardados.';
+    }
+  }
+  const perguntaBruta = dados.pergunta;
+  let pergunta = '';
+  if (perguntaBruta === undefined || perguntaBruta === null || typeof perguntaBruta !== 'string') {
+    erros.pergunta = 'Informe a pergunta sem resposta como texto.';
+  } else {
+    pergunta = perguntaBruta.trim();
+    if (!pergunta) erros.pergunta = 'Informe a pergunta sem resposta; ela está vazia.';
+    else if (pergunta.length > LIMITE_PERGUNTA_SEM_RESPOSTA) {
+      erros.pergunta = `A pergunta sem resposta precisa ter no máximo ${LIMITE_PERGUNTA_SEM_RESPOSTA} caracteres.`;
+    }
+  }
+  const origemBruta = dados.origem;
+  let origem = origemPadrao;
+  if (origemBruta !== undefined && origemBruta !== null && String(origemBruta).trim() !== '') {
+    if (typeof origemBruta !== 'string') {
+      erros.origem = 'A origem precisa ser aidehandle.';
+    } else {
+      origem = origemBruta.trim().toLowerCase();
+      if (!ORIGENS_INGESTAO_API.includes(origem)) {
+        erros.origem = `Origem “${String(origemBruta).trim()}” não aceita; esta ingestão recebe somente origem aidehandle.`;
+      }
+    }
+  }
+  const valores = { pergunta, origem };
+  return { valores, erros };
+}
+
+export function ingerirPerguntaSemRespostaApi(
+  db,
+  dados = {},
+  { agora = new Date(), retencaoDias = RETENCAO_PADRAO_PERGUNTAS_DIAS } = {},
+) {
+  const { valores, erros } = validarIngestaoPerguntaSemResposta(dados);
+  if (Object.keys(erros).length > 0) return { ok: false, pergunta: null, erros };
+  const pergunta = registrarPerguntaSemRespostaChat(db, {
+    pergunta: valores.pergunta,
+    agora,
+    retencaoDias,
+    origem: valores.origem,
+  });
+  if (!pergunta) {
+    return {
+      ok: false,
+      pergunta: null,
+      erros: { pergunta: 'A pergunta ficou vazia depois da limpeza de dados sensíveis; nada foi guardado.' },
+    };
+  }
+  return { ok: true, pergunta, erros: {} };
+}

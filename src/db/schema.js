@@ -223,6 +223,16 @@ CREATE TABLE IF NOT EXISTS faq_perguntas (
 
 CREATE INDEX IF NOT EXISTS idx_faq_perguntas_grupo ON faq_perguntas (grupo_id, ordem, id);
 
+CREATE TABLE IF NOT EXISTS faq_pergunta_aliases (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  pergunta_id INTEGER NOT NULL REFERENCES faq_perguntas(id) ON DELETE CASCADE,
+  alias TEXT NOT NULL,
+  criado_em TEXT NOT NULL,
+  UNIQUE(pergunta_id, alias)
+);
+
+CREATE INDEX IF NOT EXISTS idx_faq_pergunta_aliases_pergunta ON faq_pergunta_aliases (pergunta_id, id);
+
 CREATE TABLE IF NOT EXISTS chat_logs (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   visitante_hash TEXT NOT NULL,
@@ -260,6 +270,17 @@ CREATE TABLE IF NOT EXISTS chat_sinonimos (
 );
 
 CREATE INDEX IF NOT EXISTS idx_chat_sinonimos_sinonimo ON chat_sinonimos (sinonimo);
+
+CREATE TABLE IF NOT EXISTS chaves_servico (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  nome TEXT NOT NULL,
+  prefixo TEXT NOT NULL,
+  chave_hash TEXT NOT NULL UNIQUE,
+  permissoes TEXT NOT NULL DEFAULT '',
+  criado_em TEXT NOT NULL,
+  revogada_em TEXT,
+  ultimo_uso_em TEXT
+);
 
 CREATE TABLE IF NOT EXISTS chat_perguntas_sem_resposta (
   id INTEGER PRIMARY KEY AUTOINCREMENT,

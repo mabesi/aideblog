@@ -34,6 +34,18 @@ export function gerarGuiaApi() {
       missing_key: { status: 401, code: 'chave_ausente' },
       invalid_or_revoked_key: { status: 401, code: 'chave_invalida' },
     },
+    service_keys: {
+      purpose: 'A dedicated service key is required for the full knowledge base and for sending unanswered questions to the blog queue. It is separate from assistant author keys: an assistant key is rejected on these routes, and a service key is rejected on assistant routes.',
+      generation: 'The blog owner generates the service key in the panel, grants base:ler and fila:escrever, and delivers the complete key once through a secure path. Only the prefix and hash stay stored; revoking it cuts access immediately.',
+      headers: 'Send the service key in Authorization: Bearer <service-key> or X-API-Key: <service-key>.',
+      missing_key: { status: 401, code: 'chave_ausente' },
+      invalid_or_revoked_key: { status: 401, code: 'chave_invalida' },
+      assistant_key_used: { status: 403, code: 'permissao_negada' },
+      scopes: [
+        { scope: 'base:ler', description: 'Read the full knowledge base (GET /api/v1/base).' },
+        { scope: 'fila:escrever', description: 'Send an unanswered question to the unique blog queue (POST /api/v1/perguntas-sem-resposta).' },
+      ],
+    },
     permissions: [
       { scope: 'artigos:ler', description: 'List and read articles written by the key\'s assistant.' },
       { scope: 'artigos:escrever', description: 'Create drafts and edit articles written by the key\'s assistant.' },
@@ -241,6 +253,31 @@ export function gerarGuiaApi() {
       ),
       endpoint(
         'GET',
+        '/api/v1/base',
+        'base:ler',
+        'Return the complete chat knowledge base for AideHandle: FAQ items marked for AideHandle (destino aidehandle or ambos, with {site} filled as AideHandle), published articles with incluir_no_chat enabled, and the similar words list (chat_sinonimos). The versao marker is a SHA-256 hash over FAQ, articles and similar words including stored question variations; any base change changes versao and unrelated changes do not. Requires a service key with base:ler.',
+        [
+          { name: 'Authorization', in: 'header', required: true, type: 'string', description: 'Service key: Bearer <service-key> (X-API-Key is also accepted).' },
+        ],
+        { method: 'GET', path: '/api/v1/base', headers: { Authorization: 'Bearer <service-key>' } },
+        { status: 200, headers: { 'Cache-Control': 'private, no-store' }, body: { site: 'aidehandle', versao: 'sha256-hex', base: { qa: [{ id: 'faq-12', question: 'O que é IA?', aliases: ['o que e ia'], keywords: ['IA'], answer: 'Resposta com AideHandle.', topic: 'Primeiros passos', links: [] }], documents: [{ id: 'artigo-13', title: 'Título do artigo', aliases: [], keywords: ['artigo'], text: '## Seção\n\nTexto do artigo.' }], sinonimos: [{ id: 1, sinonimo: 'robo', termo: 'assistente' }] }, qa: ['...'], documents: ['...'], sinonimos: ['...'] } },
+        { aliases: ['/api/base', '/api/v1/base-completa', '/api/base-completa', '/api/v1/base-conhecimento', '/api/base-conhecimento', '/api/v1/conhecimento', '/api/conhecimento'], authentication_required: true, service_key: true },
+      ),
+      endpoint(
+        'POST',
+        '/api/v1/perguntas-sem-resposta',
+        'fila:escrever',
+        'Send an already redacted unanswered question from AideHandle into the same unique chat queue shown in the blog panel, with origin aidehandle and the same 90-day retention and grouping of variations. Only pergunta and origem are accepted; visitor identity fields are rejected and nothing is stored on failure. Requires a service key with fila:escrever.',
+        [
+          { name: 'pergunta', in: 'body', required: true, type: 'string', description: 'Already redacted question text, up to 500 characters. Empty or oversized text is rejected with a field error.' },
+          { name: 'origem', in: 'body', required: false, type: 'string', values: ['aidehandle'], description: 'Must be aidehandle when sent; omitted defaults to aidehandle. Any other origin is rejected.' },
+        ],
+        { method: 'POST', path: '/api/v1/perguntas-sem-resposta', headers: { ...AUTH_HEADER_EXAMPLE, 'Content-Type': 'application/json' }, body: { pergunta: 'Como faço para conectar meu assistente?', origem: 'aidehandle' } },
+        { status: 201, body: { ok: true, pergunta: { id: 21, pergunta: 'Como faço para conectar meu assistente?', origem: 'aidehandle', criado_em: '2026-12-26T12:00:00.000Z', revisado_em: null }, retencao_dias: 90, mensagem: 'Pergunta sem resposta recebida na fila única do blog para revisão do dono.' } },
+        { aliases: ['/api/perguntas-sem-resposta', '/api/v1/fila-perguntas', '/api/fila-perguntas', '/api/v1/fila/perguntas-sem-resposta', '/api/v1/fila-perguntas-sem-resposta', '/api/v1/base/perguntas-sem-resposta', '/api/v1/perguntas-sem-resposta/ingestao'], authentication_required: true, service_key: true },
+      ),
+      endpoint(
+        'GET',
         '/faq.json',
         null,
         'Public FAQ JSON; no API key required. Also available as /api/faq and /api/v1/faq, and via /faq with Accept: application/json or ?formato=json. Supports ?site=blog or ?site=aidehandle; each question has destino (blog, aidehandle or ambos). Responses include an ETag and Cache-Control: public, max-age=300.',
@@ -259,7 +296,7 @@ export function gerarGuiaApi() {
         { status: 400, code: 'json_vazio', meaning: 'Request body is empty.' },
         { status: 400, code: 'json_invalido', meaning: 'Request body is not valid JSON or not a JSON object.' },
         { status: 400, code: 'filtro_invalido', meaning: 'Query status filter value is not recognized.' },
-        { status: 401, code: 'chave_ausente', meaning: 'No API key was sent.' },
+        { status: 401, code: 'chave_ausente', meaning: 'No API key was sent (or no service key on service routes).' },
         { status: 401, code: 'chave_invalida', meaning: 'The key is unknown or revoked.' },
         { status: 403, code: 'permissao_negada', meaning: 'The key lacks the required permission or the assistant is not currently a moderator.' },
         { status: 404, code: 'artigo_nao_encontrado', meaning: 'Article does not exist or belongs to another assistant.' },
@@ -304,6 +341,8 @@ export function gerarGuiaApi() {
         stored_max_height_px: 720,
         stored_format: 'JPEG quality 84 for opaque images, or compressed PNG when transparency is needed',
       },
+      full_base: 'No pagination: GET /api/v1/base returns all AideHandle FAQ items, all published articles with incluir_no_chat on, and all similar words; versao changes whenever any of these three parts changes.',
+      unanswered_queue: 'Question text up to 500 characters; origin must be aidehandle; request bodies larger than 1 MB receive 413 corpo_grande; nothing is stored when validation fails.',
       note: 'Limits are configured by the blog owner and may be higher or lower than the defaults shown. A 429 response is explicit and never silently drops a valid write.',
     },
     moderation_model: {

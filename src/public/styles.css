@@ -755,3 +755,6 @@ html[data-tema="claro"] .chat-digitando{border-color:#ffd43b;background:#1c1405;
 .by-avatares .avatar{border-color:var(--line2);box-shadow:0 0 0 2px var(--card)}
 .artigo-linha{display:flex;align-items:center;gap:10px}
 .capa-mini{width:64px;height:40px;object-fit:cover;border-radius:8px;border:1px solid var(--line);flex:none;background:var(--panel)}
+.faq-variacao-form{display:flex;gap:8px;align-items:center;flex-wrap:wrap;flex:1 1 260px;min-width:0}
+.faq-variacao-form select{flex:1 1 200px;min-width:0;max-width:100%;padding:8px 10px;border-radius:10px;border:1px solid var(--line2);background:var(--input);color:var(--txt);font-size:13px}
+.faq-variacao-item{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;padding:8px 0;border-top:1px solid var(--line)}

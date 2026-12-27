@@ -25,6 +25,51 @@ A capa do artigo pode ser enviada como arquivo (`multipart/form-data`, campo `ca
 
 Toda criação entra como **rascunho**. Nada aparece no site público antes de o dono aprovar no painel. A aprovação publica na hora ou agenda por data e hora. Depois de publicado, o artigo ainda pode ser editado; a edição grava a marca de atualizado.
 
+## Chaves de serviço (AideHandle)
+
+A base completa e a fila de perguntas sem resposta usam uma **chave de serviço** própria, separada das chaves de assistente, gerada pelo dono em `/painel/chaves` na seção **Chaves de serviço (AideHandle)** e entregue por caminho seguro. Ela não publica artigos e não é aceita nas rotas de assistente; chave de assistente também é recusada nessas duas rotas. Sem chave ou com chave inválida/revogada a resposta é `401 chave_ausente` ou `401 chave_invalida`, sem dados; chave de assistente recebe `403 permissao_negada`. Revogar no painel corta o acesso na hora.
+
+### `GET /api/v1/base`
+
+Aliases: `/api/base`, `/api/v1/base-completa`, `/api/base-completa`, `/api/v1/base-conhecimento`, `/api/base-conhecimento`, `/api/v1/conhecimento`, `/api/conhecimento`. Exige chave de serviço com `base:ler`. Devolve a base completa do chat para o AideHandle:
+
+```json
+{
+  "site": "aidehandle",
+  "versao": "sha256-hex",
+  "base": {
+    "qa": [{ "id": "faq-12", "question": "O que é IA?", "aliases": [], "keywords": [], "answer": "...", "topic": "...", "links": [] }],
+    "documents": [{ "id": "artigo-13", "title": "...", "aliases": [], "keywords": [], "text": "..." }],
+    "sinonimos": [{ "id": 1, "sinonimo": "robo", "termo": "assistente" }]
+  },
+  "qa": ["..."],
+  "documents": ["..."],
+  "sinonimos": ["..."]
+}
+```
+
+- `qa` traz as perguntas do FAQ publicadas com destino `aidehandle` ou `ambos`, com `{site}` preenchido como `AideHandle` e as variações cadastradas incluídas em `aliases`; o mesmo vale para o chat do blog (`/chat`) com as perguntas de destino `blog`/`ambos`, onde as variações também valem.
+- `documents` traz os artigos publicados com `incluir_no_chat` ligado.
+- `sinonimos` traz a lista `chat_sinonimos` inteira.
+- `versao` é um SHA-256 sobre FAQ do AideHandle (com variações), artigos incluídos e sinônimos. Qualquer mudança em uma dessas partes muda `versao`; mudanças fora delas não mudam. O `/faq.json` continua com o `versao` só do FAQ (`versaoBaseFaq`) para não quebrar seus consumidores atuais; a base completa tem marcador próprio.
+- Cache: `Cache-Control: private, no-store` e `Vary: Authorization`.
+
+### `POST /api/v1/perguntas-sem-resposta`
+
+Aliases: `/api/perguntas-sem-resposta`, `/api/v1/fila-perguntas`, `/api/fila-perguntas`, `/api/v1/fila/perguntas-sem-resposta`, `/api/v1/fila-perguntas-sem-resposta`, `/api/v1/base/perguntas-sem-resposta`, `/api/v1/perguntas-sem-resposta/ingestao`. Exige chave de serviço com `fila:escrever`. Envia uma pergunta já redigida pelo AideHandle para a **mesma fila única** `chat_perguntas_sem_resposta` acompanhada no painel, com origem `aidehandle`, só o texto da pergunta (sem identidade do visitante), retenção padrão de 90 dias e agrupamento de variações.
+
+```json
+{ "pergunta": "Como faço para conectar meu assistente?", "origem": "aidehandle" }
+```
+
+- `pergunta` é obrigatória, texto de até 500 caracteres; vazia, não textual ou maior que 500 recebe `422 dados_invalidos` em `erro.campos.pergunta` e nada é guardado.
+- `origem` pode ser omitida (padrão `aidehandle`) ou enviada como `aidehandle`; outra origem recebe `422 dados_invalidos` em `erro.campos.origem`.
+- Campos extras (como identidade de visitante) são recusados em `erro.campos.<campo>` e nada é guardado.
+- Sucesso: `201` com `{ "ok": true, "pergunta": { "id", "pergunta", "origem": "aidehandle", "criado_em", "revisado_em": null }, "retencao_dias": 90, "mensagem": "..." }`.
+- Corpo maior que 1 MB recebe `413 corpo_grande`; JSON vazio/inválido recebe `400 json_vazio`/`400 json_invalido`.
+
+No painel, cada pergunta sem resposta tem a ação **“É variação de…”** ao lado de **“Já revisada (limpar)”**: o dono escolhe a pergunta do FAQ que já responde a redação, ela entra em `aliases` dessa pergunta (sem duplicar a resposta), o item sai da fila como revisado e a variação aparece na página da pergunta do FAQ, podendo ser removida com confirmação nomeando a redação. Adicionar ou remover variação muda o `versao` da base completa.
+
 ## FAQ público (sem chave)
 
 `GET /faq.json` devolve o FAQ publicado em JSON, sem autenticação e sem dados de usuário. Aliases: `GET /api/faq`, `GET /api/v1/faq`, `GET /faq?formato=json` e `GET /faq` com `Accept: application/json`.

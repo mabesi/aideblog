@@ -597,8 +597,19 @@ export function renderPainelArtigoEdicao(ctx, { artigo, categorias, assistentes,
   });
 }
 
-export function renderPainelChaves(ctx, { chaves, assistentes, erros = {}, valores = {}, chaveCriada = null }) {
+export function renderPainelChaves(ctx, {
+  chaves,
+  assistentes,
+  erros = {},
+  valores = {},
+  chaveCriada = null,
+  chavesServico = [],
+  errosServico = {},
+  valoresServico = {},
+  chaveServicoCriada = null,
+}) {
   const v = { nome: '', assistente_id: '', permissoes: [], ...valores };
+  const vs = { nome: '', ...valoresServico };
   const optsAssistentes = `<option value="">Escolha um assistente</option>${assistentes
     .map((a) => `<option value="${a.id}"${Number(v.assistente_id) === Number(a.id) ? ' selected' : ''}>${esc(a.handle)} · ${esc(a.nome)}${a.dono_handle ? ` · responsável ${esc(a.dono_handle)}` : ''}</option>`)
     .join('')}`;
@@ -630,6 +641,29 @@ export function renderPainelChaves(ctx, { chaves, assistentes, erros = {}, valor
         <p>Copie agora: a chave completa não aparece de novo. o painel guarda só o prefixo e o hash.</p>
         <code id="chave-completa">${esc(chaveCriada.chave)}</code>
         <p class="dica">Prefixo ${esc(chaveCriada.registro.prefixo)} · assistente ${esc(chaveCriada.registro.assistente_handle)} · dono ${esc(chaveCriada.registro.dono_handle)}</p>
+      </div>`
+    : '';
+  const linhasServico = chavesServico
+    .map(
+      (k) => `<tr>
+        <td><b>${esc(k.nome)}</b><br><code>${esc(k.prefixo)}…</code></td>
+        <td>${k.permissoes.map((p) => `<code>${esc(p)}</code>`).join(' ')}</td>
+        <td>${dataHoraPainel(k.criado_em)}${k.ultimo_uso_em ? `<br><small class="muted">Último uso: ${dataHoraPainel(k.ultimo_uso_em)}</small>` : ''}</td>
+        <td>${k.revogada
+          ? `<span class="status status-recusado">Revogada</span><br><small class="muted">${dataHoraPainel(k.revogada_em)}</small>`
+          : `<form method="post" action="/painel/chaves/servico/${k.id}/revogar" data-confirm="Revogar a chave de serviço “${esc(k.nome)}”? A base completa e a fila deixam de aceitar essa chave na hora.">
+              <input type="hidden" name="_csrf" value="${esc(ctx.csrf)}">
+              <button class="btn btn-pequeno btn-perigo" type="submit">Revogar</button>
+            </form>`}</td>
+      </tr>`,
+    )
+    .join('');
+  const reveladaServico = chaveServicoCriada
+    ? `<div class="chave-revelada" role="status">
+        <h2>Chave de serviço “${esc(chaveServicoCriada.registro.nome)}” criada</h2>
+        <p>Copie agora e entregue por caminho seguro ao AideHandle: a chave completa não aparece de novo. O painel guarda só o prefixo e o hash.</p>
+        <code id="chave-servico-completa">${esc(chaveServicoCriada.chave)}</code>
+        <p class="dica">Prefixo ${esc(chaveServicoCriada.registro.prefixo)} · permissões ${esc(chaveServicoCriada.registro.permissoes.join(', '))}</p>
       </div>`
     : '';
 
@@ -665,12 +699,34 @@ export function renderPainelChaves(ctx, { chaves, assistentes, erros = {}, valor
         <thead><tr><th>Chave</th><th>Assistente</th><th>Dono</th><th>Permissões</th><th>Criada em</th><th>Situação</th></tr></thead>
         <tbody>${linhas || '<tr><td colspan="6">Nenhuma chave criada ainda.</td></tr>'}</tbody>
       </table>
+    </div>
+    ${reveladaServico}
+    <div class="bloco-form">
+      <h2>Chaves de serviço (AideHandle)</h2>
+      <p class="dica">Chave dedicada para a base completa (<code>GET /api/v1/base</code>) e para a fila de perguntas sem resposta (<code>POST /api/v1/perguntas-sem-resposta</code>). Ela é separada das chaves de assistente, não vale para publicar artigos e pode ser revogada na hora. Entregue a chave completa por caminho seguro; ela não aparece de novo.</p>
+      ${resumoErros(errosServico)}
+      <form method="post" action="/painel/chaves/servico" novalidate>
+        <input type="hidden" name="_csrf" value="${esc(ctx.csrf)}">
+        <div class="campo">
+          <label for="chave-servico-nome">Nome da chave de serviço</label>
+          <input id="chave-servico-nome" type="text" name="nome" value="${esc(vs.nome || '')}" placeholder="Ex.: AideHandle produção"${attrsCampo(errosServico, 'nome')}>
+          ${erroDoCampo(errosServico, 'nome')}
+        </div>
+        <p class="dica">Permissões concedidas: <code>base:ler</code> e <code>fila:escrever</code>.</p>
+        <button class="btn" type="submit">Criar chave de serviço</button>
+      </form>
+    </div>
+    <div class="tabela-wrap">
+      <table class="tabela">
+        <thead><tr><th>Chave de serviço</th><th>Permissões</th><th>Criada em</th><th>Situação</th></tr></thead>
+        <tbody>${linhasServico || '<tr><td colspan="4">Nenhuma chave de serviço criada ainda.</td></tr>'}</tbody>
+      </table>
     </div>`;
 
   return painelBase(ctx, {
     secao: 'chaves',
     titulo: 'Chaves de API',
-    dica: 'Cada serviço recebe uma chave própria, com permissão por escopo e revogação imediata.',
+    dica: 'Cada serviço recebe uma chave própria, com permissão por escopo e revogação imediata. As chaves de serviço do AideHandle ficam separadas das chaves de assistente.',
     conteudo,
   });
 }
@@ -1691,6 +1747,7 @@ export function renderPainelFaq(
                   <input type="hidden" name="ids" value="${esc(item.ids.join(','))}">
                   <button class="btn btn-pequeno btn-sec" type="submit">Já revisada (limpar)</button>
                 </form>
+                ${formVariacaoFaq(ctx, item, perguntasFaq)}
                 <form method="post" action="/painel/faq/sem-resposta/excluir" class="faq-admin-excluir" data-confirm="Excluir a pergunta sem resposta “${esc(item.pergunta)}”${item.ids.length > 1 ? ` e mais ${item.ids.length - 1} ${item.ids.length - 1 === 1 ? 'variação' : 'variações'}` : ''}? Não é possível desfazer.">
                   ${csrf}
                   <input type="hidden" name="ids" value="${esc(item.ids.join(','))}">
@@ -1898,6 +1955,7 @@ export function renderPainelFaqCms(ctx, {
   filtroCategoriaId = '',
   filtroGrupoId = '',
   gruposFiltro = null,
+  perguntasFaq = [],
 } = {}) {
   const err = erroFormulario || null;
   const csrf = ctx.csrf;
@@ -2038,8 +2096,23 @@ export function renderPainelFaqPerguntaDetalhe(ctx, {
   categorias = [],
   erros = {},
   valores = null,
+  variacoes = [],
 } = {}) {
   const p = valores || pergunta;
+  const linhasVariacoes = variacoes
+    .map((v) => `<div class="faq-variacao-item">
+      <span>“${esc(v.alias)}”</span>
+      <form method="post" action="/painel/faq/perguntas/${pergunta.id}/variacoes/${v.id}/excluir" data-confirm="Excluir a variação “${esc(v.alias)}” da pergunta #${pergunta.id}? Não é possível desfazer; a pergunta original continua no FAQ.">
+        <input type="hidden" name="_csrf" value="${esc(ctx.csrf)}">
+        <button class="btn btn-pequeno btn-perigo" type="submit">Excluir variação</button>
+      </form>
+    </div>`)
+    .join('');
+  const blocoVariacoes = `<h2 class="sec">Variações da pergunta (${variacoes.length})</h2>
+    <div class="bloco-form">
+      <p class="dica">Cada variação é outra redação que recebe a mesma resposta desta pergunta no chat. Editar a resposta acima atualiza todas; remover uma variação apaga somente aquela redação.</p>
+      ${linhasVariacoes || '<p class="muted">Nenhuma variação vinculada ainda. Use “É variação de…” na fila de perguntas sem resposta.</p>'}
+    </div>`;
   const sugestoes = [...new Set(Object.values(SUBCATEGORIAS_FAQ_AB039).flat())]
     .sort((a, b) => a.localeCompare(b, 'pt-BR'))
     .map((nome) => `<option value="${esc(nome)}"></option>`)
@@ -2059,7 +2132,8 @@ export function renderPainelFaqPerguntaDetalhe(ctx, {
           <input type="hidden" name="_csrf" value="${esc(ctx.csrf)}">
           <button class="btn btn-pequeno btn-perigo" type="submit">Excluir pergunta</button>
         </form>
-      </div>`,
+      </div>
+      ${blocoVariacoes}`,
   });
 }
 
@@ -2240,10 +2314,29 @@ export function renderPainelFaqSinonimoDetalhe(ctx, {
   });
 }
 
+function formVariacaoFaq(ctx, item, perguntasFaq = []) {
+  const csrf = `<input type="hidden" name="_csrf" value="${esc(ctx.csrf)}">`;
+  const selectId = `variacao-pergunta-${item.ids[0]}`;
+  const opcoes = perguntasFaq
+    .map((p) => `<option value="${p.id}">#${p.id} — ${esc(p.pergunta)}${p.grupo_nome ? ` (${esc(p.grupo_nome)})` : ''}</option>`)
+    .join('');
+  return `<form method="post" action="/painel/faq/sem-resposta/variacao" class="faq-variacao-form">
+    ${csrf}
+    <input type="hidden" name="ids" value="${esc(item.ids.join(','))}">
+    <label class="sr-only" for="${selectId}">Pergunta do FAQ que já responde a redação “${esc(item.pergunta)}”</label>
+    <select id="${selectId}" name="pergunta_id" required${perguntasFaq.length === 0 ? ' disabled' : ''}>
+      <option value="">É variação de…</option>
+      ${opcoes}
+    </select>
+    <button class="btn btn-pequeno btn-sec" type="submit"${perguntasFaq.length === 0 ? ' disabled' : ''}>É variação de…</button>
+  </form>`;
+}
+
 export function renderPainelFaqSemRespostaLista(ctx, {
   semResposta = [],
   paginacao = null,
   retencaoDias = 90,
+  perguntasFaq = [],
 } = {}) {
   const csrf = `<input type="hidden" name="_csrf" value="${esc(ctx.csrf)}">`;
   const conteudo = `<p class="muted"><a class="link-ouro" href="/painel/faq">← Voltar para FAQ</a></p>
@@ -2265,6 +2358,7 @@ export function renderPainelFaqSemRespostaLista(ctx, {
                   <input type="hidden" name="ids" value="${esc(item.ids.join(','))}">
                   <button class="btn btn-pequeno btn-sec" type="submit">Já revisada (limpar)</button>
                 </form>
+                ${formVariacaoFaq(ctx, item, perguntasFaq)}
                 <form method="post" action="/painel/faq/sem-resposta/excluir" class="faq-admin-excluir" data-confirm="Excluir a pergunta sem resposta “${esc(item.pergunta)}”${item.ids.length > 1 ? ` e mais ${item.ids.length - 1} ${item.ids.length - 1 === 1 ? 'variação' : 'variações'}` : ''}? Não é possível desfazer.">
                   ${csrf}
                   <input type="hidden" name="ids" value="${esc(item.ids.join(','))}">
