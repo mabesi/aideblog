@@ -292,7 +292,7 @@ export function atualizarGrupoFaq(db, id, dados = {}, { agora = new Date() } = {
 
 export function excluirGrupoFaq(db, id) {
   const atual = db.prepare('SELECT * FROM faq_grupos WHERE id = ?').get(id);
-  if (!atual) return { erro: 'Grupo de FAQ não encontrado.', excluido: false };
+  if (!atual) return { erro: `Grupo de FAQ #${id} não encontrado para excluir; nada foi removido.`, excluido: false };
   db.prepare('DELETE FROM faq_grupos WHERE id = ?').run(id);
   return { erro: null, excluido: true, grupo: atual };
 }
@@ -440,7 +440,7 @@ export function atualizarPerguntaFaq(db, id, dados = {}, { agora = new Date() } 
 
 export function excluirPerguntaFaq(db, id) {
   const atual = db.prepare('SELECT * FROM faq_perguntas WHERE id = ?').get(id);
-  if (!atual) return { erro: 'Pergunta de FAQ não encontrada.', excluido: false };
+  if (!atual) return { erro: `Pergunta de FAQ #${id} não encontrada para excluir; nada foi removido.`, excluido: false };
   db.prepare('DELETE FROM faq_perguntas WHERE id = ?').run(id);
   return { erro: null, excluido: true, pergunta: atual };
 }

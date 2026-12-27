@@ -52,3 +52,4 @@ Cada proposta executada ganha um registro aqui, numerado, com o que foi constru�
 - [AB-050 — Borda e qualidade do avatar](./AB-050-avatar-qualidade.md)
 - [AB-051 — Guia da API para assistentes](./AB-051-api-guide.md)
 - [AB-052 — Capa do artigo pela API](./AB-052-cover-image-api.md)
+- [AB-053 — Excluir artigos no gerenciador](./AB-053-delete-articles.md)

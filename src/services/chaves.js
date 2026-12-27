@@ -122,8 +122,8 @@ export function chaveTemPermissao(chave, permissao) {
 
 export function revogarChave(db, id, agora = new Date()) {
   const chave = db.prepare('SELECT * FROM api_chaves WHERE id = ?').get(id);
-  if (!chave) return { erro: 'Chave de API não encontrada.' };
-  if (chave.revogada_em) return { erro: 'Esta chave de API já foi revogada.' };
+  if (!chave) return { erro: `Chave de API #${id} não encontrada para revogar; nada foi alterado.`, chave: null };
+  if (chave.revogada_em) return { erro: `A chave “${chave.nome}” já foi revogada em ${chave.revogada_em}; nada foi alterado.`, chave };
   db.prepare('UPDATE api_chaves SET revogada_em = ? WHERE id = ?').run(agora.toISOString(), id);
-  return { erro: null };
+  return { erro: null, chave };
 }

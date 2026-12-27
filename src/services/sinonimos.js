@@ -100,7 +100,7 @@ export function atualizarSinonimoChat(db, id, dados = {}, { agora = new Date() }
 
 export function excluirSinonimoChat(db, id) {
   const atual = db.prepare('SELECT * FROM chat_sinonimos WHERE id = ?').get(id);
-  if (!atual) return { erro: 'Vínculo de palavra semelhante não encontrado.', excluido: false };
+  if (!atual) return { erro: `Vínculo de palavra semelhante #${id} não encontrado para excluir; nada foi removido.`, excluido: false };
   db.prepare('DELETE FROM chat_sinonimos WHERE id = ?').run(id);
   return { erro: null, excluido: true, sinonimo: atual };
 }

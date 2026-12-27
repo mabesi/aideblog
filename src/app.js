@@ -25,6 +25,7 @@ import {
   publicarAgendados, listarPublicos, obterPublicoPorSlug, listarArquivo,
   listarRelacionados, artigosVizinhos, registrarVisualizacao, validarDadosArtigo,
   criarArtigoRascunho, atualizarArtigo, aprovarArtigo, recusarArtigo, definirDestaque,
+  excluirArtigo,
 } from './services/artigos.js';
 import { renderLayout, paginaErroHtml } from './views/layout.js';
 import { renderHome } from './views/home.js';
@@ -1109,7 +1110,7 @@ async function rotaPainelFaqPerguntaExcluir(ctx, id) {
   if (!exigirCsrf(ctx, params)) return;
   const resultado = excluirPerguntaFaq(ctx.db, Number(id));
   if (resultado.erro) definirFlash(ctx.res, 'erro', resultado.erro, ctx.config);
-  else definirFlash(ctx.res, 'ok', `Pergunta #${resultado.pergunta.id} excluída.`, ctx.config);
+  else definirFlash(ctx.res, 'ok', `Pergunta #${resultado.pergunta.id} excluída (“${resultado.pergunta.pergunta}”).`, ctx.config);
   redirecionar(ctx.res, '/painel/faq', 303);
 }
 
@@ -1117,18 +1118,30 @@ async function rotaPainelFaqSemRespostaRevisar(ctx) {
   const params = await lerFormulario(ctx.req);
   if (!exigirCsrf(ctx, params)) return;
   const ids = parsearIdsPerguntasSemResposta(params.get('ids'));
+  let selecionadas = [];
+  if (ids.length > 0) {
+    const marcadores = ids.map(() => '?').join(', ');
+    selecionadas = ctx.db
+      .prepare(`SELECT id, pergunta FROM chat_perguntas_sem_resposta WHERE id IN (${marcadores}) ORDER BY id ASC`)
+      .all(...ids);
+  }
   const retencaoDias = ctx.config.chatRetencaoPerguntasDias || 90;
   const marcadas = marcarPerguntasSemRespostaRevisadasChat(ctx.db, ids, { agora: ctx.agora() });
   const limpas = limparPerguntasSemRespostaChat(ctx.db, { agora: ctx.agora(), retencaoDias });
   if (marcadas > 0 || limpas > 0) {
+    const total = Math.max(marcadas, limpas);
+    const primeira = selecionadas[0]?.pergunta;
+    const detalhe = primeira
+      ? ` (“${primeira}”${selecionadas.length > 1 ? ` e mais ${selecionadas.length - 1} ${selecionadas.length - 1 === 1 ? 'variação' : 'variações'}` : ''})`
+      : '';
     definirFlash(
       ctx.res,
       'ok',
-      `${Math.max(marcadas, limpas)} ${Math.max(marcadas, limpas) === 1 ? 'pergunta revisada foi limpa' : 'perguntas revisadas foram limpas'}.`,
+      `${total} ${total === 1 ? 'pergunta revisada foi limpa' : 'perguntas revisadas foram limpas'}${detalhe}.`,
       ctx.config,
     );
   } else {
-    definirFlash(ctx.res, 'info', 'Nenhuma pergunta sem resposta para limpar.', ctx.config);
+    definirFlash(ctx.res, 'info', 'Nenhuma pergunta sem resposta foi revisada ou limpa.', ctx.config);
   }
   redirecionar(ctx.res, '/painel/faq/sem-resposta', 303);
 }
@@ -1137,16 +1150,30 @@ async function rotaPainelFaqSemRespostaExcluir(ctx) {
   const params = await lerFormulario(ctx.req);
   if (!exigirCsrf(ctx, params)) return;
   const ids = parsearIdsPerguntasSemResposta(params.get('ids'));
+  let selecionadas = [];
+  if (ids.length > 0) {
+    const marcadores = ids.map(() => '?').join(', ');
+    selecionadas = ctx.db
+      .prepare(`SELECT id, pergunta FROM chat_perguntas_sem_resposta WHERE id IN (${marcadores}) ORDER BY id ASC`)
+      .all(...ids);
+  }
   const excluidas = excluirPerguntasSemRespostaChat(ctx.db, ids);
   if (excluidas > 0) {
+    const primeira = selecionadas[0]?.pergunta || 'pergunta sem resposta';
+    const restantes = excluidas - 1;
+    const mensagem = excluidas === 1
+      ? `Pergunta sem resposta “${primeira}” excluída.`
+      : `Perguntas sem resposta excluídas: “${primeira}” e mais ${restantes} ${restantes === 1 ? 'variação' : 'variações'}.`;
+    definirFlash(ctx.res, 'ok', mensagem, ctx.config);
+  } else {
     definirFlash(
       ctx.res,
-      'ok',
-      `${excluidas} ${excluidas === 1 ? 'pergunta sem resposta excluída' : 'perguntas sem resposta excluídas'}.`,
+      'info',
+      ids.length > 0
+        ? 'Nenhuma pergunta sem resposta foi excluída: os itens selecionados não existiam mais.'
+        : 'Nenhuma pergunta sem resposta foi excluída: nenhum item foi selecionado.',
       ctx.config,
     );
-  } else {
-    definirFlash(ctx.res, 'info', 'Nenhuma pergunta sem resposta para excluir.', ctx.config);
   }
   redirecionar(ctx.res, '/painel/faq/sem-resposta', 303);
 }
@@ -1540,6 +1567,22 @@ function rotaRobots(ctx) {
   enviarTexto(ctx.res, 200, texto, 'text/plain; charset=utf-8');
 }
 
+function voltarArtigosSeguro(valor) {
+  const bruto = String(valor ?? '').trim();
+  if (!bruto) return '/painel/artigos';
+  const [base, query = ''] = bruto.split('?');
+  if (base !== '/painel/artigos') return '/painel/artigos';
+  const entrada = new URLSearchParams(query);
+  const permitidos = ['status', 'categoria_id', 'categoria', 'tag', 'q', 'assistente_id', 'dono_id', 'pagina'];
+  const saida = new URLSearchParams();
+  for (const chave of permitidos) {
+    const valorCampo = entrada.get(chave);
+    if (valorCampo !== null && valorCampo !== '') saida.set(chave, valorCampo);
+  }
+  const busca = saida.toString();
+  return busca ? `/painel/artigos?${busca}` : '/painel/artigos';
+}
+
 function rotaPainelArtigosGet(ctx) {
   const statusBruto = String(ctx.url.searchParams.get('status') || '').trim();
   const statusValidos = ['rascunho', 'agendado', 'publicado', 'recusado'];
@@ -1727,6 +1770,35 @@ async function rotaPainelArtigoDestaque(ctx, id) {
     );
   }
   const voltar = params.get('voltar') === 'destaques' ? '/painel/destaques' : '/painel/artigos';
+  redirecionar(ctx.res, voltar, 303);
+}
+
+async function rotaPainelArtigoExcluir(ctx, id) {
+  const params = await lerFormulario(ctx.req);
+  if (!exigirCsrf(ctx, params)) return;
+  const resultado = excluirArtigo(ctx.db, Number(id));
+  const voltar = voltarArtigosSeguro(params.get('voltar'));
+  if (!resultado.ok) {
+    definirFlash(ctx.res, 'erro', resultado.erro, ctx.config);
+    redirecionar(ctx.res, voltar, 303);
+    return;
+  }
+  const r = resultado.removidos;
+  const comentariosTexto = r.comentarios === 0
+    ? 'nenhum comentário'
+    : `${r.comentarios} ${r.comentarios === 1 ? 'comentário' : 'comentários'}`;
+  const tagsTexto = r.tags === 0
+    ? 'nenhum vínculo de tags'
+    : `${r.tags} ${r.tags === 1 ? 'vínculo de tags' : 'vínculos de tags'}`;
+  let capaTexto = 'O artigo não tinha capa armazenada no blog.';
+  if (r.capaRemovida) capaTexto = 'Capa armazenada removida.';
+  else if (r.capaAusente) capaTexto = 'A capa armazenada já não existia; nada foi removido nela.';
+  definirFlash(
+    ctx.res,
+    'ok',
+    `Artigo “${resultado.artigo.titulo}” (#${resultado.artigo.id}) excluído com ${comentariosTexto} e ${tagsTexto}. ${capaTexto}`,
+    ctx.config,
+  );
   redirecionar(ctx.res, voltar, 303);
 }
 
@@ -1969,8 +2041,12 @@ async function rotaPainelUsuarioAvatarPost(ctx, id, { destino = null } = {}) {
   }
   let ok = true;
   let erros = {};
+  let mensagemAvatar = `Avatar de ${usuario.handle} atualizado.`;
   if (String(params.get('remover') || '') === '1') {
-    removerAvatar(ctx.db, 'usuario', usuario.id);
+    const removido = removerAvatar(ctx.db, 'usuario', usuario.id);
+    mensagemAvatar = removido
+      ? `Avatar de ${usuario.handle} removido.`
+      : `Avatar de ${usuario.handle} não estava cadastrado; nada foi removido.`;
   } else {
     const resultado = await salvarAvatar(ctx.db, 'usuario', usuario.id, arquivos.avatar, { agora: ctx.agora() });
     ok = resultado.ok;
@@ -1980,7 +2056,7 @@ async function rotaPainelUsuarioAvatarPost(ctx, id, { destino = null } = {}) {
     rotaPainelUsuarioDetalheGet(ctx, usuario.id, { status: 422, errosAvatar: erros });
     return;
   }
-  definirFlash(ctx.res, 'ok', 'Avatar atualizado.', ctx.config);
+  definirFlash(ctx.res, 'ok', mensagemAvatar, ctx.config);
   redirecionar(ctx.res, destino || `/painel/usuarios/${usuario.id}`, 303);
 }
 
@@ -2165,8 +2241,15 @@ async function rotaPainelPerfilAvatarPost(ctx) {
   const { params, arquivos } = await lerFormularioComArquivos(ctx.req, { limite: 20 * 1024 * 1024 });
   if (!exigirCsrf(ctx, params)) return;
   if (String(params.get('remover') || '') === '1') {
-    removerAvatar(ctx.db, 'usuario', ctx.usuario.id);
-    definirFlash(ctx.res, 'ok', 'Avatar removido.', ctx.config);
+    const removido = removerAvatar(ctx.db, 'usuario', ctx.usuario.id);
+    definirFlash(
+      ctx.res,
+      'ok',
+      removido
+        ? `Avatar de ${ctx.usuario.handle} removido.`
+        : `Avatar de ${ctx.usuario.handle} não estava cadastrado; nada foi removido.`,
+      ctx.config,
+    );
     redirecionar(ctx.res, '/painel/perfil', 303);
     return;
   }
@@ -2233,8 +2316,15 @@ async function rotaPainelPerfilAssistenteAvatarPost(ctx, id) {
   const voltarBruto = String(params.get('voltar') || '/painel/perfil');
   const voltar = /^\/painel\/(perfil|usuarios\/\d+)$/.test(voltarBruto) ? voltarBruto : '/painel/perfil';
   if (String(params.get('remover') || '') === '1') {
-    removerAvatar(ctx.db, 'assistente', assistente.id);
-    definirFlash(ctx.res, 'ok', `Avatar de ${assistente.handle} removido.`, ctx.config);
+    const removido = removerAvatar(ctx.db, 'assistente', assistente.id);
+    definirFlash(
+      ctx.res,
+      'ok',
+      removido
+        ? `Avatar de ${assistente.handle} removido.`
+        : `Avatar de ${assistente.handle} não estava cadastrado; nada foi removido.`,
+      ctx.config,
+    );
     redirecionar(ctx.res, voltar, 303);
     return;
   }
@@ -2303,7 +2393,7 @@ async function rotaPainelChaveRevogar(ctx, id) {
   if (!exigirCsrf(ctx, params)) return;
   const resultado = revogarChave(ctx.db, Number(id), ctx.agora());
   if (resultado.erro) definirFlash(ctx.res, 'erro', resultado.erro, ctx.config);
-  else definirFlash(ctx.res, 'ok', 'Chave de API revogada. Novas requisições com ela serão recusadas.', ctx.config);
+  else definirFlash(ctx.res, 'ok', `Chave “${resultado.chave.nome}” revogada. Novas requisições com ela serão recusadas.`, ctx.config);
   redirecionar(ctx.res, '/painel/chaves', 303);
 }
 
@@ -2477,6 +2567,11 @@ async function rotear(ctx) {
   if (painelArtigoDestaque && metodo === 'POST') {
     if (!exigirDono(ctx)) return;
     return rotaPainelArtigoDestaque(ctx, painelArtigoDestaque[1]);
+  }
+  const painelArtigoExcluir = caminho.match(/^\/painel\/artigos\/(\d+)\/excluir$/);
+  if (painelArtigoExcluir && metodo === 'POST') {
+    if (!exigirDono(ctx)) return;
+    return rotaPainelArtigoExcluir(ctx, painelArtigoExcluir[1]);
   }
   if (caminho === '/painel/destaques' && metodo === 'GET') {
     if (!exigirDono(ctx)) return;

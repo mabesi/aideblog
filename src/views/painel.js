@@ -268,7 +268,7 @@ export function renderPainelCategoriaDetalhe(ctx, { categoria, erros = {}, valor
           <button class="btn" type="submit">Salvar alterações</button>
         </div>
       </form>
-      <form method="post" action="/painel/categorias/${categoria.id}/excluir" data-confirm="Excluir a categoria ${esc(categoria.nome)}? Isso só funciona se não houver artigos nela." style="margin-top:10px">
+      <form method="post" action="/painel/categorias/${categoria.id}/excluir" data-confirm="Excluir a categoria “${esc(categoria.nome)}”? Só funciona se não houver artigos nem perguntas do FAQ nela; não é possível desfazer." style="margin-top:10px">
         <input type="hidden" name="_csrf" value="${esc(ctx.csrf)}">
         <button class="btn btn-pequeno btn-perigo" type="submit">Excluir categoria</button>
       </form>
@@ -326,7 +326,7 @@ function infoDatasArtigo(artigo) {
   return partes.map((p) => `<small class="muted">${esc(p)}</small>`).join('<br>');
 }
 
-function acoesArtigoAdmin(ctx, artigo) {
+function acoesArtigoAdmin(ctx, artigo, voltar = '/painel/artigos') {
   const csrf = `<input type="hidden" name="_csrf" value="${esc(ctx.csrf)}">`;
   const editar = `<a class="btn btn-pequeno btn-sec" href="/painel/artigos/${artigo.id}/editar">Editar</a>`;
   const ver = artigo.status === 'publicado'
@@ -364,12 +364,18 @@ function acoesArtigoAdmin(ctx, artigo) {
         ${csrf}<button class="btn btn-pequeno btn-sec" type="submit">Publicar agora</button>
       </form>`;
   }
+  const excluir = `<form method="post" action="/painel/artigos/${artigo.id}/excluir" data-confirm="Excluir o artigo “${esc(artigo.titulo)}” (#${artigo.id})? Os comentários e vínculos de tags serão removidos junto com o artigo; não é possível desfazer.">
+      ${csrf}
+      <input type="hidden" name="voltar" value="${esc(voltar)}">
+      <button class="btn btn-pequeno btn-perigo" type="submit">Excluir artigo</button>
+    </form>`;
   return `<div class="acoes">
     ${aprovar}
     ${ver}
     ${destaque}
     ${editar}
     ${recusar}
+    ${excluir}
   </div>`;
 }
 
@@ -449,6 +455,7 @@ export function renderPainelArtigos(ctx, {
       </div>
     </form>`;
 
+  const voltarAtual = `${ctx.url?.pathname || '/painel/artigos'}${ctx.url?.search || ''}`;
   const linhas = artigos
     .map(
       (a) => `<tr>
@@ -464,7 +471,7 @@ export function renderPainelArtigos(ctx, {
           </div>
         </td>
         <td>${badgeStatus(a.status)}<br>${infoDatasArtigo(a)}</td>
-        <td>${acoesArtigoAdmin(ctx, a)}</td>
+        <td>${acoesArtigoAdmin(ctx, a, voltarAtual)}</td>
       </tr>`,
     )
     .join('');
@@ -579,6 +586,12 @@ export function renderPainelArtigoEdicao(ctx, { artigo, categorias, assistentes,
           <button class="btn" type="submit">Salvar artigo</button>
           <a class="btn btn-sec" href="/painel/artigos">Voltar para artigos</a>
         </div>
+      </form>
+      <form method="post" action="/painel/artigos/${artigo.id}/excluir" class="perigo-exclusao-Artigo" data-confirm="Excluir o artigo “${esc(artigo.titulo)}” (#${artigo.id})? Os comentários e vínculos de tags serão removidos junto com o artigo; não é possível desfazer." style="margin-top:18px;padding-top:14px;border-top:1px solid var(--line)">
+        <input type="hidden" name="_csrf" value="${esc(ctx.csrf)}">
+        <input type="hidden" name="voltar" value="${esc(ctx.url?.searchParams?.get('voltar') || '/painel/artigos')}">
+        <p class="dica">Excluir remove o artigo, os comentários e os vínculos de tags. As tags continuam cadastradas.</p>
+        <button class="btn btn-perigo" type="submit">Excluir artigo</button>
       </form>
     </div>`,
   });
@@ -931,7 +944,7 @@ export function renderPainelUsuarioDetalhe(ctx, {
       </div>
       <button class="btn btn-sec" type="submit">Salvar avatar</button>
     </form>
-    ${usuario.avatar_em ? `<form method="post" action="/painel/usuarios/${usuario.id}/avatar" style="margin-top:8px">
+    ${usuario.avatar_em ? `<form method="post" action="/painel/usuarios/${usuario.id}/avatar" style="margin-top:8px" data-confirm="Remover o avatar de ${esc(usuario.handle)}? O perfil passa a mostrar as iniciais; não é possível desfazer.">
       <input type="hidden" name="_csrf" value="${esc(ctx.csrf)}"><input type="hidden" name="remover" value="1">
       <button class="btn btn-pequeno btn-perigo" type="submit">Remover avatar</button>
     </form>` : ''}
@@ -1132,7 +1145,7 @@ export function renderPainelPerfil(
       </div>
       <button class="btn btn-sec" type="submit">Salvar avatar</button>
     </form>
-    ${usuario.avatar_em ? `<form method="post" action="/painel/perfil/avatar" style="margin-top:8px">
+    ${usuario.avatar_em ? `<form method="post" action="/painel/perfil/avatar" style="margin-top:8px" data-confirm="Remover o avatar de ${esc(usuario.handle)}? O perfil passa a mostrar as iniciais; não é possível desfazer.">
       <input type="hidden" name="_csrf" value="${esc(ctx.csrf)}"><input type="hidden" name="remover" value="1">
       <button class="btn btn-pequeno btn-perigo" type="submit">Remover avatar</button>
     </form>` : ''}
@@ -1485,7 +1498,7 @@ export function renderPainelFaq(
                 <button class="btn btn-pequeno" type="submit">Salvar pergunta</button>
               </div>
             </form>
-            <form method="post" action="/painel/faq/perguntas/${p.id}/excluir" class="faq-admin-excluir" data-confirm="Excluir esta pergunta do FAQ?">
+            <form method="post" action="/painel/faq/perguntas/${p.id}/excluir" class="faq-admin-excluir" data-confirm="Excluir a pergunta “${esc(p.pergunta)}” do FAQ? Não é possível desfazer.">
               ${csrf}
               <button class="btn btn-pequeno btn-perigo" type="submit">Excluir pergunta</button>
             </form>
@@ -1538,7 +1551,7 @@ export function renderPainelFaq(
           </div>
           <button class="btn btn-pequeno" type="submit">Salvar grupo</button>
         </form>
-        <form method="post" action="/painel/faq/grupos/${grupo.id}/excluir" class="faq-admin-excluir" data-confirm="Excluir o grupo ${esc(grupo.nome)}? As perguntas dele também serão removidas.">
+        <form method="post" action="/painel/faq/grupos/${grupo.id}/excluir" class="faq-admin-excluir" data-confirm="Excluir o grupo “${esc(grupo.nome)}”? As perguntas dele também serão removidas; não é possível desfazer.">
           ${csrf}
           <button class="btn btn-pequeno btn-perigo" type="submit">Excluir grupo</button>
         </form>
@@ -1624,7 +1637,7 @@ export function renderPainelFaq(
             <button class="btn btn-pequeno btn-sec" type="submit">Salvar vínculo</button>
           </div>
         </form>
-        <form method="post" action="/painel/faq/sinonimos/${item.id}/excluir" class="faq-admin-excluir" data-confirm="Excluir o vínculo “${esc(item.sinonimo)}” → “${esc(item.termo)}”?">
+        <form method="post" action="/painel/faq/sinonimos/${item.id}/excluir" class="faq-admin-excluir" data-confirm="Excluir o vínculo “${esc(item.sinonimo)}” → “${esc(item.termo)}”? Não é possível desfazer.">
           ${csrf}
           <button class="btn btn-pequeno btn-perigo" type="submit">Excluir vínculo</button>
         </form>
@@ -1673,12 +1686,12 @@ export function renderPainelFaq(
                   : ''
               }
               <div class="faq-admin-acoes">
-                <form method="post" action="/painel/faq/sem-resposta/revisar">
+                <form method="post" action="/painel/faq/sem-resposta/revisar" data-confirm="Marcar a pergunta sem resposta “${esc(item.pergunta)}” como revisada e limpar? Não é possível desfazer.">
                   ${csrf}
                   <input type="hidden" name="ids" value="${esc(item.ids.join(','))}">
                   <button class="btn btn-pequeno btn-sec" type="submit">Já revisada (limpar)</button>
                 </form>
-                <form method="post" action="/painel/faq/sem-resposta/excluir" class="faq-admin-excluir" data-confirm="Excluir esta pergunta sem resposta?">
+                <form method="post" action="/painel/faq/sem-resposta/excluir" class="faq-admin-excluir" data-confirm="Excluir a pergunta sem resposta “${esc(item.pergunta)}”${item.ids.length > 1 ? ` e mais ${item.ids.length - 1} ${item.ids.length - 1 === 1 ? 'variação' : 'variações'}` : ''}? Não é possível desfazer.">
                   ${csrf}
                   <input type="hidden" name="ids" value="${esc(item.ids.join(','))}">
                   <button class="btn btn-pequeno btn-perigo" type="submit">Excluir</button>
@@ -1752,7 +1765,7 @@ function blocoSinonimosFaq(ctx, { sinonimos = [], erroFormulario = null } = {}) 
             <button class="btn btn-pequeno btn-sec" type="submit">Salvar vínculo</button>
           </div>
         </form>
-        <form method="post" action="/painel/faq/sinonimos/${item.id}/excluir" class="faq-admin-excluir" data-confirm="Excluir o vínculo “${esc(item.sinonimo)}” → “${esc(item.termo)}”?">
+        <form method="post" action="/painel/faq/sinonimos/${item.id}/excluir" class="faq-admin-excluir" data-confirm="Excluir o vínculo “${esc(item.sinonimo)}” → “${esc(item.termo)}”? Não é possível desfazer.">
           ${csrf}
           <button class="btn btn-pequeno btn-perigo" type="submit">Excluir vínculo</button>
         </form>
@@ -1799,12 +1812,12 @@ function blocoSemRespostaFaq(ctx, { semResposta = [], retencaoDias = 90 } = {}) 
               ? `<details class="faq-variacoes"><summary>Variações (${item.perguntas.length})</summary><ul>${item.perguntas.map((p) => `<li>${esc(p)}</li>`).join('')}</ul></details>`
               : ''}
             <div class="faq-admin-acoes">
-              <form method="post" action="/painel/faq/sem-resposta/revisar">
+              <form method="post" action="/painel/faq/sem-resposta/revisar" data-confirm="Marcar a pergunta sem resposta “${esc(item.pergunta)}” como revisada e limpar? Não é possível desfazer.">
                 ${csrf}
                 <input type="hidden" name="ids" value="${esc(item.ids.join(','))}">
                 <button class="btn btn-pequeno btn-sec" type="submit">Já revisada (limpar)</button>
               </form>
-              <form method="post" action="/painel/faq/sem-resposta/excluir" class="faq-admin-excluir" data-confirm="Excluir esta pergunta sem resposta?">
+              <form method="post" action="/painel/faq/sem-resposta/excluir" class="faq-admin-excluir" data-confirm="Excluir a pergunta sem resposta “${esc(item.pergunta)}”${item.ids.length > 1 ? ` e mais ${item.ids.length - 1} ${item.ids.length - 1 === 1 ? 'variação' : 'variações'}` : ''}? Não é possível desfazer.">
                 ${csrf}
                 <input type="hidden" name="ids" value="${esc(item.ids.join(','))}">
                 <button class="btn btn-pequeno btn-perigo" type="submit">Excluir</button>
@@ -1920,7 +1933,7 @@ export function renderPainelFaqCms(ctx, {
       <td>${esc(p.destino || 'ambos')}</td>
       <td><div class="faq-lista-acoes">
         <a class="btn btn-pequeno btn-sec" href="/painel/faq/perguntas/${p.id}">Editar</a>
-        <form method="post" action="/painel/faq/perguntas/${p.id}/excluir" data-confirm="Excluir a pergunta “${esc(p.pergunta)}”?">
+        <form method="post" action="/painel/faq/perguntas/${p.id}/excluir" data-confirm="Excluir a pergunta “${esc(p.pergunta)}” do FAQ? Não é possível desfazer.">
           <input type="hidden" name="_csrf" value="${esc(csrf)}">
           <button class="btn btn-pequeno btn-perigo" type="submit">Excluir</button>
         </form>
@@ -2042,7 +2055,7 @@ export function renderPainelFaqPerguntaDetalhe(ctx, {
         <form method="post" action="/painel/faq/perguntas/${pergunta.id}" novalidate>
           ${camposPerguntaFaq({ p, idPrefix: `faq-pergunta-${pergunta.id}`, erros, csrf: ctx.csrf, categorias })}
         </form>
-        <form method="post" action="/painel/faq/perguntas/${pergunta.id}/excluir" class="faq-admin-excluir" data-confirm="Excluir esta pergunta do FAQ?">
+        <form method="post" action="/painel/faq/perguntas/${pergunta.id}/excluir" class="faq-admin-excluir" data-confirm="Excluir a pergunta “${esc(p.pergunta)}” do FAQ? Não é possível desfazer.">
           <input type="hidden" name="_csrf" value="${esc(ctx.csrf)}">
           <button class="btn btn-pequeno btn-perigo" type="submit">Excluir pergunta</button>
         </form>
@@ -2111,7 +2124,7 @@ export function renderPainelFaqGrupoDetalhe(ctx, {
           </div>
           <button class="btn btn-pequeno" type="submit">Salvar grupo</button>
         </form>
-        <form method="post" action="/painel/faq/grupos/${grupo.id}/excluir" class="faq-admin-excluir" data-confirm="Excluir o grupo ${esc(grupo.nome)}? As perguntas dele também serão removidas.">
+        <form method="post" action="/painel/faq/grupos/${grupo.id}/excluir" class="faq-admin-excluir" data-confirm="Excluir o grupo “${esc(grupo.nome)}”? As perguntas dele também serão removidas; não é possível desfazer.">
           <input type="hidden" name="_csrf" value="${esc(ctx.csrf)}">
           <button class="btn btn-pequeno btn-perigo" type="submit">Excluir grupo</button>
         </form>
@@ -2219,7 +2232,7 @@ export function renderPainelFaqSinonimoDetalhe(ctx, {
             <button class="btn btn-pequeno btn-sec" type="submit">Salvar vínculo</button>
           </div>
         </form>
-        <form method="post" action="/painel/faq/sinonimos/${sinonimo.id}/excluir" class="faq-admin-excluir" data-confirm="Excluir o vínculo “${esc(sinonimo.sinonimo)}” → “${esc(sinonimo.termo)}”?">
+        <form method="post" action="/painel/faq/sinonimos/${sinonimo.id}/excluir" class="faq-admin-excluir" data-confirm="Excluir o vínculo “${esc(sinonimo.sinonimo)}” → “${esc(sinonimo.termo)}”? Não é possível desfazer.">
           <input type="hidden" name="_csrf" value="${esc(ctx.csrf)}">
           <button class="btn btn-pequeno btn-perigo" type="submit">Excluir vínculo</button>
         </form>
@@ -2247,12 +2260,12 @@ export function renderPainelFaqSemRespostaLista(ctx, {
                 ? `<details class="faq-variacoes"><summary>Variações (${item.perguntas.length})</summary><ul>${item.perguntas.map((p) => `<li>${esc(p)}</li>`).join('')}</ul></details>`
                 : ''}
               <div class="faq-admin-acoes">
-                <form method="post" action="/painel/faq/sem-resposta/revisar">
+                <form method="post" action="/painel/faq/sem-resposta/revisar" data-confirm="Marcar a pergunta sem resposta “${esc(item.pergunta)}” como revisada e limpar? Não é possível desfazer.">
                   ${csrf}
                   <input type="hidden" name="ids" value="${esc(item.ids.join(','))}">
                   <button class="btn btn-pequeno btn-sec" type="submit">Já revisada (limpar)</button>
                 </form>
-                <form method="post" action="/painel/faq/sem-resposta/excluir" class="faq-admin-excluir" data-confirm="Excluir esta pergunta sem resposta?">
+                <form method="post" action="/painel/faq/sem-resposta/excluir" class="faq-admin-excluir" data-confirm="Excluir a pergunta sem resposta “${esc(item.pergunta)}”${item.ids.length > 1 ? ` e mais ${item.ids.length - 1} ${item.ids.length - 1 === 1 ? 'variação' : 'variações'}` : ''}? Não é possível desfazer.">
                   ${csrf}
                   <input type="hidden" name="ids" value="${esc(item.ids.join(','))}">
                   <button class="btn btn-pequeno btn-perigo" type="submit">Excluir</button>

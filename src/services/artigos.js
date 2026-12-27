@@ -564,3 +564,92 @@ export function definirDestaque(db, id, valor, agora = new Date()) {
 export function registrarVisualizacao(db, id) {
   db.prepare("UPDATE artigos SET visualizacoes = visualizacoes + 1 WHERE id = ? AND status = 'publicado'").run(id);
 }
+
+
+export function excluirArtigo(db, id) {
+  const artigoId = Number(id);
+  const artigo = Number.isInteger(artigoId) && artigoId > 0 ? obterArtigoPorId(db, artigoId) : null;
+  if (!artigo) {
+    return { ok: false, erro: `Artigo #${id} não encontrado para excluir; nada foi removido.` };
+  }
+  const titulo = artigo.titulo;
+  const capaArmazenada = Boolean(
+    String(artigo.capa_url || '').startsWith(`/capas/artigos/${artigo.id}`),
+  );
+  const comentariosIds = db
+    .prepare('SELECT id FROM comentarios WHERE artigo_id = ?')
+    .all(artigo.id)
+    .map((linha) => Number(linha.id));
+  const totalComentarios = comentariosIds.length;
+  const totalTags = Number(
+    db.prepare('SELECT COUNT(*) AS n FROM artigo_tags WHERE artigo_id = ?').get(artigo.id).n,
+  );
+  let capaRemovida = false;
+  let capaAusente = false;
+  let etapa = 'localizar os vínculos do artigo';
+  try {
+    db.exec('BEGIN');
+    etapa = 'remover relatos e bloqueios vinculados ao artigo e aos comentários';
+    const inComentarios = comentariosIds.length ? ` OR (alvo_tipo = 'comentario' AND alvo_id IN (${comentariosIds.map(() => '?').join(', ')}))` : '';
+    db.prepare(
+      `UPDATE relatos SET bloqueio_id = NULL
+       WHERE bloqueio_id IN (
+         SELECT id FROM bloqueios
+         WHERE (alvo_tipo = 'artigo' AND alvo_id = ?)${inComentarios}
+       )`,
+    ).run(artigo.id, ...comentariosIds);
+    db.prepare(
+      `DELETE FROM relatos
+       WHERE (alvo_tipo = 'artigo' AND alvo_id = ?)${inComentarios}`,
+    ).run(artigo.id, ...comentariosIds);
+    db.prepare(
+      `DELETE FROM bloqueios
+       WHERE (alvo_tipo = 'artigo' AND alvo_id = ?)${inComentarios}`,
+    ).run(artigo.id, ...comentariosIds);
+
+    etapa = 'remover os comentários do artigo';
+    db.prepare('DELETE FROM comentarios WHERE artigo_id = ?').run(artigo.id);
+
+    etapa = `remover os ${totalTags} ${totalTags === 1 ? 'vínculo' : 'vínculos'} de tags do artigo (as tags continuam cadastradas)`;
+    db.prepare('DELETE FROM artigo_tags WHERE artigo_id = ?').run(artigo.id);
+
+    etapa = 'remover a capa armazenada do artigo';
+    const existiaCapa = Boolean(
+      db.prepare('SELECT 1 AS existe FROM capas_artigos WHERE artigo_id = ?').get(artigo.id),
+    );
+    if (existiaCapa) {
+      const rCapa = db.prepare('DELETE FROM capas_artigos WHERE artigo_id = ?').run(artigo.id);
+      capaRemovida = Number(rCapa.changes || 0) > 0;
+      capaAusente = !capaRemovida;
+    } else {
+      capaAusente = capaArmazenada;
+    }
+
+    etapa = 'remover o artigo';
+    const removidos = db.prepare('DELETE FROM artigos WHERE id = ?').run(artigo.id);
+    if (Number(removidos.changes || 0) === 0) throw new Error('o artigo não existia mais no banco');
+    db.exec('COMMIT');
+  } catch (erro) {
+    try {
+      db.exec('ROLLBACK');
+    } catch {
+      // sem transação aberta para reverter
+    }
+    const motivo = String(erro?.message || 'erro desconhecido').replace(/\.$/, '');
+    return {
+      ok: false,
+      erro: `Não foi possível excluir o artigo “${titulo}” (#${artigo.id}) ao ${etapa}: ${motivo}. Nenhuma alteração foi aplicada.`,
+    };
+  }
+  return {
+    ok: true,
+    erro: null,
+    artigo,
+    removidos: {
+      comentarios: totalComentarios,
+      tags: totalTags,
+      capaRemovida,
+      capaAusente,
+    },
+  };
+}

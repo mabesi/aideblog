@@ -268,12 +268,12 @@ export function resumoExclusaoUsuario(db, id) {
 
 export function excluirUsuario(db, id, { atorUsuarioId = null, agora = new Date() } = {}) {
   const usuario = obterUsuarioPorId(db, id);
-  if (!usuario) return { ok: false, erro: 'Usuário não encontrado.' };
+  if (!usuario) return { ok: false, erro: `Usuário #${id} não encontrado para excluir; nada foi removido.` };
   if (atorUsuarioId !== null && Number(atorUsuarioId) === Number(usuario.id)) {
-    return { ok: false, erro: 'Você não pode excluir a própria conta pelo painel.' };
+    return { ok: false, erro: `Você não pode excluir a própria conta (${usuario.handle}) pelo painel; nada foi removido.` };
   }
   if (usuario.cargo === 'admin' && contarAdmins(db) <= 1) {
-    return { ok: false, erro: 'O blog precisa continuar com pelo menos um admin.' };
+    return { ok: false, erro: `O usuário ${usuario.handle} é o último admin; o blog precisa continuar com pelo menos um admin e nada foi removido.` };
   }
   const assistentes = idsAssistentesDoUsuario(db, usuario.id);
   const removidos = resumoExclusaoUsuario(db, usuario.id);

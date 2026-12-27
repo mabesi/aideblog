@@ -152,7 +152,7 @@ export function atualizarCategoria(db, id, dados = {}) {
 
 export function excluirCategoria(db, id) {
   const atual = obterCategoriaPorId(db, id);
-  if (!atual) return { erro: 'Categoria não encontrada.', excluida: false };
+  if (!atual) return { erro: `Categoria #${id} não encontrada para excluir; nada foi removido.`, excluida: false };
   const total = Number(
     db.prepare('SELECT COUNT(*) AS n FROM artigos WHERE categoria_id = ?').get(id).n,
   );

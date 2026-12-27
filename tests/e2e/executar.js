@@ -413,6 +413,19 @@ async function principal() {
   const rascunhoCapa = await rascunhoCapaResp.json();
   assert.match(rascunhoCapa.artigo.capa_url, /^\/capas\/artigos\/\d+/);
 
+  // AB-053: artigo para exclusão pelo detalhe e pergunta sem resposta para a auditoria das confirmações.
+  const tituloDetalheExcluir = 'Rascunho para excluir no detalhe do painel';
+  const artigoDetalheExcluir = criarArtigoRascunho(
+    amb.db,
+    {
+      titulo: tituloDetalheExcluir,
+      resumo: 'Rascunho que será excluído pela tela de edição.',
+      conteudo: '## Exclusão\n\nTexto do rascunho excluído no detalhe.',
+      categoria: 'guias',
+      tags: ['exclusao'],
+    },
+    { assistenteId: idsAssistentes['~jimmy'], donoId: idsUsuarios['@pliniomabesi'], agora: amb.agora() },
+  ).artigo;
   const navegador = await chromium.launch({ headless: true, executablePath: executavel, args: ['--no-sandbox'] });
   const errosConsole = [];
   const errosPagina = [];
@@ -422,6 +435,19 @@ async function principal() {
   try {
     const contexto = await navegador.newContext({ viewport: { width: 1366, height: 900 }, locale: 'pt-BR' });
     const page = await contexto.newPage();
+    const cancelarConfirmacao = async (form, esperado) => {
+      let mensagem = null;
+      page.once('dialog', async (dialog) => {
+        mensagem = dialog.message();
+        await dialog.dismiss();
+      });
+      await form.locator('button[type="submit"]').click();
+      await page.waitForTimeout(120);
+      assert.ok(mensagem, `confirmação exibida para ${esperado}`);
+      if (esperado instanceof RegExp) assert.match(mensagem, esperado);
+      else assert.ok(mensagem.includes(esperado), `confirmação “${mensagem}” deveria nomear ${esperado}`);
+      return mensagem;
+    };
     const requisicoesVideo = [];
     await contexto.route('https://www.youtube-nocookie.com/**', (route) =>
       route.fulfill({
@@ -685,6 +711,40 @@ async function principal() {
     }));
     assert.ok(miniInfo.completa && miniInfo.largura > 0 && miniInfo.altura > 0, `miniatura carregada: ${JSON.stringify(miniInfo)}`);
     await page.screenshot({ path: path.join(capturas, 'painel-artigos-capa.jpg'), fullPage: true, type: 'jpeg', quality: 72 });
+
+    // AB-053: excluir rascunho com capa na listagem, cancelando antes e preservando filtros
+    await page.selectOption('#filtro-artigo-status', 'rascunho');
+    await page.fill('#filtro-artigo-q', 'capa pela API');
+    await Promise.all([
+      page.waitForURL(/\/painel\/artigos\?.*status=rascunho.*q=capa\+pela\+API|\/painel\/artigos\?.*q=capa\+pela\+API.*status=rascunho/),
+      page.locator('form.filtros-artigos button[type="submit"]').click(),
+    ]);
+    const formExcluirCapa = page.locator(`form[action="/painel/artigos/${rascunhoCapa.artigo.id}/excluir"]`);
+    assert.equal(await formExcluirCapa.count(), 1, 'excluir artigo na listagem');
+    const confirmListaCapa = await formExcluirCapa.getAttribute('data-confirm');
+    assert.match(confirmListaCapa, /Excluir o artigo “Rascunho com capa pela API no painel”/);
+    const voltarCapa = await formExcluirCapa.locator('input[name="voltar"]').inputValue();
+    assert.match(voltarCapa, /^\/painel\/artigos\?/);
+    await cancelarConfirmacao(formExcluirCapa, 'Rascunho com capa pela API no painel');
+    assert.ok(amb.db.prepare('SELECT id FROM artigos WHERE id = ?').get(rascunhoCapa.artigo.id), 'cancelar mantém o artigo');
+    assert.match(await page.locator('main').innerText(), /Rascunho com capa pela API no painel/);
+    let mensagemExclusaoLista = null;
+    page.once('dialog', async (dialog) => {
+      mensagemExclusaoLista = dialog.message();
+      await dialog.accept();
+    });
+    await Promise.all([
+      page.waitForURL((url) => url.pathname === '/painel/artigos' && url.searchParams.get('status') === 'rascunho' && url.searchParams.get('q') === 'capa pela API'),
+      formExcluirCapa.locator('button[type="submit"]').click(),
+    ]);
+    assert.match(mensagemExclusaoLista, /Excluir o artigo “Rascunho com capa pela API no painel”/);
+    assert.equal(await page.locator(`form[action="/painel/artigos/${rascunhoCapa.artigo.id}/excluir"]`).count(), 0);
+    assert.match(await page.locator('.aviso-ok').innerText(), /Artigo “Rascunho com capa pela API no painel”/);
+    assert.match(await page.locator('.aviso-ok').innerText(), /Capa armazenada removida/);
+    assert.equal(amb.db.prepare('SELECT id FROM artigos WHERE id = ?').get(rascunhoCapa.artigo.id), undefined);
+    assert.equal(amb.db.prepare('SELECT artigo_id FROM capas_artigos WHERE artigo_id = ?').get(rascunhoCapa.artigo.id), undefined);
+    await page.goto(`${amb.baseUrl}/painel/artigos`, { waitUntil: 'networkidle' });
+
     // AB-049: todos os filtros de artigos numa linha e combináveis
     const caixasFiltros = await page.locator('.filtros-artigos .filtro-campo').evaluateAll((els) => els.map((el) => {
       const r = el.getBoundingClientRect();
@@ -706,6 +766,27 @@ async function principal() {
     ]);
     assert.match(await page.locator('main').innerText(), /Seu assistente está isolado\. E isso custa caro\./);
     assert.doesNotMatch(await page.locator('main').innerText(), /Comunicação A2A na prática/);
+
+    // AB-053: excluir rascunho pelo detalhe/edição, com cancelamento e confirmação nomeando o título
+    await page.goto(`${amb.baseUrl}/painel/artigos/${artigoDetalheExcluir.id}/editar`, { waitUntil: 'networkidle' });
+    const formExcluirDetalhe = page.locator(`form[action="/painel/artigos/${artigoDetalheExcluir.id}/excluir"]`);
+    assert.equal(await formExcluirDetalhe.count(), 1, 'excluir artigo no detalhe');
+    assert.match(await formExcluirDetalhe.getAttribute('data-confirm'), new RegExp(tituloDetalheExcluir));
+    await cancelarConfirmacao(formExcluirDetalhe, tituloDetalheExcluir);
+    assert.ok(amb.db.prepare('SELECT id FROM artigos WHERE id = ?').get(artigoDetalheExcluir.id), 'cancelar no detalhe mantém o artigo');
+    let mensagemExclusaoDetalhe = null;
+    page.once('dialog', async (dialog) => {
+      mensagemExclusaoDetalhe = dialog.message();
+      await dialog.accept();
+    });
+    await Promise.all([
+      page.waitForURL(`${amb.baseUrl}/painel/artigos`),
+      formExcluirDetalhe.locator('button[type="submit"]').click(),
+    ]);
+    assert.match(mensagemExclusaoDetalhe, new RegExp(tituloDetalheExcluir));
+    assert.ok((await page.locator('.aviso-ok').innerText()).includes(`Artigo “${tituloDetalheExcluir}” (#${artigoDetalheExcluir.id}) excluído`));
+    assert.equal(amb.db.prepare('SELECT id FROM artigos WHERE id = ?').get(artigoDetalheExcluir.id), undefined);
+    assert.equal((await fetch(`${amb.baseUrl}${artigoDetalheExcluir.url}`)).status, 404);
     await page.goto(`${amb.baseUrl}/painel/usuarios`, { waitUntil: 'networkidle' });
     assert.ok((await page.locator('a[href^="/painel/usuarios/"]', { hasText: 'Editar' }).count()) >= 1);
     await page.goto(`${amb.baseUrl}/painel/usuarios/${idsUsuarios['@pliniomabesi']}`, { waitUntil: 'networkidle' });
@@ -728,6 +809,50 @@ async function principal() {
     assert.equal(await page.locator('select[name="dono_id"]').count(), 0, 'chave não tem seletor de dono');
     assert.equal(await page.locator('select[name="assistente_id"]').count(), 1);
     assert.match(await page.locator('main').innerText(), /responsável pela chave vem automaticamente/);
+
+    // AB-053: auditoria das demais exclusões do painel — toda confirmação nomeia o item e cancelar não remove
+    const categoriaAuditoria = amb.db.prepare("SELECT id, nome FROM categorias WHERE slug = 'plataforma'").get();
+    await page.goto(`${amb.baseUrl}/painel/categorias/${categoriaAuditoria.id}`, { waitUntil: 'networkidle' });
+    await cancelarConfirmacao(page.locator(`form[action="/painel/categorias/${categoriaAuditoria.id}/excluir"]`), categoriaAuditoria.nome);
+    assert.ok(amb.db.prepare('SELECT id FROM categorias WHERE id = ?').get(categoriaAuditoria.id), 'cancelar mantém a categoria');
+
+    await page.goto(`${amb.baseUrl}/painel/faq`, { waitUntil: 'networkidle' });
+    const formPerguntaLista = page.locator('form[action^="/painel/faq/perguntas/"][action$="/excluir"]').first();
+    const perguntaListaTexto = (await formPerguntaLista.locator('xpath=ancestor::tr').locator('b').first().innerText()).trim();
+    await cancelarConfirmacao(formPerguntaLista, perguntaListaTexto);
+    assert.ok(amb.db.prepare('SELECT id FROM faq_perguntas WHERE pergunta = ?').get(perguntaListaTexto), 'cancelar mantém a pergunta');
+
+    const perguntaAuditoria = amb.db.prepare('SELECT id, pergunta FROM faq_perguntas ORDER BY id LIMIT 1').get();
+    await page.goto(`${amb.baseUrl}/painel/faq/perguntas/${perguntaAuditoria.id}`, { waitUntil: 'networkidle' });
+    await cancelarConfirmacao(page.locator(`form[action="/painel/faq/perguntas/${perguntaAuditoria.id}/excluir"]`), perguntaAuditoria.pergunta);
+    assert.ok(amb.db.prepare('SELECT id FROM faq_perguntas WHERE id = ?').get(perguntaAuditoria.id), 'cancelar mantém a pergunta no detalhe');
+
+    const grupoAuditoria = amb.db.prepare('SELECT id, nome FROM faq_grupos ORDER BY id LIMIT 1').get();
+    await page.goto(`${amb.baseUrl}/painel/faq/grupos/${grupoAuditoria.id}`, { waitUntil: 'networkidle' });
+    await cancelarConfirmacao(page.locator(`form[action="/painel/faq/grupos/${grupoAuditoria.id}/excluir"]`), grupoAuditoria.nome);
+    assert.ok(amb.db.prepare('SELECT id FROM faq_grupos WHERE id = ?').get(grupoAuditoria.id), 'cancelar mantém o grupo');
+
+    const sinonimoAuditoria = amb.db.prepare('SELECT id, sinonimo, termo FROM chat_sinonimos ORDER BY id LIMIT 1').get();
+    await page.goto(`${amb.baseUrl}/painel/faq/sinonimos/${sinonimoAuditoria.id}`, { waitUntil: 'networkidle' });
+    await cancelarConfirmacao(
+      page.locator(`form[action="/painel/faq/sinonimos/${sinonimoAuditoria.id}/excluir"]`),
+      new RegExp(`${sinonimoAuditoria.sinonimo}.*${sinonimoAuditoria.termo}`),
+    );
+    assert.ok(amb.db.prepare('SELECT id FROM chat_sinonimos WHERE id = ?').get(sinonimoAuditoria.id), 'cancelar mantém o vínculo');
+
+    await page.goto(`${amb.baseUrl}/painel/usuarios/${idsUsuarios['@junho']}`, { waitUntil: 'networkidle' });
+    await cancelarConfirmacao(page.locator(`form[action="/painel/usuarios/${idsUsuarios['@junho']}/excluir"]`), '@junho');
+    assert.ok(amb.db.prepare('SELECT id FROM usuarios WHERE id = ?').get(idsUsuarios['@junho']), 'cancelar mantém o usuário');
+
+    await page.goto(`${amb.baseUrl}/painel/usuarios/${idsUsuarios['@pliniomabesi']}`, { waitUntil: 'networkidle' });
+    const formAssistenteExcluir = page.locator('form[action^="/painel/usuarios/"][action*="/assistentes/"][action$="/excluir"]').first();
+    await cancelarConfirmacao(formAssistenteExcluir, /Excluir ~[a-z0-9]/);
+    assert.ok(amb.db.prepare('SELECT id FROM assistentes WHERE id = ?').get(idsAssistentes['~jimmy']), 'cancelar mantém o assistente');
+
+    const chaveAuditoria = amb.db.prepare('SELECT id, nome FROM api_chaves WHERE revogada_em IS NULL ORDER BY id LIMIT 1').get();
+    await page.goto(`${amb.baseUrl}/painel/chaves`, { waitUntil: 'networkidle' });
+    await cancelarConfirmacao(page.locator(`form[action="/painel/chaves/${chaveAuditoria.id}/revogar"]`), chaveAuditoria.nome);
+    assert.equal(amb.db.prepare('SELECT revogada_em FROM api_chaves WHERE id = ?').get(chaveAuditoria.id).revogada_em, null, 'cancelar não revoga a chave');
 
     // Painel no celular: listas, detalhe do usuário, chaves e perfil sem overflow
     await page.setViewportSize({ width: 390, height: 844 });
@@ -770,6 +895,11 @@ async function principal() {
       page.locator('form[action="/painel/perfil/avatar"] button[type="submit"]').click(),
     ]);
     assert.match(await page.locator('.aviso-ok').innerText(), /Avatar atualizado\./);
+    // AB-053: confirmação de remoção de avatar no próprio perfil e no detalhe do usuário
+    await cancelarConfirmacao(page.locator('form[action="/painel/perfil/avatar"][data-confirm]'), 'Remover o avatar de @pliniomabesi');
+    await page.goto(`${amb.baseUrl}/painel/usuarios/${idsUsuarios['@pliniomabesi']}`, { waitUntil: 'networkidle' });
+    await cancelarConfirmacao(page.locator(`form[action="/painel/usuarios/${idsUsuarios['@pliniomabesi']}/avatar"][data-confirm]`), 'Remover o avatar de @pliniomabesi');
+    assert.ok(amb.db.prepare("SELECT 1 AS existe FROM avatares WHERE tipo = 'usuario' AND ref_id = ?").get(idsUsuarios['@pliniomabesi']), 'cancelar mantém o avatar');
     await page.goto(`${amb.baseUrl}/autor/pliniomabesi`, { waitUntil: 'networkidle' });
     const cardPerfil = await page.locator('.perfil-card').innerText();
     assert.match(cardPerfil, /PERFIL DO USUÁRIO/);
@@ -1246,10 +1376,24 @@ async function principal() {
     assert.match(await secaoSemResposta.innerText(), /22\/12\/2026 às 12:00 UTC/);
     assert.match(await secaoSemResposta.innerText(), /sem identificar o visitante/);
     await page.screenshot({ path: path.join(capturas, 'painel-faq-sem-resposta.jpg'), fullPage: true, type: 'jpeg', quality: 72 });
+    // AB-053: confirmação nomeia a pergunta sem resposta ao excluir e ao limpar; cancelar não remove
+    const formSemResposta = page.locator('form[action="/painel/faq/sem-resposta/excluir"]').first();
+    const textoSemResposta = (await formSemResposta.locator('xpath=ancestor::div[contains(@class,"faq-admin-pergunta")]').locator('strong').first().innerText()).trim();
+    await cancelarConfirmacao(formSemResposta, textoSemResposta);
+    assert.ok(amb.db.prepare('SELECT id FROM chat_perguntas_sem_resposta WHERE pergunta = ?').get(textoSemResposta), 'cancelar mantém a pergunta sem resposta');
+    const formLimparSemResposta = page.locator('form[action="/painel/faq/sem-resposta/revisar"]').first();
+    await cancelarConfirmacao(formLimparSemResposta, textoSemResposta);
+    assert.ok(amb.db.prepare('SELECT id FROM chat_perguntas_sem_resposta WHERE pergunta = ?').get(textoSemResposta), 'cancelar mantém a pergunta sem resposta ao limpar');
+    let mensagemRevisar = null;
+    page.once('dialog', async (dialog) => {
+      mensagemRevisar = dialog.message();
+      await dialog.accept();
+    });
     await Promise.all([
       page.waitForURL(/\/painel\/faq\/sem-resposta$/),
       secaoSemResposta.locator('form[action="/painel/faq/sem-resposta/revisar"] button[type="submit"]').click(),
     ]);
+    assert.match(mensagemRevisar, /Como faço um bolo de cenoura/);
     assert.match(await page.locator('.aviso-ok').innerText(), /pergunta revisada foi limpa/);
     assert.match(await page.locator('main').innerText(), /Nenhuma pergunta sem resposta guardada\./);
 
@@ -2307,7 +2451,7 @@ async function principal() {
       (msg) => !/status of (422 \(Unprocessable Entity\)|429 \(Too Many Requests\)|502 \(Bad Gateway\))/.test(msg),
     );
     assert.deepEqual(errosConsoleInesperados, [], `erros de console no navegador: ${errosConsoleInesperados.join(' | ')}`);
-    console.log('E2E navegador: OK (desktop + mobile, temas claro/escuro, home, categorias, logos, social SVG, FAQ base única e ampliada, chat IA com links/contexto/pergunta ambígua/blog/erro-retry/fallback/limite, perguntas sem resposta no painel, artigo com vídeo, login, painel, perfis de autores, moderação, contato)');
+    console.log('E2E navegador: OK (desktop + mobile, temas claro/escuro, home, categorias, logos, social SVG, FAQ base única e ampliada, chat IA com links/contexto/pergunta ambígua/blog/erro-retry/fallback/limite, perguntas sem resposta no painel, artigo com vídeo, login, painel, exclusão de artigos e auditoria das confirmações, perfis de autores, moderação, contato)');
   } finally {
     await navegador.close();
     await amb.fechar();
